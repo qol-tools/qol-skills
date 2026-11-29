@@ -72,7 +72,7 @@
       "name": "qol-plugin-window-actions",
       "description": "Skills for Window Actions: geometry, minimize/restore, monitor movement, continuous glide, platform behavior, and diagnostics.",
       "source": "./plugins/qol-plugin-window-actions",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "author": {
         "name": "KMRH47"
       }
@@ -81,7 +81,7 @@
       "name": "qol-tray",
       "description": "Host-app plugin for qol-tray: a backend specialist agent plus deep skills for core architecture (qol-tray-core), Rust internals, data migrations, the Profile feature, dev recompile, release flow, and apps-testing. Includes hooks for dev-recompile context, uncited architecture claims, and reflecting agent learnings.",
       "source": "./plugins/qol-tray",
-      "version": "0.6.39",
+      "version": "0.6.40",
       "author": {
         "name": "KMRH47"
       }
@@ -90,7 +90,7 @@
       "name": "qol-workflow",
       "description": "Cross-cutting workflow conventions for any qol-tools repo: commit message conventions (with the no-attribution hard rule), git push and worktree workflows, and universal coding guidelines. Ships PreToolUse hooks that (1) inject commit context, (2) block AI-attribution lines in commits and pull request bodies, (3) block branch-creation/switching inside a qol-* main clone (worktrees-only rule), (4) deny per-tool `match` branches added to shared CLI-sessions code (the naming/backends law), (5) refuse pull request titles the repository commit-msg gate would refuse, (6) remind the agent to start the pull request watcher (bin/pr-watch.cjs) after gh pr create, ready, merge --auto, or a push to a branch with an open pull request.",
       "source": "./plugins/qol-workflow",
-      "version": "0.11.31",
+      "version": "0.11.32",
       "author": {
         "name": "KMRH47"
       }
@@ -108,7 +108,7 @@
       "name": "qol-project",
       "description": "Project-level conventions for the qol-tools ecosystem: mission invariants, org layout, shared CI/release contracts, cross-platform architecture guardrails, shared library placement, plugin templates, and clean OS development environments for portability validation. Ships PreToolUse hooks that block architecture-contract violations plus a UserPromptSubmit hook that reminds Claude to consult qol-mission when prompts mention design/scope/issue terms in a qol-tools repo.",
       "source": "./plugins/qol-project",
-      "version": "0.23.82",
+      "version": "0.23.83",
       "author": {
         "name": "KMRH47"
       }
@@ -135,7 +135,7 @@
       "name": "qol-plugin-bluetooth",
       "description": "Skills for the qol-bluetooth plugin: adapter and device control, discovery, and reliable reconnection on Linux (BlueZ), macOS and Windows.",
       "source": "./plugins/qol-plugin-bluetooth",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "author": {
         "name": "KMRH47"
       }
@@ -144,7 +144,7 @@
       "name": "qol-plugin-cli-sessions",
       "description": "Skills for the qol-cli-sessions plugin: live CLI session overview, per-tool interpretation, and attention status.",
       "source": "./plugins/qol-plugin-cli-sessions",
-      "version": "0.1.54",
+      "version": "0.1.55",
       "author": {
         "name": "KMRH47"
       }
@@ -162,7 +162,7 @@
       "name": "qol-voice",
       "description": "Skills for the qol-voice plugin: speech capture, engine-neutral transcription, turn coordination, and routing to terminal sessions.",
       "source": "./plugins/qol-voice",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "author": {
         "name": "KMRH47"
       }
@@ -180,7 +180,7 @@
       "name": "qol-sessions",
       "description": "Architect-to-implementer feature loop for independent terminals with event-signalled rounds, explicit closure, and a canonical final report.",
       "source": "./plugins/qol-sessions",
-      "version": "0.8.38",
+      "version": "0.8.39",
       "author": {
         "name": "KMRH47"
       }
