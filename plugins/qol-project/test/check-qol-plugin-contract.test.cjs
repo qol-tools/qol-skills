@@ -884,3 +884,83 @@ test('mentions accepts a literal or two literals joined directly or by a separat
     assert.ok(!mentions(strings, 'touchpad_onn'));
     assert.ok(!mentions(strings, 'export'));
 });
+
+const ROOT_SENTENCE = 'Switch the demo on and watch its state.';
+
+function withText(text) {
+    return CONFIG.replace(ROOT_SENTENCE, text);
+}
+
+function lintFrom(repo, rel, content, baseline) {
+    const env = { ...process.env, TMPDIR: repo.temp, TEMP: repo.temp, TMP: repo.temp };
+    const runner = `const lint = require(${JSON.stringify(HOOK)});
+const [file, content, baseline] = process.argv.slice(1);
+process.stdout.write(JSON.stringify(lint.lintFile(file, content, baseline === '-' ? null : baseline)));`;
+    const result = spawnSync(process.execPath, ['-e', runner, repo.file(rel), content, baseline === undefined ? '-' : baseline], { encoding: 'utf8', env });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+}
+
+test('apply-step: text that asks for a restart or an apply is denied with its line', () => {
+    const repo = fixture();
+    const reason = denial(write(repo, 'plugins/demo/qol-config.toml', withText('Switch the demo on. Restart Demo to apply.')));
+    assert.match(reason, /plugins\/demo\/qol-config\.toml:3 Setting text asks for a restart or an apply: description says "Restart Demo to apply"/);
+    assert.match(reason, /every qol setting does/);
+});
+
+test('apply-step: every text key is read, including labels and label maps', () => {
+    const repo = fixture();
+    const file = 'plugins/demo/qol-config.toml';
+    const found = content => lintFrom(repo, file, content).filter(message => /^Setting text asks for a restart or an apply/.test(message));
+    const field = lines => `${CONFIG}\n[field.shown]\ntype = "status"\nlabel = "Shown"\nquery = "status"\nhide_values = ["ok"]\n${lines}\n`;
+    assert.equal(found(field('description = "Takes effect after the next restart."')).length, 1);
+    assert.equal(found(field('card_description = "Press Apply to keep the change."')).length, 1);
+    assert.equal(found(field('row_subtitle = "Needs a restart."')).length, 1);
+    assert.equal(found(field('label_map = { ok = "Restart to apply" }')).length, 1);
+    assert.equal(found(`${CONFIG}\n[[field.shown.row_controls]]\nitem_label = "Restart required"\n`).length, 1);
+    assert.equal(found(CONFIG.replace('label = "Enabled"', 'label = "Restart required"')).length, 1);
+});
+
+test('apply-step: ordinary sentences with the same words pass', () => {
+    const repo = fixture();
+    const fine = [
+        'Apply a theme to the whole window.',
+        'Restart the daemon when it crashes.',
+        'Reload devices from the bridge.',
+        'Pick the preset to apply.',
+        'Select the profile to apply to new windows.',
+        'How long to wait before restart attempts.',
+        'What updates wait on this computer, when they install, and when it restarts.',
+        'Applies to every window.',
+    ];
+    for (const sentence of fine) allowed(write(repo, 'plugins/demo/qol-config.toml', withText(sentence)));
+});
+
+test('apply-step: a key that is not text is not read', () => {
+    const repo = fixture();
+    const file = 'plugins/demo/qol-config.toml';
+    const found = content => lintFrom(repo, file, content).filter(message => /^Setting text asks for a restart or an apply/.test(message));
+    assert.deepEqual(found(CONFIG.replace('config_key = "general.enabled"', 'config_key = "restart_to_apply"')), []);
+    assert.deepEqual(found(`${CONFIG}\n[field.shown]\ntype = "status"\nlabel = "Shown"\nquery = "status"\nhide_values = ["Restart to apply"]\n`), []);
+});
+
+test('apply-step: text left in the file is denied by an edit that does not touch it', () => {
+    const debt = withText('Switch the demo on. Restart Demo to apply.');
+    const repo = fixture({ 'plugins/demo/qol-config.toml': debt }, { commit: true });
+    denial(edit(repo, 'plugins/demo/qol-config.toml', 'title = "Demo"', 'title = "Demo tool"'));
+    allowed(write(repo, 'plugins/demo/qol-config.toml', CONFIG));
+});
+
+test('apply-step: lint reports it with or without a base, and an edit to source is not blamed', () => {
+    const debt = withText('Switch the demo on. Restart Demo to apply.');
+    const repo = fixture({ 'plugins/demo/qol-config.toml': debt });
+    const file = 'plugins/demo/qol-config.toml';
+    for (const baseline of [undefined, debt, CONFIG]) {
+        const messages = lintFrom(repo, file, debt, baseline);
+        assert.equal(messages.length, 1, String(baseline));
+        assert.match(messages[0], /^Setting text asks for a restart or an apply in qol-config\.toml: description says "Restart Demo to apply".* \(line 3\)\.\n\[qol-plugin-contract\]/);
+    }
+    assert.deepEqual(lintFrom(repo, file, CONFIG, debt), []);
+    assert.deepEqual(lintFrom(repo, file, CONFIG), []);
+    allowed(write(fixture({ 'plugins/demo/qol-config.toml': debt }), 'plugins/demo/src/main.rs', SOURCE));
+});

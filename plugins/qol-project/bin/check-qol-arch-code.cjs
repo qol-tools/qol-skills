@@ -50,6 +50,7 @@ const path = require('node:path');
 const design = require('./qol-design-guard.cjs');
 const lintMode = require('./hook-lint-mode.cjs');
 const layers = require('./module-layers.cjs');
+const settingsRows = require('./settings-rows.cjs');
 const owners = require('./qol-owner-guard.cjs');
 const events = require('./qol-event-guard.cjs');
 const enumMatches = require('./qol-enum-match-guard.cjs');
@@ -1613,7 +1614,12 @@ function findNewEnumMatchViolations(filePath, newContent) {
     return enumMatches.newViolations(filePath, readBaseline(filePath), newContent);
 }
 
-function blockLayers(findings) {
+function findRowPointers(tool, input, filePath) {
+    const content = extractNewContent(tool, { ...input, file_path: filePath });
+    return content ? settingsRows.findings(filePath, content) : [];
+}
+
+function blockTreeFindings(findings) {
     for (const finding of findings) lintMode.report(process.stderr, `${finding.message}\n`);
 }
 
@@ -1689,6 +1695,12 @@ function evaluate(payload) {
         return 2;
     }
 
+    const rowFindings = filePath.endsWith('.rs') ? findRowPointers(tool, input, filePath) : [];
+    if (rowFindings.length > 0 && !consumeBypass(cwd, filePath, basename)) {
+        blockTreeFindings(rowFindings);
+        return 2;
+    }
+
     const designViolation = findNewDesignViolations(tool, input, filePath);
     if (designViolation && !consumeBypass(cwd, filePath, basename, 'bypass-qol-design')) {
         blockDesign(filePath, designViolation.relative, designViolation.violations);
@@ -1737,7 +1749,7 @@ function evaluate(payload) {
 
     const layerFindings = deadlineContent ? layers.findings(filePath, deadlineContent) : [];
     if (layerFindings.length > 0 && !consumeBypass(cwd, filePath, basename)) {
-        blockLayers(layerFindings);
+        blockTreeFindings(layerFindings);
         return 2;
     }
 

@@ -34,6 +34,19 @@ const SKILL = 'qol-tray:qol-tray-core, "Contracts are honoured to the letter"';
 const PLATFORM_OS = new Set(['linux', 'macos', 'windows']);
 const BOOLEAN_STATES = new Set(['true', 'false']);
 const SLIDER_VARIANTS = new Set(['slider', 'wide_slider', 'level_slider']);
+const TEXT_KEY = /^(?:label|title|description|placeholder|subtitle|detail|hint|tooltip|message|summary|note|button|name)$|_(?:label|labels|title|description|subtitle|detail|hint|tooltip|message|text|note)$/;
+const RESTART_VERB = '(?:restart|relaunch|reopen|re-open|reload|reboot|quit and reopen|log out and back in)';
+const TAKES_EFFECT = '\\b(?:appl(?:y|ies|ied)|take effect|takes effect|go into effect|goes into effect|picks? (?:it|them|this|that|the changes?) up)\\b';
+const APPLY_STEP = [
+    new RegExp(`(?:^|[.!?:;]\\s+|\\b(?:please|then|first|and|or|you must|you need to|you should|you have to|must|need to)\\s+)${RESTART_VERB}\\b[^.!?]*${TAKES_EFFECT}`, 'i'),
+    /\b(?:needs?|requires?)\s+(?:a|an|the)?\s*(?:app\s+|plugin\s+|full\s+)?(?:restart|relaunch|reboot)\b/i,
+    /\b(?:restart|relaunch|reboot)\s+(?:is\s+)?(?:needed|required)\b/i,
+    /\b(?:after|until)\s+(?:a\s+|the\s+|you\s+|next\s+)*(?:restart|relaunch|reboot)\b/i,
+    /\b(?:takes?\s+effect|applies|applied)\s+(?:only\s+)?(?:after|on|at|upon|following|next)\b[^.!?]*\b(?:restart|relaunch|reload|reboot|launch)/i,
+    /\b(?:press|click|tap|hit|choose|select)\s+(?:the\s+)?["'“]?apply\b/i,
+    /\b(?:until|unless|once|before|after)\s+you\s+apply\b/i,
+    /\bapply\s+button\b/i,
+];
 const MAX_LISTED = 12;
 const CACHE_SLACK = 4;
 
@@ -63,6 +76,7 @@ const RULES = {
     statusQuiet: ['Status row shows while all is well', 'list the normal states in hide_values, so the row shows only while something needs the user'],
     numberSlider: ['Bounded number is not a slider', 'add variant = "slider", "wide_slider" or "level_slider", so the number drags, types and steps like every other bounded number in settings'],
     platformScope: ['Setting is read on one OS only', 'add platforms = [...] naming the OSes whose code reads it, or read it on the others'],
+    applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
     unhandled: ['Runtime entry is never handled', "handle the id in the plugin's dispatch before declaring it, or delete it from qol-runtime.toml"],
 };
 
@@ -961,23 +975,55 @@ function prospectiveContent(tool, input, existing) {
     return content;
 }
 
-function judge(root, target, absolute, existing, after) {
-    if (lintMode.active() && existing === null && target.kind === 'contract') {
-        for (const entry of findingsFor(root, target, new Map([[absolute, after]])).filter(item => item.file === target.rel)) {
-            lintMode.report(process.stderr, message(entry));
+function applyStepFindings(rel, text) {
+    if (!rel.endsWith('/qol-config.toml') || typeof text !== 'string') return [];
+    let doc;
+    try {
+        doc = toml.parse(text);
+    } catch {
+        return [];
+    }
+    const out = [];
+    const walk = (value, trail, shown = false) => {
+        if (Array.isArray(value)) {
+            value.forEach((item, index) => walk(item, `${trail}[${index}]`, shown));
+            return;
         }
+        if (!isTable(value)) return;
+        for (const [key, item] of Object.entries(value)) {
+            if (typeof item === 'string' && (shown || TEXT_KEY.test(key))) {
+                const hit = APPLY_STEP.map(pattern => pattern.exec(item)).find(Boolean);
+                if (hit) {
+                    const subject = stableSubject(trail ? `${trail}.${key}` : key);
+                    out.push(finding(rel, toml.keyLine(doc.lines, value, key), 'applyStep', subject, `${subject} says "${hit[0].replace(/^[.!?:;\s]+/, '')}", which tells the user to restart something or apply for the setting to take effect`));
+                }
+            } else walk(item, trail ? `${trail}.${key}` : key, key === 'label_map');
+        }
+    };
+    walk(doc.value, '');
+    return out;
+}
+
+function judge(root, target, absolute, existing, after) {
+    const standing = target.kind === 'contract' ? applyStepFindings(target.rel, after) : [];
+    if (lintMode.active() && existing === null && target.kind === 'contract') {
+        const now = findingsFor(root, target, new Map([[absolute, after]])).filter(item => item.file === target.rel);
+        for (const entry of [...now, ...standing]) lintMode.report(process.stderr, message(entry));
         return;
     }
-    if (lintMode.active() && (existing === null || existing === after)) return;
-    const now = findingsFor(root, target, new Map([[absolute, after]]));
-    const before = findingsFor(root, target, lintMode.active() ? new Map([[absolute, existing]]) : new Map());
-    const added = addedFindings(before, now);
-    if (added.length === 0) return;
+    let added = [];
+    if (!lintMode.active() || (existing !== null && existing !== after)) {
+        const now = findingsFor(root, target, new Map([[absolute, after]]));
+        const before = findingsFor(root, target, lintMode.active() ? new Map([[absolute, existing]]) : new Map());
+        added = addedFindings(before, now);
+    }
+    const all = [...standing, ...added];
+    if (all.length === 0) return;
     if (lintMode.active()) {
-        for (const entry of added) lintMode.report(process.stderr, message(entry, target.rel));
+        for (const entry of all) lintMode.report(process.stderr, message(entry, target.rel));
         return;
     }
-    deny(absolute, added);
+    deny(absolute, all);
 }
 
 function evaluate(payload) {
