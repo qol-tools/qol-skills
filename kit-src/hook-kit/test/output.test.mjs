@@ -23,8 +23,8 @@ test("denyJson takes another decision and event", () => {
   });
 });
 
-test("blockJson matches the sw-intercept fallback reply", () => {
-  assert.equal(blockJson("sw: nothing to do"), '{"decision":"block","reason":"sw: nothing to do"}');
+test("blockJson matches the typed-verb fallback reply", () => {
+  assert.equal(blockJson("tv: nothing to do"), '{"decision":"block","reason":"tv: nothing to do"}');
 });
 
 test("blockJson can hide the original prompt from the block notice", () => {

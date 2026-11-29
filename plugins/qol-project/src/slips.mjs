@@ -107,7 +107,7 @@ function settleCommand(entry, cli) {
 const ROUTE_STEPS = {
   "qac-check": [
     "Add the qac rule that catches it in plugins/qol-project of this repo: a filter in the owning bin/check-*.cjs hook, reachable through its lintFile so `qac lint` runs it, with fixtures and node:test tests for every branch, and the owning skill section updated.",
-    "Load hook-design:incident-guards, qol-workflow:writing-skills-and-help, marketplace-publishing:marketplace-publishing and qol-workflow:commit first. qol-skills commits direct to main.",
+    "Load qol-workflow:writing-skills-and-help and qol-workflow:commit first. qol-skills commits direct to main.",
   ],
   "repo-linter": [
     "The miss came from this repository, and its own linter can express the rule: add it to the rules home of the judge that should have caught it (clippy.toml, the eslint config, ruff settings), with a fixture that trips it.",
@@ -116,7 +116,7 @@ const ROUTE_STEPS = {
   ],
   tamper: [
     "Add the tamper check that catches it to `qac gate` in plugins/qol-project of this repo: a new entry kind or a new match in the existing suppression, test-rename, untracked, protected or owner checks, with fixtures and node:test tests for every branch.",
-    "Load hook-design:incident-guards, qol-workflow:writing-skills-and-help, marketplace-publishing:marketplace-publishing and qol-workflow:commit first. qol-skills commits direct to main.",
+    "Load qol-workflow:writing-skills-and-help and qol-workflow:commit first. qol-skills commits direct to main.",
   ],
 };
 
@@ -139,8 +139,8 @@ export function suggestionBrief(entry) {
   const what = entry.kind === "fingerprint" ? entry.message ?? entry.pattern : entry.pattern;
   return [
     `qac slip: ${JSON.stringify(what)} is agent behaviour, a command or tool use rather than code (from ${sources}), so no rule lane is forked.`,
-    `Suggest a mistake-ledger rule at warn that names the behaviour: ${JSON.stringify(what)}.`,
-    "Only the user raises a mistake-ledger rule to block.",
+    `Suggest a standing agent rule at warn that names the behaviour: ${JSON.stringify(what)}.`,
+    "Only the user raises an agent rule to block.",
   ].join("\n");
 }
 

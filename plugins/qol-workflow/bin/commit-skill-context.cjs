@@ -4,8 +4,8 @@
  * inject the qol-tools `commit` skill content as additionalContext so Claude
  * is reminded of the conventions BEFORE forming the commit message.
  *
- * Proactive half. The kit plugin's commit-guard hook is the reactive half:
- * it blocks commits whose message already contains an AI attribution.
+ * Proactive half. A hook that blocks a commit whose message already contains
+ * an AI attribution is the reactive half, and it lives outside this plugin.
  *
  * Silent on errors — a failing reminder must never block a commit.
  */
@@ -87,7 +87,7 @@ function main() {
 ${body}
 
 Apply these rules to the commit you are about to make. The hard rule on no
-AI attribution is enforced by the kit plugin's commit-guard hook; do not test it.`;
+AI attribution is non-negotiable; a hook may block the commit, so do not test it.`;
 
     const out = {
         hookSpecificOutput: {

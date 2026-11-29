@@ -520,14 +520,14 @@ test("a tamper miss forks in the qol-skills clone, not the repository it came fr
   assert.deepEqual(deps.forks, [{ id: "fp-abcd1234abcd1234", repo: path.resolve("/work/qol-skills") }]);
 });
 
-test("an agent-behaviour miss forks no lane and carries a mistake-ledger suggestion", () => {
+test("an agent-behaviour miss forks no lane and carries an agent rule suggestion", () => {
   const deps = ledger({ fork: () => assert.fail("forked an agent-behaviour miss") });
   const first = recordFingerprint({ ...FP, route: "agent-behaviour" }, deps);
   assert.deepEqual([first.due, first.brief], [false, null]);
   const second = twice("agent-behaviour", deps);
   assert.deepEqual([second.due, second.forked, second.handover, second.error], [true, false, false, null]);
-  assert.match(second.brief, /mistake-ledger rule at warn/);
-  assert.match(second.brief, /Only the user raises a mistake-ledger rule to block/);
+  assert.match(second.brief, /standing agent rule at warn/);
+  assert.match(second.brief, /Only the user raises an agent rule to block/);
   assert.equal(second.entry.lane, null);
   const slug = recordSlip("force push to main", { route: "agent-behaviour" }, deps);
   assert.equal(slug.due, true);

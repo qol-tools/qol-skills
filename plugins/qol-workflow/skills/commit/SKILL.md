@@ -19,12 +19,11 @@ description: >
 - `noreply@anthropic.com`
 - Anything resembling AI attribution, in any form, fuzzy or exact
 
-The author has stated this multiple times. It is non-negotiable. The kit
-plugin (kmrh47-skills) enforces it in every repo: its `commit-guard`
-PreToolUse hook blocks the commit, and you will have to re-attempt with a
-clean message. The same hook checks the body of `gh pr create`, `gh pr edit`
-and `gh pr comment`, inline or through `--body-file`, so pull requests carry
-no attribution either.
+The author has stated this multiple times. It is non-negotiable. Where a
+PreToolUse hook enforces it, the hook blocks the commit, and you will have to
+re-attempt with a clean message. The rule covers the body of `gh pr create`,
+`gh pr edit` and `gh pr comment` too, inline or through `--body-file`, so pull
+requests carry no attribution either.
 
 ## Format
 
@@ -112,7 +111,7 @@ else's HEAD rewrites their work. Commit with explicit paths
 - File paths or line numbers - those are in the diff
 - Marketing/AI attribution (see hard rule above)
 - Internal task IDs unless the repo convention requires them (qol-tools repos
-  do not - the Brunata AGI repo does, see that plugin's commit skill)
+  do not)
 
 ## HEREDOC template (safe)
 

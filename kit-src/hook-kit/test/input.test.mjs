@@ -18,7 +18,7 @@ function readFrom(text) {
 }
 
 test("readHookInput parses the payload, treats empty input as an empty object and refuses the rest", () => {
-  assert.deepEqual(readFrom('{"prompt":"sw scan","cwd":"/repo"}'), { prompt: "sw scan", cwd: "/repo" });
+  assert.deepEqual(readFrom('{"prompt":"tv scan","cwd":"/repo"}'), { prompt: "tv scan", cwd: "/repo" });
   assert.deepEqual(readFrom(""), {});
   for (const text of ["{not json", "null", "5", '"text"']) assert.equal(readFrom(text), null, text);
 });

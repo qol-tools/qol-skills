@@ -55,7 +55,7 @@ Follow Anthropic's [skill authoring best practices](https://platform.claude.com/
 - One term per concept, spelled exactly as the CLI and tool names spell it.
 - No dates, versions or counts that drift; link the owning file or command instead.
 - Split by area into files one level below SKILL.md once the body passes about 150 lines.
-- Placement, single home and cross-links: `qol-workflow:standards-evolution`. Hook-backed skills: `hook-design`. Plugin layout: `plugin-architecture`.
+- Placement, single home and cross-links: `qol-workflow:standards-evolution`.
 
 ## Fresh-eyes check
 

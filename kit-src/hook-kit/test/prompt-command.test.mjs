@@ -9,9 +9,9 @@ import { CLI_TIMEOUT_MS, decidePrompt, hidesPrompt, runCli } from "../prompt-com
 
 const MODULE = new URL("../prompt-command.mjs", import.meta.url).href;
 
-function swParse(prompt) {
-  const match = /^sw(?:\s+(.*))?$/i.exec(prompt.trim());
-  return match === null ? null : ["scan", "--prefix=sw", "--pretty"];
+function verbParse(prompt) {
+  const match = /^tv(?:\s+(.*))?$/i.exec(prompt.trim());
+  return match === null ? null : ["scan", "--prefix=tv", "--pretty"];
 }
 
 test("decidePrompt passes a prompt the parser does not claim", () => {
@@ -20,8 +20,8 @@ test("decidePrompt passes a prompt the parser does not claim", () => {
     seen.push([prompt, cwd]);
     return null;
   };
-  assert.equal(decidePrompt({ prompt: "fix the bug", cwd: "/repo" }, { parse, prefix: "sw" }), null);
-  assert.equal(decidePrompt({ prompt: 5, cwd: "" }, { parse, prefix: "sw" }), null);
+  assert.equal(decidePrompt({ prompt: "fix the bug", cwd: "/repo" }, { parse, prefix: "tv" }), null);
+  assert.equal(decidePrompt({ prompt: 5, cwd: "" }, { parse, prefix: "tv" }), null);
   assert.deepEqual(seen, [["fix the bug", "/repo"], ["", process.cwd()]]);
 });
 
@@ -34,20 +34,20 @@ test("decidePrompt runs an argv through the handler and blocks with its trimmed 
     return { kind: "answered", status: 0, text: "  3 findings\n" };
   };
   assert.equal(
-    decidePrompt({ prompt: "sw", cwd: "/repo" }, { parse: swParse, cli: "/plugin/scripts/softwords.mjs", prefix: "sw", handle, answered: [0, 1], env: {} }),
+    decidePrompt({ prompt: "tv", cwd: "/repo" }, { parse: verbParse, cli: "/plugin/scripts/tool.mjs", prefix: "tv", handle, answered: [0, 1], env: {} }),
     '{"decision":"block","reason":"3 findings"}',
   );
-  assert.deepEqual(calls, [["/plugin/scripts/softwords.mjs", ["scan", "--prefix=sw", "--pretty"], { cwd: "/repo", answered: [0, 1] }]]);
+  assert.deepEqual(calls, [["/plugin/scripts/tool.mjs", ["scan", "--prefix=tv", "--pretty"], { cwd: "/repo", answered: [0, 1] }]]);
 });
 
-test("decidePrompt falls back to the sw-intercept reply when the command prints nothing", () => {
+test("decidePrompt falls back to the fallback reply when the command prints nothing", () => {
   assert.equal(
-    decidePrompt({ prompt: "sw" }, { parse: swParse, cli: "cli", prefix: "sw", handle: answeredBy(""), env: {} }),
-    '{"decision":"block","reason":"sw: nothing to do"}',
+    decidePrompt({ prompt: "tv" }, { parse: verbParse, cli: "cli", prefix: "tv", handle: answeredBy(""), env: {} }),
+    '{"decision":"block","reason":"tv: nothing to do"}',
   );
   assert.equal(
-    decidePrompt({ prompt: "sw" }, { parse: swParse, cli: "cli", prefix: "sw", handle: () => undefined, env: {} }),
-    '{"decision":"block","reason":"sw: nothing to do"}',
+    decidePrompt({ prompt: "tv" }, { parse: verbParse, cli: "cli", prefix: "tv", handle: () => undefined, env: {} }),
+    '{"decision":"block","reason":"tv: nothing to do"}',
   );
 });
 
@@ -55,13 +55,13 @@ test("decidePrompt suppresses the prompt only for an answered run under Claude C
   const claude = { CLAUDECODE: "1" };
   const hidden = '{"decision":"block","reason":"out","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","suppressOriginalPrompt":true}}';
   const shown = '{"decision":"block","reason":"out"}';
-  const run = (kind, input = { prompt: "sw" }, env = claude) =>
-    decidePrompt(input, { parse: swParse, cli: "cli", prefix: "sw", handle: () => ({ kind, status: 0, text: "out" }), env });
+  const run = (kind, input = { prompt: "tv" }, env = claude) =>
+    decidePrompt(input, { parse: verbParse, cli: "cli", prefix: "tv", handle: () => ({ kind, status: 0, text: "out" }), env });
   assert.equal(run("answered"), hidden);
   assert.equal(run("usage"), shown);
   assert.equal(run("failed"), shown);
-  assert.equal(run("answered", { prompt: "sw", turn_id: "t1" }), shown);
-  assert.equal(run("answered", { prompt: "sw" }, {}), shown);
+  assert.equal(run("answered", { prompt: "tv", turn_id: "t1" }), shown);
+  assert.equal(run("answered", { prompt: "tv" }, {}), shown);
 });
 
 test("decidePrompt injects context and blocks with a computed reason", () => {

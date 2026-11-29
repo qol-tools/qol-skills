@@ -497,7 +497,7 @@ test("accepts CRLF-normalized pi extension files from Windows checkouts", () => 
   execFileSync("node", [script, "--root", root, "--check"], { stdio: "pipe" });
 });
 
-test("leaves a marked pi extension untouched when hooks.json exists", () => {
+test("leaves a hand-written pi extension untouched when hooks.json exists", () => {
   const root = makeRepo();
 
   writeAlphaHooks(root, {
@@ -515,30 +515,30 @@ test("leaves a marked pi extension untouched when hooks.json exists", () => {
 
   const hooksTs = path.join(root, "plugins", "alpha", ".pi", "extensions", "hooks.ts");
   fs.mkdirSync(path.dirname(hooksTs), { recursive: true });
-  fs.writeFileSync(hooksTs, "// vendor-sync:hooks-runtime\nruntime content\n");
+  fs.writeFileSync(hooksTs, "// hand-written hooks runtime\nruntime content\n");
 
   execFileSync("node", [script, "--root", root], { stdio: "pipe" });
 
   assert.equal(
     fs.readFileSync(hooksTs, "utf8"),
-    "// vendor-sync:hooks-runtime\nruntime content\n",
+    "// hand-written hooks runtime\nruntime content\n",
   );
 
   execFileSync("node", [script, "--root", root, "--check"], { stdio: "pipe" });
 });
 
-test("keeps a marked pi extension when hooks.json is absent", () => {
+test("keeps a hand-written pi extension when hooks.json is absent", () => {
   const root = makeRepo();
 
   const hooksTs = path.join(root, "plugins", "alpha", ".pi", "extensions", "hooks.ts");
   fs.mkdirSync(path.dirname(hooksTs), { recursive: true });
-  fs.writeFileSync(hooksTs, "// vendor-sync:hooks-runtime\nruntime content\n");
+  fs.writeFileSync(hooksTs, "// hand-written hooks runtime\nruntime content\n");
 
   execFileSync("node", [script, "--root", root], { stdio: "pipe" });
 
   assert.equal(
     fs.readFileSync(hooksTs, "utf8"),
-    "// vendor-sync:hooks-runtime\nruntime content\n",
+    "// hand-written hooks runtime\nruntime content\n",
   );
 
   execFileSync("node", [script, "--root", root, "--check"], { stdio: "pipe" });

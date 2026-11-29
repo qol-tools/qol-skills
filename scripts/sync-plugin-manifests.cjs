@@ -903,7 +903,6 @@ function piManifest(base) {
   };
 }
 
-const PI_RUNTIME_MARKER = "// vendor-sync:hooks-runtime";
 const PI_GENERATED_SIGNATURE = "const PRE_TOOL_USE_HOOKS = [";
 
 function syncPiPlugin(root, pluginName, base, options, changes, failures) {
