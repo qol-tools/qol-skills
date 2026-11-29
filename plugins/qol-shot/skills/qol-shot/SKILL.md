@@ -47,6 +47,7 @@ Keep OS implementation files under `platform/<os>/`; keep cross-platform capture
 ## GPUI surface rules
 
 Preview, editor, pinned, and selector surfaces share the qol-gpui surface boundary.
+The frame around a selection is `qol_gpui::selection_frame`, which the settings monitor frame draws too, so its look changes there and never in qol-shot.
 Preview, editor, and pinned actions are `Kit::action_circle` rows; the editor chrome
 is `Kit::heading`, `Kit::segmented_group` with `Kit::segment`, and `Kit::hint_bar`,
 never a local button, header, or hint recipe. Shared actions keep one key table
