@@ -987,9 +987,55 @@ A window draws its bar with `kit.scroll_cue(id, ScrollSource, ground)` and moves
 Its lock test in `libs/gpui/tests/owners.rs` checks that the owners are exactly `scrollbar.rs` and `scroll_list.rs`, that every path is still a public method in vendor gpui's `div.rs` or `list.rs`, that the kit still defines each item the `use` text names, and that every exception has a why.
 Residual: a bar drawn from a windowed list's own first, shown and total counts reads no owned path and is not seen, a local variable named `max_offset` outside the owners is refused like the method, and `offset` and `set_offset` stay unowned because every scrolled view resets or restores its position with them.
 
+The `refresh rate` entry, scoped to production, keeps the display's refresh rate with gpui and display code (owners `vendor/gpui/`, `libs/windowing/src/display/`, the monitor plugin's folder and `libs/frame-pacing/`). Its `paths` are the one-name paths `mode_refresh_rate`, `mode_frame_period`, `dmDisplayFrequency`, `CGDisplayModeGetRefreshRate` and `vrefresh`, the calls and fields that read a refresh rate from the X server, Windows, macOS and the kernel. Anything else that needs a rate asks `qol_frame_pacing`, which paces a window at its monitor's refresh rate, or reads the display data that `libs/windowing/src/display` exposes; `refresh_hz` is that data and stays off the list. #643 (2026-11) moved X11 windows onto their monitor's refresh rate and the 30 fps activity timer and shot's 16 ms drag timer onto the frame loop, and the entry keeps a window from reading the rate itself and pacing on a number of its own. On 2026-11-29 every read on main was inside an owner.
+
 Unlike most guards it includes tests, because a test that types `"linux"` instead of `Os::Linux` is where a copy hides. An entry with `"scope": "production"` leaves test files and test-only items out (the shared test filter in "Enforcement: PreToolUse hook"), for a call that tests make on purpose, such as a fixture that probes a pid. Counts are compared before and after the edit, so existing uses block only when they grow; `qac lint` without `--base` lists them all. Bypass one edit with `touch .claude/bypass-qol-arch-code`; `qac lint` in CI never consumes a bypass.
 
 Residual: the guard reads tokens. It misses a name or text built on purpose (`concat!("li", "nux")`, a char array), a path reached through a glob import or a renamed module (`use dirs::*`, `use dirs as d`), an OS read from outside the program (`uname`, `/etc/os-release`), chrome set through a call the entry does not list (an X11 property such as `_MOTIF_WM_HINTS`, `msg_send!` with a selector), and any concept that has no owner entry yet. Each new owner is closed by adding its entry and its lock test.
+
+### Enforcement: heal guard
+
+A heal repairs host state that drifted (an autostart entry, a stuck key, an icon, an audio transport), and each one is written by hand with its own trigger, its own retry and its own sleep. The Heal contract (`qol_host_fixes::heal::Heal`, in `libs/host-fixes`) gives them one shape that starts from an event and one conformance suite.
+
+`bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-heal-guard.cjs`. It reads production Rust by text, since the trait lives in another crate and the guard sees only the file. It denies an edit that adds:
+
+- a `fn heal_*` or `fn repair_*` (any visibility, `async`, a method) in a file that has no `impl Heal for` (`impl heal::Heal for` and `impl<T> qol_host_fixes::heal::Heal for` count)
+- an `impl Heal for X` in a file with no `heal::conformance(` call inside test code (a `#[cfg(test)]` module or a `#[test]` fn of the same file)
+- a sleep or timer call in a file that has an `impl Heal for`: `sleep(`, `sleep_until(`, `interval(` and `interval_at(` under any path, `Timer::after(`, `Timer::interval(`, `Timer::at(` and a `.timer(` method call. A heal starts from an event, never from a clock; one that must wait for the host waits for the event that says the host is ready.
+
+Allowed: the file that declares `trait Heal`, test code and test files, comments and strings, a call to a heal (`heal_icons()`), a name that only contains the word (`reheal_icons`, `healthy`, a bare `heal` or `repair`), a `fn sleep` definition and a `.sleep()` method. `vendor/` and `third_party/` are not judged. There is no blanket retry-loop rule: a loop is judged only through the sleep or timer it holds.
+
+The guard reports only what an edit adds: it compares each finding (a heal name, an impl type, a delay call) with the file before the edit, so a heal that already exists blocks nothing, and `qac lint` without `--base` lists them all (20 on main on 2026-11-29). Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+
+Residual: a heal named otherwise (`fix_`, `restore_`, `reconcile_`), a heal in a closure, a conformance call in a sibling test file (`tests.rs`, `tests/`) of the implementing file, a delay called through a re-exported wrapper and a generated impl pass. A `fn repair_*` that repairs qol's own data or a pure string is not a host fix and matches the text all the same.
+
+### Enforcement: timer loop guard
+
+A loop that waits a fixed 16 ms and then notifies redraws on its own clock. On a display that does not run at 60 Hz it wastes frames or drops them, and on X11 it never lines up with the compositor. Motion asks for the next frame instead.
+
+`bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-motion-guard.cjs`, which reads production Rust through the shared lexer (`lexRust`), so comments and strings are blank. It denies an edit that adds a `.timer(<duration>)` call when the duration is 50 ms or less and the call sits in a `loop`, `while` or `for` whose body reaches a notify, a refresh or a wake send. The message names the fix: `request_animation_frame` for continuous motion, or a timer to the next step boundary for a stepped animation. A chain of `on_next_frame` alone is no fix, since Wayland sends no frame callback to a window that draws nothing.
+
+- The duration is read from `Duration::from_millis`, `from_micros`, `from_nanos`, `from_secs`, `from_secs_f32` and `from_secs_f64` with an integer or decimal literal, a sum, difference, product or quotient of literals (`1_000_000_000 / 60`, `1.0 / 60.0`), or a `const` or `static` of the same file (a `Duration` constant, or an integer constant inside `from_millis(NAME)`, also as `Self::NAME`). A duration it cannot read (a constant of another crate, `Motion::SETTLE.duration`, a variable) is not judged.
+- A loop reaches a notify when its body calls a name that starts with `notify` (`cx.notify()`, `notify_all(`), one that starts with `refresh` (`window.refresh()`, `cx.refresh_windows()`) or one that starts with `wake`, sends on something named `wake*`, or sends a `Wake*` event. It also reaches one through a function of the same file whose body does, however many calls deep.
+- `for` in an `impl Trait for Type` header or a `for<'a>` bound is not a loop. A timer outside every loop (a one-shot delay) is not judged, and neither is a loop that never reaches a notify.
+
+Allowed: 51 ms and longer, every duration the guard cannot read, a notify outside the loop that holds the timer, test code, comments and strings. `vendor/` and `third_party/` are not judged. Only a timer the edit adds is reported, as in "Enforcement: heal guard", and `qac lint` without `--base` lists them all (9 on main on 2026-11-29). Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+
+Residual: a loop that reaches a notify through another file, a timer whose duration is a constant of another file, a loop written as recursion (a task that spawns itself), and a `thread::sleep` or `Timer::after` loop are not seen. A polling loop that notifies only on a change (a drag-release watcher, a state poll) matches the text, and so does a debounce that waits for an event first.
+
+### Enforcement: frame period guard
+
+A frame period typed into code is right on one display. #643 found a 30 fps activity timer and a 16 ms drag timer that no monitor's refresh rate could move. The period comes from `qol_frame_pacing`, which reads the monitor's rate.
+
+`bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-frame-period-guard.cjs`. In production Rust under `libs/gpui/`, under any `src/ui/` folder and in picker code (a folder or file with `picker` in its name), it denies an edit that adds:
+
+- `Duration::from_millis(16)`, `(17)` or `(33)`, with a path in front, a type suffix (`16u64`, `33_u64`) or spaces
+- `Duration::from_nanos(1_000_000_000 / N)` or `Duration::from_micros(1_000_000 / N)` where N is a literal (`60`, `1_000_000_000u64 / 60u64`)
+- a `const` or `static` named `FRAME_*`
+
+`vendor/gpui/` and `libs/frame-pacing/` are exempt because they own the numbers; `vendor/` and `third_party/` are not judged at all. Other folders, test code and test files, comments and strings pass, and so do a divisor that is a variable (`1_000_000_000 / hz`), 15, 18, 32 and 34 ms, `from_micros(16_666)` and float seconds. The message names the fix: take the period from `qol_frame_pacing`. Only a period the edit adds is reported, and `qac lint` without `--base` lists them all (10 on main on 2026-11-29). Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+
+Residual: the guard reads names and numbers. A period held as a bare integer (`const POLL_MS: u64 = 16;` then `from_millis(POLL_MS)`), written as `from_millis(1000 / 60)` or float seconds, or built in another crate is not seen, and a `FRAME_*` constant that is geometry (`FRAME_TOP`) or a poll interval named after a frame matches the name.
 
 ### Enforcement: plugin data guard
 

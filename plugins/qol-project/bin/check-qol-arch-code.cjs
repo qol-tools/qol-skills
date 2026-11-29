@@ -54,6 +54,9 @@ const owners = require('./qol-owner-guard.cjs');
 const events = require('./qol-event-guard.cjs');
 const enumMatches = require('./qol-enum-match-guard.cjs');
 const quotes = require('./qol-quote-guard.cjs');
+const heals = require('./qol-heal-guard.cjs');
+const motion = require('./qol-motion-guard.cjs');
+const framePeriods = require('./qol-frame-period-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
 const serde = require('./rust-serde.cjs');
 const toml = require('./toml-lite.cjs');
@@ -1613,6 +1616,54 @@ function findNewEnumMatchViolations(filePath, newContent) {
     return enumMatches.newViolations(filePath, readBaseline(filePath), newContent);
 }
 
+const ADDED_CODE_GUARDS = [
+    {
+        guard: heals,
+        title: 'heal violation',
+        lead: 'This edit adds a heal outside the Heal contract:',
+        fix: `A heal implements qol_host_fixes::heal::Heal, a test of the same file runs
+heal::conformance(..) against it, and it starts from an event: no sleep, no
+timer, no retry loop of its own.`,
+        reference: 'Enforcement: heal guard',
+    },
+    {
+        guard: motion,
+        title: 'timer loop violation',
+        lead: 'This edit adds a fixed timer that drives motion:',
+        fix: `A timer of 50 ms or less in a loop that notifies, refreshes or wakes paces
+motion at a rate the display does not share. Continuous motion asks for the
+next frame with request_animation_frame, so the window is paced at its
+monitor's refresh rate; a stepped animation waits on a timer for its next step
+boundary. A chain of on_next_frame alone stalls on an idle Wayland window.`,
+        reference: 'Enforcement: timer loop guard',
+    },
+    {
+        guard: framePeriods,
+        title: 'frame period violation',
+        lead: 'This edit adds a hardcoded frame period:',
+        fix: `A period typed as 16, 17 or 33 ms, a second divided by a literal, or a FRAME_*
+constant is wrong on every display that does not run at that rate. The period
+comes from qol_frame_pacing; vendor/gpui and libs/frame-pacing own the numbers.`,
+        reference: 'Enforcement: frame period guard',
+    },
+];
+
+function blockAddedCode(filePath, rule, violations) {
+    lintMode.report(process.stderr, `qol-arch-code ${rule.title} in ${filePath}.
+
+${rule.lead}
+
+${rule.guard.formatViolations(violations)}
+
+${rule.fix}
+
+Reference: qol-project:qol-arch-code skill, "${rule.reference}".
+
+Bypass for this edit only:
+  touch .claude/bypass-qol-arch-code
+`);
+}
+
 function blockLayers(findings) {
     for (const finding of findings) lintMode.report(process.stderr, `${finding.message}\n`);
 }
@@ -1726,6 +1777,14 @@ function evaluate(payload) {
     if (enumMatchViolations.length > 0 && !consumeBypass(cwd, filePath, basename)) {
         blockEnumMatches(filePath, enumMatchViolations);
         return 2;
+    }
+
+    for (const rule of ADDED_CODE_GUARDS) {
+        const violations = deadlineContent ? rule.guard.newViolations(filePath, readBaseline(filePath), deadlineContent) : [];
+        if (violations.length > 0 && !consumeBypass(cwd, filePath, basename)) {
+            blockAddedCode(filePath, rule, violations);
+            return 2;
+        }
     }
 
     if (deadlineContent && findNewToolMatches(filePath, deadlineContent) && !consumeBypass(cwd, filePath, basename)) {
