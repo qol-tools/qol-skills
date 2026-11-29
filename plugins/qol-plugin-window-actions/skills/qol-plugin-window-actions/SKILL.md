@@ -83,6 +83,16 @@ appears delayed while the internal value travels back to the visible window.
 Unmaximize a focused window before starting a new Linux glide session. Keep the
 same window for the session rather than switching targets as focus changes.
 
+## Monitor order
+
+Move to the previous or next monitor steps through the monitors left to right
+by where they sit on the desktop (x, then y) and wraps at the ends, on every
+platform. Never step through the window manager's monitor numbers: Muffin
+numbers monitors in an order that does not follow their positions.
+Incident (2026-11-29): on a desk with three displays Muffin numbered them right
+to left, so "next monitor" went left, and moving a display in Display settings
+changed nothing (qol-tools/qol#642).
+
 ## Diagnose glide behavior
 
 Classify the symptom before changing input code:
