@@ -806,6 +806,7 @@ must:
 - route keys through `intent(..)` and `escape_step(..)` rather than raw key names;
 - open every deeper level as a page card: once `settings_breadcrumbs` can name a crumb, the same file draws that level with `deck::render(kit, card, DeckFrame { .. })` over its page, as Shortcuts and Hotkeys do, and never swaps the page's own rows for the level's rows.
 
+The rules above judge added code. A settings rule about the code as it stands, the row pointer, is a tree rule in "Enforcement: settings row pointer".
 Only violations the edit introduces are reported, counted per rule, so an unrelated
 edit to a file with existing debt passes and a second copy of that debt does not.
 Test files (the shared test filter in "Enforcement: PreToolUse hook"), `*.test.js`,
@@ -824,6 +825,30 @@ Bypass one edit with `touch .claude/bypass-qol-design`, or N edits with
 `echo N > .claude/bypass-qol-design`.
 
 Implementation: Node.js (`bin/check-qol-arch-code.cjs`): Claude Code requires Node, so the dependency is free across Linux, macOS, and Windows. Wired through the shared hook launcher in `hooks/hooks.json`, which uses `CLAUDE_PLUGIN_ROOT` when Claude provides it and resolves the installed Codex plugin cache when Codex does not.
+
+### Enforcement: settings row pointer
+
+Every settings row answers the mouse the way it answers the keyboard.
+On 2026-11-29 the Brightness row of the Display settings card took no click and its slider only on a 4 px line, and the card held changes behind an Apply row no other settings page has.
+The row was drawn by `SettingsRow` with no `.on_click(..)`, and nothing at edit time looked for the missing call.
+
+`bin/settings-rows.cjs` (rule `row-pointer`, run by `bin/check-qol-arch-code.cjs`) reads production code under `libs/gpui/src/settings_panel/` and `apps/tray/src/settings_surface/` through the shared test filter, and skips `libs/gpui/src/settings_panel/components/row.rs`, which defines the type.
+Each `SettingsRow::<constructor>(` call must end up with `.on_click(..)`, or `.readout()` for a row the keyboard cannot select either.
+The call counts when it is in the row's own method chain, or in a later statement of the same block on the variable the row was bound to (`line.on_click(..)`, `line = line.on_click(..)`, `let line = line.on_click(..)`).
+A call inside an `if`, a `match` arm, a closure or a `.child(..)` argument does not count: the row must always take the click, and a click on another element is not the row's.
+A function that returns `-> SettingsRow` hands the builder to its caller, so its row is not judged there.
+The finding names the line and says: "a settings row takes the mouse: give it .on_click(..), or .readout() when the keyboard cannot select it either".
+
+Where it lives: the design guard judges added code, comparing counts of each rule with the file's earlier content, so a row that is already bare would pass it forever.
+A bare row is a fact about the code as it stands, so the rule sits beside module layers as a tree rule: any edit that leaves one in the file is denied, and `qac lint` reports every one with or without `--base`.
+A rule is one kind, never both, so the design guard's settings-scope rules do not repeat it.
+The hook runs it before the design rules, so an added design finding in the same file does not hide it.
+Bypass one edit with `touch .claude/bypass-qol-arch-code`; `qac lint` in CI never consumes a bypass.
+
+Residual: the rule follows one variable through its block, not across functions.
+A row built in one function, returned as `SettingsRow` and clicked by the caller passes there and is not checked in the caller.
+A row passed on as an argument, stored in a struct, or given its click through a helper that takes the row passes.
+`.readout()` is trusted, so the rule does not check that the keyboard really cannot select the row.
 
 ### Enforcement: output guard
 
@@ -1073,6 +1098,30 @@ Like a manifest gap, a typed identity is a fact about the code as it stands: an 
 
 Residual: only Rust is checked, since only Rust can use the crate, so JavaScript, Python and shell files pass. An id inside a longer string (`plugins/qol-memory`) and a value built with `concat!` or escapes pass too.
 
+### Enforcement: setting text
+
+Every qol setting takes effect when it is chosen, so no setting asks the user to restart something or press apply.
+The Memory plugin shipped two descriptions that ended in "Restart Memory to apply.", and the Display settings card held changes behind an Apply row (see "Enforcement: settings row pointer").
+
+`bin/check-qol-plugin-contract.cjs` (rule `applyStep`) reads the user-facing text of a plugin's `qol-config.toml`: the keys `label`, `title`, `description`, `placeholder`, `subtitle`, `detail`, `hint`, `tooltip`, `message`, `summary`, `note`, `button` and `name`, any key ending in `_label`, `_labels`, `_title`, `_description`, `_subtitle`, `_detail`, `_hint`, `_tooltip`, `_message`, `_text` or `_note` (so `card_description`, `row_subtitle`, `item_label` and `empty_message` are read), and every value of a `label_map`.
+It denies text that:
+
+- starts a sentence, or follows `please`, `then`, `first`, `and`, `or`, `must` or `you need to`, with `restart`, `relaunch`, `reopen`, `reload`, `reboot`, `quit and reopen` or `log out and back in` and, in the same sentence, says it `applies`, `takes effect`, `goes into effect` or is picked up: "Restart Memory to apply."
+- says a setting `needs` or `requires` a restart, relaunch or reboot, or that a restart is `needed` or `required`;
+- says something happens `after` or `until` a restart, relaunch or reboot;
+- says a setting takes effect or applies after, on or at a restart, reload or launch;
+- tells the user to press, click, tap, hit or choose Apply, to wait `until you apply`, or names an `apply button`.
+
+An ordinary sentence with the same words passes: "Apply a theme to the whole window.", "Restart the daemon when it crashes.", "Reload devices from the bridge.", "Pick the preset to apply.", "What updates wait on this computer, and when it restarts."
+The fix is in the code, not the text: make the setting take effect when it is chosen, then delete the sentence.
+
+A restart sentence is a fact about the file as it stands, so the rule is about the code as it stands: any edit that leaves one in a `qol-config.toml` is denied, and `qac lint` reports every one with or without `--base`, so CI fails while any plugin on main has one.
+An edit to a plugin's source is not blamed for its config text.
+
+Residual: only `qol-config.toml` is read, so the same words in `plugin.toml`, in `qol-runtime.toml`, in Rust that draws text or in another language pass.
+A reload or reopen that is not tied to taking effect passes, and so does a restart sentence worded outside the patterns above, such as "Changes show up next time Memory starts."
+A key that is not text (`config_key`, `action`, `query`, `hide_values`) is never read.
+
 ### Enforcement: module layers
 
 The layers in "Module layers" hold in code: `bin/check-qol-arch-code.cjs` denies a `.rs` edit, and `qac lint` reports a Rust file, that breaks one of the rules below.
@@ -1108,7 +1157,7 @@ A manifest value read through `std::env::var` at run time passes.
 The edit-time hooks only see new violations, so existing debt stays invisible until someone touches the file. `qac lint [path ...]` runs the qol-arch-code, cross-platform, cicd, logging, plugin data and plugin-contract hooks over whole tracked and untracked files (the whole repo when no path is given), counting every violation already there. It never consumes a bypass marker, and it skips `vendor/` and `third_party/`. Each hook exposes `lintFile(path, content, baseline)` through `bin/hook-lint-mode.cjs`, so a new filter in any of them is linted too.
 
 The rules come in two kinds, and lint treats them differently.
-Rules about the code as it stands (a target_os cfg on a `use`, facade coverage, source layout, module layers, adapter-exclusive helpers, allow attributes, plugin data, plugin identity, file system results thrown away, a process entry point's logger, crate dependency direction, runtime event names) hold or fail on a file alone, so lint checks them on every file.
+Rules about the code as it stands (a target_os cfg on a `use`, facade coverage, source layout, module layers, settings row pointer, setting text, adapter-exclusive helpers, allow attributes, plugin data, plugin identity, file system results thrown away, a process entry point's logger, crate dependency direction, runtime event names) hold or fail on a file alone, so lint checks them on every file.
 Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape) compare a file with its earlier content, which a static file does not have.
 Without a base, lint counts every line as added, which turns "do not add X" into "X must never exist".
 `qac lint --base=<rev>` compares those rules with each file at `<rev>` instead: an unchanged file finds nothing, a changed file finds only what it added, a file git sees as moved since `<rev>` compares with its content at the old path, and a file new since `<rev>` counts in full.

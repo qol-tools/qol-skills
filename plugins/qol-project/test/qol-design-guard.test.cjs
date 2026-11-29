@@ -49,7 +49,7 @@ impl PeersView {
         let range = self.list.visible_range(3);
         settings_list()
             .child(SettingsGroupHeader::new("peers", Some("computers you linked".into()), kit()))
-            .child(SettingsRow::setting("peer", kit()).opens(true).child(settings_value_group()))
+            .child(SettingsRow::setting("peer", kit()).opens(true).on_click(|_, _, _| {}).child(settings_value_group()))
             .child(kit().scroll_cue(ScrollSource::Window { first: range.start, shown: range.len(), total: 3 }, kit().grounds.pane))
             .into_any_element()
     }

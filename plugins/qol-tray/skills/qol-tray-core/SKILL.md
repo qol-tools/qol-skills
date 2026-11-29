@@ -250,6 +250,10 @@ or rename changes the rule without touching the hook. It checks:
   of all three systems, means no finding. Without it the other systems show a
   setting that does nothing. Add `platforms = [...]` naming the OSes whose
   code reads it, or read it on the others.
+- **Text**: no `qol-config.toml` text tells the user to restart something or
+  press apply, because every qol setting takes effect when it is chosen. What
+  the rule matches and what passes are in `qol-project:qol-arch-code`,
+  "Enforcement: setting text".
 - **Headers**: every settings page shows a section header and a sub header
   before any option. Each `[section.<id>]` needs a non-empty `description`, a
   section with exactly one field must not share that field's label (trimmed,
