@@ -25,7 +25,7 @@ function fresh() {
   write(root, "kit-src/hook-kit/a.mjs", 'import { b } from "./b.mjs";\nexport const a = () => b();\n');
   write(root, "kit-src/hook-kit/b.mjs", "export const b = () => 1;\n");
   write(root, "kit-src/hook-kit/c.mjs", "export const c = () => 2;\n");
-  write(root, "kit-src/hook-kit/consumers.json", '["p"]\n');
+  write(root, "hook-kit-consumers.json", '["p"]\n');
   write(root, "plugins/p/hooks/h.mjs", 'import { a } from "./_kit/a.mjs";\na();\n');
   write(root, "plugins/q/hooks/h.mjs", "export {};\n");
   assert.equal(run(root).status, 0);
@@ -75,9 +75,9 @@ test("a header that a CRLF checkout rewrote still matches", () => {
   assert.equal(run(root, "--check").status, 0);
 });
 
-test("a consumer whose plugin folder is absent is skipped, so one list serves several repos", () => {
+test("a consumer whose plugin folder is absent is skipped", () => {
   const root = fresh();
-  write(root, "kit-src/hook-kit/consumers.json", '["p","ghost"]\n');
+  write(root, "hook-kit-consumers.json", '["p","ghost"]\n');
   const vendor = run(root);
   assert.equal(vendor.status, 0, vendor.stderr);
   assert.ok(!existsSync(path.join(root, "plugins", "ghost")));
@@ -89,8 +89,38 @@ test("a consumer whose plugin folder is absent is skipped, so one list serves se
 test("a repo with none of the consumers vendors nothing", () => {
   const root = mkdtempSync(path.join(tmpdir(), "hook-kit-vendor-"));
   write(root, "kit-src/hook-kit/a.mjs", "export const a = 1;\n");
-  write(root, "kit-src/hook-kit/consumers.json", '["ghost"]\n');
+  write(root, "hook-kit-consumers.json", '["ghost"]\n');
   assert.equal(run(root).status, 0);
   assert.equal(run(root, "--check").status, 0);
   assert.ok(!existsSync(path.join(root, "plugins")));
+});
+
+test("a marketplace without the kit sources takes its consumers from its own list, never from the kit's", () => {
+  const kit = fresh();
+  const market = mkdtempSync(path.join(tmpdir(), "hook-kit-market-"));
+  write(market, "hook-kit-consumers.json", '["m"]\n');
+  write(market, "plugins/m/hooks/h.mjs", 'import { c } from "./_kit/c.mjs";\nc();\n');
+  write(market, "plugins/p/hooks/h.mjs", 'import { a } from "./_kit/a.mjs";\na();\n');
+  const script = path.join(kit, "scripts", "vendor-hook-kit.mjs");
+  write(kit, "scripts/vendor-hook-kit.mjs", readFileSync(SCRIPT, "utf8"));
+  const go = (...args) => spawnSync(process.execPath, [script, "--root", market, ...args], { encoding: "utf8" });
+  assert.equal(go().status, 0);
+  assert.ok(existsSync(path.join(market, "plugins", "m", "hooks", "_kit", "c.mjs")));
+  assert.ok(!existsSync(path.join(market, "plugins", "p", "hooks", "_kit")));
+  const checked = go("--check");
+  assert.equal(checked.status, 0, checked.stdout);
+});
+
+test("a root with no consumers list, or a malformed one, is a usage error", () => {
+  const root = fresh();
+  rmSync(path.join(root, "hook-kit-consumers.json"));
+  for (const mode of [[], ["--check"]]) {
+    const result = run(root, ...mode);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /hook-kit-consumers\.json not found/);
+  }
+  write(root, "hook-kit-consumers.json", '{"p":true}\n');
+  const bad = run(root, "--check");
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /must be a JSON array/);
 });

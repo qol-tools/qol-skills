@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 
 const HEADER = /^\/\/ @generated hook-kit ([\w-]+)\.mjs sha256:([0-9a-f]{64}) /;
 const SKIP = new Set(["_kit", "node_modules", ".git"]);
+export const CONSUMERS_FILE = "hook-kit-consumers.json";
 
 export function header(module, hash) {
-  return `// @generated hook-kit ${module}.mjs sha256:${hash} - do not edit; change qol-skills/kit-src/hook-kit, then run its scripts/vendor-hook-kit.mjs`;
+  return `// @generated hook-kit ${module}.mjs sha256:${hash} - do not edit; change kit-src/hook-kit in the kit's repository, then run its scripts/vendor-hook-kit.mjs`;
 }
 
 export function sha256(text) {
@@ -60,12 +61,19 @@ function label(file, module, want, have, kit) {
   return "ok";
 }
 
+export function readConsumers(root) {
+  const file = path.join(root, CONSUMERS_FILE);
+  if (!existsSync(file)) throw new Error(`hook-kit: ${CONSUMERS_FILE} not found in ${root}; list the plugins that take kit copies as a JSON array of names`);
+  const list = JSON.parse(readFileSync(file, "utf8"));
+  if (!Array.isArray(list) || list.some((name) => typeof name !== "string")) throw new Error(`hook-kit: ${CONSUMERS_FILE} must be a JSON array of plugin names`);
+  return list;
+}
+
 export function vendorState(root, kitRoot = root) {
   const kitDir = path.join(kitRoot, "kit-src", "hook-kit");
   const kit = new Map(modules(kitDir).map((module) => [module, readFileSync(path.join(kitDir, `${module}.mjs`), "utf8")]));
   const pluginsDir = path.join(root, "plugins");
-  const consumers = JSON.parse(readFileSync(path.join(kitDir, "consumers.json"), "utf8"))
-    .filter((plugin) => existsSync(path.join(pluginsDir, plugin)));
+  const consumers = readConsumers(root).filter((plugin) => existsSync(path.join(pluginsDir, plugin)));
   const vendored = existsSync(pluginsDir)
     ? readdirSync(pluginsDir).filter((plugin) => existsSync(path.join(pluginsDir, plugin, "hooks", "_kit")))
     : [];
@@ -136,7 +144,12 @@ function main(argv) {
     }
   }
   const target = path.resolve(root);
-  return mode(target, existsSync(path.join(target, "kit-src", "hook-kit")) ? target : kitRoot);
+  try {
+    return mode(target, existsSync(path.join(target, "kit-src", "hook-kit")) ? target : kitRoot);
+  } catch (error) {
+    console.error(error.message);
+    return 2;
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
