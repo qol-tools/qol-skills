@@ -16,12 +16,14 @@ and toasts remain plugin-owned.
 
 | Piece | File | What it owns |
 | --- | --- | --- |
-| `Surface` builder | `surface/` | Window creation for `SurfaceKind::Toast` (PopUp, unfocused, corner-anchored, optional timeout), `SurfaceKind::Panel` (Normal, focused, monitor-centered, designed-size locked) and `SurfaceKind::OverlayPanel` (the same contract plus the shared overlay state) |
+| `Surface` builder | `surface/` | Window creation for `SurfaceKind::Toast` (PopUp, unfocused, corner-anchored, optional timeout), `SurfaceKind::Panel` (Normal, focused, monitor-centered, designed-size locked) `SurfaceKind::OverlayPanel` (the same contract plus the shared overlay state) and `SurfaceKind::MonitorFrame` (click-through, unfocused, placed on a display's full bounds and over its panels) |
 | `SurfaceDismisser` | `surface/` | Close from anywhere (key handler, click, timer). Deferred out of event dispatch - see invariants |
+| `MonitorFrame` | `monitor_frame/` | A frame around one real monitor: `MonitorFrame::show(bounds, cx)`, `move_to` and drop. Four click-through strips on the display's edges draw `selection_frame::frame`, the frame qol-shot draws around a selection (see "A frame around a monitor") |
 | `Toast` + `ToastHost` | `toast/` | Theme-backed passive messages with semantic tones, timed or persistent lifetime, optional activation, replacement, and dismissal |
 | `SettingsWindowHost` | `settings_panel/` | Retains exactly one settings window and implements open, focus-same-plugin, replace-with-another-plugin, and park/reveal across Escape |
 | `SettingsRuntime::tray` | `settings_panel/` | Routes hosted runtime queries and actions through qol-tray's existing HTTP API |
 | `open_from_async` / `open_plugin_settings` | `settings_panel/` | Plugin-owned fallback entrypoints for code already running GPUI |
+| Written when chosen | `settings_panel/commit/` | `Settle` holds a change that waits before it is written, and `commit::words` holds every hint, verb and answer that says a change is written, kept or thrown away (see "Settings are written when chosen") |
 | Choose, list and item cards | `settings_panel/view/` | Select and multi-select rows push a choice card (`choose_card.rs`); list rows push a list card and its item cards (`list_card.rs`) |
 | Entries cards | `settings_panel/view/` | An `object_array` or option-less `string_array` pushes an entries card. With `reorder = true` the card picks entries up and carries them (`entries_carry.rs`), and `add_label` names its add row |
 | Menu | `kit.rs` | `kit.menu(width)`, `kit.menu_row(id, name, key, selected)` and `kit.menu_rule()` build every floating menu; a surface never styles its own |
@@ -99,6 +101,39 @@ resizes from its own edges. A windowed plugin lets the user choose: declare
 and pass the stored value to `.title_bar(...)` when the window opens.
 Explorer, Remove App and the Shot editor default it on, CLI Sessions off; the
 settings panel is always framed and the launcher and alt-tab stay popups.
+
+## A frame around a monitor
+
+`MonitorFrame` marks a real display, for a card whose rows are about one monitor.
+The settings panel shows it around the display selected in the Displays card (`settings_panel/view/display_frame.rs`) and drops it when the card or the window is left.
+
+- The owner keeps the `MonitorFrame` and reconciles it on render: compare the bounds it wants with the bounds it last asked for, and call `show`, `move_to` or drop only on a change.
+  Dropping the value closes the strips.
+- Give it the bounds the host last reported, never a staged or just-written position.
+  A finished write holds the written position until the host is read again, and the host may normalize it, so the frame jumped for a moment when it read the card's own display (`DisplayLayoutState::selected_on_host` is the host's value).
+- A failed frame is a warning, not an error: the card works without it.
+- On X11 a strip is a managed window for a few milliseconds before it turns override-redirect, and Muffin pushes a managed window into the work area and can still move it after it left.
+  `surface/hold.rs` checks each strip's place while it settles and takes its bounds again.
+  A new always-on-top surface that must sit over a panel needs the same hold; test it with `xwininfo -root -tree` over many openings, because the fault shows on one opening in ten.
+
+## Settings are written when chosen
+
+A setting takes effect when the user chooses it.
+No settings page has an Apply or Save row, and no description asks for a restart.
+
+- A change that must not be written on every step waits in `commit::Settle`: a display moved in the Displays card is written a few seconds after it is put down (`Settle` owns the time), Esc puts it back, and leaving the card writes it at once.
+- A card that can be left while a write runs keeps what was put down meanwhile and writes it after (`display_layout_card.rs`, `DisplayLayoutLeft`).
+- The words for this (the hints, the verbs and the save question) come from `commit::words`.
+  The owner entry `apply step` in `.qac/owners.json` refuses those words typed anywhere else, and the `applyStep` rule refuses a restart or apply sentence in `qol-config.toml`.
+
+## Settings take the mouse
+
+Settings are keyboard first, and every keyboard step has a mouse step.
+
+- A key in the hint bar is a button: `SettingsHintBar` sends the hint's keystroke through `Kit::hint_press`, so a new hint needs no click code of its own.
+- A row takes the click with `.on_click(..)`, or says `.readout()` when the keyboard cannot select it either.
+  The `row-pointer` rule refuses a `SettingsRow` with neither.
+- A control inside a row (slider, switch, tile) takes the press itself over its whole height, not only over its drawn line.
 
 ## Contract settings are host-owned
 
