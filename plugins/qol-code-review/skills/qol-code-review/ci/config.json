@@ -4,9 +4,7 @@
   "plugins": [
     "qol-code-review@qol-skills",
     "qol-project@qol-skills",
-    "qol-langs@qol-skills",
-    "engineering-discipline@kmrh47-skills",
-    "writing@kmrh47-skills"
+    "qol-langs@qol-skills"
   ],
   "reviewDeniedTools": ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"],
   "fixDeniedTools": ["Bash", "Agent", "NotebookEdit", "WebFetch", "WebSearch"],
