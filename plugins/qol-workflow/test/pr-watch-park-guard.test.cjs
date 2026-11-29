@@ -42,14 +42,23 @@ test('PreToolUse denies an unparked watcher with the hook name and the park comm
 });
 
 let ids = 0;
-function bash(command, ok = true, background = false) {
+function bash(command, ok = true, background = false, task = null) {
     ids += 1;
     const id = `toolu_${ids}`;
     const input = background ? { command, run_in_background: true } : { command };
+    const content = task ? `Command running in background with ID: ${task}. Output is being written to: /tmp/tasks/${task}.output.` : 'out';
     return [
         JSON.stringify({ type: 'assistant', cwd: '/repo', message: { content: [{ type: 'tool_use', id, name: 'Bash', input }] } }),
-        JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'out', is_error: !ok }] } }),
+        JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: !ok }] } }),
     ];
+}
+
+function taskEnded(task) {
+    return [JSON.stringify({ type: 'user', message: { content: `<task-notification>\n<task-id>${task}</task-id>\n<status>failed</status>\n</task-notification>` } })];
+}
+
+function taskStopped(task) {
+    return [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `toolu_stop_${task}`, name: 'TaskStop', input: { task_id: task } }] } })];
 }
 
 function stop(lines, extra = {}, exec = () => null, env = {}) {
@@ -246,6 +255,8 @@ test('the hook process reads only the tail of a long transcript', () => {
 });
 
 const WATCH = `node /p/bin/pr-watch.cjs ${URL} --pretty`;
+const OTHER_WATCH = WATCH.replace('/pull/7', '/pull/8');
+const NUMBER_WATCH = WATCH.replace(URL, '7');
 const AGENT = { agent_id: 'a1b2c3', agent_type: 'project-fork' };
 const watcherCalls = [
     ['a foreground watcher', 'node /p/bin/pr-watch.cjs 7', false, true],
@@ -370,6 +381,12 @@ const subStopCases = [
     ['a failed background watcher does not count', [bash(CREATE), bash(WATCH, false, true)], null, false],
     ['a failed create does not count', [bash(CREATE, false)], null, true],
     ['watched, woken, then pushed again', [bash(CREATE), bash(WATCH, true, true), bash('git push')], openPr, false],
+    ['a push while the watcher started before it still runs', [bash(CREATE), bash(WATCH, true, true, 'bw1'), bash('git push')], openPr, true],
+    ['a push after the watcher exited', [bash(CREATE), bash(WATCH, true, true, 'bw1'), taskEnded('bw1'), bash('git push')], openPr, false],
+    ['a push after the watcher was stopped', [bash(CREATE), bash(WATCH, true, true, 'bw1'), taskStopped('bw1'), bash('git push')], openPr, false],
+    ['a push while another task ended and the watcher still runs', [bash(WATCH, true, true, 'bw1'), taskEnded('bx2'), bash('git push')], openPr, true],
+    ['a push while only the watcher of another pull request runs', [bash(OTHER_WATCH, true, true, 'bw1'), bash('git push')], openPr, false],
+    ['a push while a watcher named by number runs', [bash(NUMBER_WATCH, true, true, 'bw1'), bash('git push')], openPr, false],
     ['a push to a branch without an open pull request', [bash('git push')], () => null, true],
     ['held for testing', [bash('gh pr merge --auto 7'), bash('gh pr merge --disable-auto 7')], null, true],
 ];

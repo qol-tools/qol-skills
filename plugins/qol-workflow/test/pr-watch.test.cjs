@@ -147,6 +147,20 @@ test('attachLogs skips the aggregate gate job unless it is the only failure', ()
     assert.equal(gateOnly[0].log, 'line');
 });
 
+test('attachLogs reads the job log while the run still runs, up to its last error', () => {
+    const calls = [];
+    const runner = (args) => {
+        calls.push(args);
+        if (args[0] === 'run') return { ok: false, error: 'run 3 is still in progress; logs will be available when it is complete' };
+        return { ok: true, stdout: '2026-11-29T11:17:21.8Z error[E0308]: mismatched types\n2026-11-29T11:17:21.9Z ##[error]Process completed with exit code 1.\n2026-11-29T11:17:22.0Z Post job cleanup.\n' };
+    };
+    const [failure] = attachLogs([{ name: 'build', url: 'https://github.com/o/r/actions/runs/3/job/4' }], runner);
+    assert.deepEqual(calls[1], ['api', '--allow-escape-sequences', 'repos/o/r/actions/jobs/4/logs']);
+    assert.equal(failure.log, 'error[E0308]: mismatched types\n##[error]Process completed with exit code 1.');
+    const none = attachLogs([{ name: 'build', url: 'https://github.com/o/r/actions/runs/3/job/4' }], () => ({ ok: false, error: 'gone' }));
+    assert.equal(none[0].log, null);
+});
+
 function fakeGh(snapshots) {
     let index = 0;
     return (args) => {

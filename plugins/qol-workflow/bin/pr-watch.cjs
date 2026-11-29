@@ -225,14 +225,20 @@ function cleanLogLine(line) {
     return message.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').replace(ANSI, '');
 }
 
+function failedPart(lines) {
+    const last = lines.findLastIndex((line) => line.startsWith('##[error]'));
+    return last === -1 ? lines : lines.slice(0, last + 1);
+}
+
 function failureLog(failure, run) {
-    const job = /\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(failure.url ?? '');
+    const job = /github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(failure.url ?? '');
     if (!job) return null;
-    const result = run(['run', 'view', job[1], '--job', job[2], '--log-failed']);
+    const steps = run(['run', 'view', job[2], '--job', job[3], '--log-failed']);
+    const result = steps.ok ? steps : run(['api', '--allow-escape-sequences', `repos/${job[1]}/actions/jobs/${job[3]}/logs`]);
     if (!result.ok) return null;
     const lines = result.stdout.split('\n').filter(Boolean).map(cleanLogLine)
         .filter((line) => !LOG_NOISE.test(line));
-    return lines.slice(-LOG_LINES).join('\n');
+    return (steps.ok ? lines : failedPart(lines)).slice(-LOG_LINES).join('\n');
 }
 
 function attachLogs(failures, run) {

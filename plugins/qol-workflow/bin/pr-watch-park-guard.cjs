@@ -16,6 +16,8 @@ const HOLD = /(^|[\s;&|`(])gh\s+pr\s+merge\s[^;&|\n]*--disable-auto(\s|$)/;
 const TAIL_BYTES = 4 * 1024 * 1024;
 const TOOL_USE_ID = /^[\w-]+$/;
 const WATCHER_REF = /pr-watch\.cjs\s+(https:\/\/\S+\/pull\/\d+|\d+)(?=\s|$)/;
+const BACKGROUND_TASK = /Command running in background with ID: (\w+)/;
+const TASK_ENDED = /<task-id>(\w+)<\/task-id>/g;
 
 function parkCommand(url) {
     const root = process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..');
@@ -136,11 +138,19 @@ function denyForegroundWatcher(command) {
     };
 }
 
+function textOf(content) {
+    if (typeof content === 'string') return content;
+    if (!Array.isArray(content)) return '';
+    return content.map((block) => (typeof block?.text === 'string' ? block.text : '')).join('\n');
+}
+
 function bashCalls(transcript) {
     const results = new Map();
+    const tasks = new Map();
+    const ended = new Set();
     const calls = [];
     for (const line of transcript.split('\n')) {
-        if (!line.includes('"tool_')) continue;
+        if (!line.includes('"tool_') && !line.includes('<task-id>')) continue;
         let entry;
         try {
             entry = JSON.parse(line);
@@ -148,16 +158,30 @@ function bashCalls(transcript) {
             continue;
         }
         const content = entry?.message?.content;
+        if (entry?.type === 'user') {
+            for (const task of textOf(content).matchAll(TASK_ENDED)) ended.add(task[1]);
+        }
         if (!Array.isArray(content)) continue;
         for (const block of content) {
             if (block?.type === 'tool_use' && block.name === 'Bash' && typeof block.input?.command === 'string') {
                 calls.push({ id: block.id, command: block.input.command, cwd: entry.cwd, background: block.input.run_in_background === true });
+            } else if (block?.type === 'tool_use' && block.name === 'TaskStop' && typeof block.input?.task_id === 'string') {
+                ended.add(block.input.task_id);
             } else if (block?.type === 'tool_result') {
                 results.set(block.tool_use_id, block.is_error !== true);
+                tasks.set(block.tool_use_id, BACKGROUND_TASK.exec(textOf(block.content))?.[1]);
             }
         }
     }
-    return calls.map((call) => ({ ...call, ok: results.get(call.id) === true }));
+    return calls.map((call) => {
+        const task = tasks.get(call.id);
+        return { ...call, ok: results.get(call.id) === true, running: call.background && task !== undefined && !ended.has(task) };
+    });
+}
+
+function stillWatches(calls, before, url, watches) {
+    if (!url) return false;
+    return calls.slice(0, before).some((call) => call.ok && call.running && watches(call) && WATCHER_REF.exec(call.command)?.[1] === url);
 }
 
 function unparkedPullRequest(calls, cwd, exec, watches = parkedCall) {
@@ -168,6 +192,7 @@ function unparkedPullRequest(calls, cwd, exec, watches = parkedCall) {
         if (watches(call) || HOLD.test(call.command)) return null;
         const hit = trigger(call.command, call.cwd || cwd, exec);
         if (!hit) continue;
+        if (stillWatches(calls, index, hit.url, watches)) return null;
         watched ??= watchedPullRequests(exec);
         if (!hit.url || !watched.has(hit.url)) return hit;
     }

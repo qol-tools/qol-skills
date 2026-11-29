@@ -194,9 +194,23 @@ subagent's own transcript is
 (searched recursively under `subagents/` for nested agents), because the
 PreToolUse payload's `transcript_path` is the parent's. `SubagentStop` mirrors
 Stop on `agent_transcript_path` and blocks once, naming the pull request and the
-background command. Residual: a subagent whose transcript the guard cannot find
-is not held, and a background watcher counts as started without checking that it
-still runs.
+background command. It does not hold a push made while a watcher started before
+it still runs, since that watcher follows every push: the watcher must name the
+pull request by its URL, and its background task must have no exit notification
+and no `TaskStop` in the transcript.
+Incident (2026-11-29): a fork pushed a second commit to qol-tools/qol#645 while
+its watcher ran, was held at `SubagentStop`, stopped the watcher, started
+another and sent its report a second time.
+Residual: a subagent whose transcript the guard cannot find
+is not held, and a background watcher started after the arming counts as started
+without checking that it still runs.
+
+An exit 1 for a failed check carries the last lines of the failed steps. While
+the rest of the run still runs GitHub serves no run log, so the watcher reads
+the failed job's own log, up to its last error line.
+Incident (2026-11-29): the watcher of qol-tools/qol#645 exited without the
+compile error, its fork waited for the run with `gh run watch`, and the pull
+request sat unwatched meanwhile.
 
 It exits once: 0 merged, 1 failed (a failed check or
 status on the head commit, a merge conflict, a merge queue removal, or the pull
