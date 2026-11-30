@@ -31,7 +31,8 @@ const refused = [
     ['a FRAME_ constant', 'pub const FRAME_INTERVAL: Duration = clock();\n', ['1:const FRAME_INTERVAL']],
     ['a private FRAME_ constant', 'const FRAME_BUDGET_MS: u64 = 12;\n', ['1:const FRAME_BUDGET_MS']],
     ['a FRAME_ static', 'static FRAME_PERIOD: AtomicU64 = AtomicU64::new(0);\n', ['1:const FRAME_PERIOD']],
-    ['a FRAME_ constant inside an impl', 'impl View {\n    const FRAME_STEP: f32 = 2.0;\n}\n', ['2:const FRAME_STEP']],
+    ['a FRAME_ constant inside an impl', 'impl View {\n    const FRAME_STEP: Duration = Duration::ZERO;\n}\n', ['2:const FRAME_STEP']],
+    ['a float FRAME_ constant named in a time unit', 'const FRAME_HZ: f64 = 60.0;\n', ['1:const FRAME_HZ']],
     ['a period and a constant', 'const FRAME_TICK: Duration = Duration::from_millis(16);\n', ['1:Duration::from_millis(16)', '1:const FRAME_TICK']],
     ['two periods', 'fn a() { let _ = Duration::from_millis(16); }\nfn b() { let _ = Duration::from_millis(33); }\n', ['1:Duration::from_millis(16)', '2:Duration::from_millis(33)']],
 ];
@@ -50,6 +51,7 @@ const allowed = [
     ['another dividend', 'let wait = Duration::from_nanos(2_000_000_000 / 60);\n'],
     ['micros with the nanos dividend', 'let wait = Duration::from_micros(1_000_000_000 / 60);\n'],
     ['a frame word inside a constant name', 'const MIN_FRAME_MS: u64 = 4;\nconst SUBFRAME_HEIGHT: f32 = 2.0;\n'],
+    ['a FRAME_ constant that is geometry', 'const FRAME_TOP: f32 = HEAD + INSET;\nconst FRAME_SIZE: Pixels = px(4.0);\n'],
     ['a lowercase frame name', 'const frame_top: f32 = 2.0;\n'],
     ['a frame variable', 'let FRAME_TOP = 2.0;\nfn frames() {}\n'],
     ['a comment', '// Duration::from_millis(16)\n/// const FRAME_INTERVAL\nfn f() {}\n'],
@@ -100,14 +102,14 @@ test('only periods the edit adds are judged', () => {
     assert.deepEqual(found(`// header\n\n${PERIOD}`, PERIOD), []);
     assert.deepEqual(found(`${PERIOD}let more = Duration::from_millis(16);\n`, PERIOD), ['2:Duration::from_millis(16)']);
     assert.deepEqual(found('let wait = Duration::from_millis(33);\n', PERIOD), ['1:Duration::from_millis(33)']);
-    assert.deepEqual(found(`${PERIOD}const FRAME_TOP: f32 = 2.0;\n`, `${PERIOD}const FRAME_TOP: f32 = 4.0;\n`), []);
-    assert.deepEqual(found(`${PERIOD}const FRAME_LEFT: f32 = 2.0;\n`, `${PERIOD}const FRAME_TOP: f32 = 4.0;\n`), ['2:const FRAME_LEFT']);
+    assert.deepEqual(found(`${PERIOD}const FRAME_MS: u64 = 2;\n`, `${PERIOD}const FRAME_MS: u64 = 4;\n`), []);
+    assert.deepEqual(found(`${PERIOD}const FRAME_BUDGET_MS: u64 = 2;\n`, `${PERIOD}const FRAME_MS: u64 = 4;\n`), ['2:const FRAME_BUDGET_MS']);
 });
 
 test('the message names the crate that owns the period', () => {
-    const text = formatViolations(newViolations(FILE, null, `${PERIOD}const FRAME_TOP: f32 = 2.0;\n`));
+    const text = formatViolations(newViolations(FILE, null, `${PERIOD}const FRAME_MS: u64 = 2;\n`));
     assert.match(text, /line 1: Duration::from_millis\(16\) hardcodes a frame period; take the period from qol_frame_pacing/);
-    assert.match(text, /line 2: const FRAME_TOP hardcodes a frame period/);
+    assert.match(text, /line 2: const FRAME_MS hardcodes a frame period/);
 });
 
 test('hook: a Write that hardcodes a period is blocked, an Edit that removes it passes', () => {

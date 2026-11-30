@@ -1057,11 +1057,11 @@ A frame period typed into code is right on one display. #643 found a 30 fps acti
 
 - `Duration::from_millis(16)`, `(17)` or `(33)`, with a path in front, a type suffix (`16u64`, `33_u64`) or spaces
 - `Duration::from_nanos(1_000_000_000 / N)` or `Duration::from_micros(1_000_000 / N)` where N is a literal (`60`, `1_000_000_000u64 / 60u64`)
-- a `const` or `static` named `FRAME_*`
+- a `const` or `static` named `FRAME_*` whose type is a `Duration`, an `Instant`, an integer or an atomic, or whose name ends in a time unit (`_MS`, `_US`, `_NS`, `_MILLIS`, `_MICROS`, `_NANOS`, `_SECS`, `_HZ`, `_FPS`)
 
 `vendor/gpui/` and `libs/frame-pacing/` are exempt because they own the numbers; `vendor/` and `third_party/` are not judged at all. Other folders, test code and test files, comments and strings pass, and so do a divisor that is a variable (`1_000_000_000 / hz`), 15, 18, 32 and 34 ms, `from_micros(16_666)` and float seconds. The message names the fix: take the period from `qol_frame_pacing`. Only a period the edit adds is reported, and `qac lint` without `--base` lists them all (10 on main on 2026-11-29). Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
-Residual: the guard reads names and numbers. A period held as a bare integer (`const POLL_MS: u64 = 16;` then `from_millis(POLL_MS)`), written as `from_millis(1000 / 60)` or float seconds, or built in another crate is not seen, and a `FRAME_*` constant that is geometry (`FRAME_TOP`) or a poll interval named after a frame matches the name.
+Residual: the guard reads names and numbers. A period held as a bare integer (`const POLL_MS: u64 = 16;` then `from_millis(POLL_MS)`), written as `from_millis(1000 / 60)` or float seconds, or built in another crate is not seen, a float `FRAME_*` period with no unit in its name passes, and a `FRAME_*` integer that counts frames or pixels matches the type. A `FRAME_*` constant typed `f32` or `Pixels` is geometry and passes: the launcher's `FRAME_TOP` and `FRAME_HEIGHT` were the first two hits on main and both were layout.
 
 ### Enforcement: plugin data guard
 
