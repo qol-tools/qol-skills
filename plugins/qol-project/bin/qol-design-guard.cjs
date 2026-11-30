@@ -77,6 +77,7 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
+const TREE_RULES = new Set(['slider']);
 const LINE_COMMENT = '/'.repeat(2);
 const TRANSPARENT = /^rgba\(\s*0(x0+)?\s*\)$/;
 
@@ -832,6 +833,7 @@ function violationKey(violation) {
 function newViolations(relative, before, after, root) {
     const counts = new Map();
     for (const violation of designViolations(relative, before || '', root)) {
+        if (TREE_RULES.has(violation.rule)) continue;
         const key = violationKey(violation);
         counts.set(key, (counts.get(key) || 0) + 1);
     }

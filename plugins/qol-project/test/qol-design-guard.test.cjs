@@ -629,11 +629,12 @@ test('passes two-axis canvas maps, progress bars and test code', () => {
     for (const source of sources) assert.deepStrictEqual(sliderFindings(SURFACE, source), [], source);
 });
 
-test('an edit to a file that already holds a hand slider passes, a second one does not', () => {
+test('any edit that leaves a hand slider in the file fails, since the rule judges the whole file', () => {
     const existing = HAND_SLIDERS['one expression'];
-    assert.deepStrictEqual(newViolations(SURFACE, existing, `${existing}\nfn other() {}`, null).filter(v => v.rule === 'slider'), []);
+    assert.strictEqual(newViolations(SURFACE, existing, `${existing}\nfn other() {}`, null).filter(v => v.rule === 'slider').length, 1);
     const second = `${existing}\nfn g(x: Pixels, t: Bounds<Pixels>) -> f32 { f32::from(x - t.left()) / f32::from(t.size.width) }`;
-    assert.strictEqual(newViolations(SURFACE, existing, second, null).filter(v => v.rule === 'slider').length, 1);
+    assert.strictEqual(newViolations(SURFACE, existing, second, null).filter(v => v.rule === 'slider').length, 2);
+    assert.deepStrictEqual(newViolations(SURFACE, existing, 'fn other() {}', null).filter(v => v.rule === 'slider'), []);
 });
 
 test('the edit hook refuses a new hand slider in a plugin surface', () => {
