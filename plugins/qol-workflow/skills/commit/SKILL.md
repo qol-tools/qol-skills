@@ -34,7 +34,7 @@ type(scope?): short imperative summary
 optional body explaining WHY when non-obvious
 ```
 
-- `type`: `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `perf`, `wip`, `style`
+- `type`: `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `perf`, `wip`, `style`, `ci`, `build`, `revert`
 - `scope` is optional; use it when a single area is touched (`fix(alt-tab): ...`)
 - Subject in imperative mood ("Add", not "Added" / "Adds")
 - Subject at most 72 characters, type and scope included; count it before you
