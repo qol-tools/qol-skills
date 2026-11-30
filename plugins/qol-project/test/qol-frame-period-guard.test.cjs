@@ -34,6 +34,9 @@ const refused = [
     ['a FRAME_ constant inside an impl', 'impl View {\n    const FRAME_STEP: Duration = Duration::ZERO;\n}\n', ['2:const FRAME_STEP']],
     ['a float FRAME_ constant named in a time unit', 'const FRAME_HZ: f64 = 60.0;\n', ['1:const FRAME_HZ']],
     ['a period and a constant', 'const FRAME_TICK: Duration = Duration::from_millis(16);\n', ['1:Duration::from_millis(16)', '1:const FRAME_TICK']],
+    ['a period that paces a loop that draws', 'const TICK: Duration = Duration::from_millis(16);\nfn run() {\n    loop {\n        t.timer(TICK).await;\n        cx.notify();\n    }\n}\n', ['1:Duration::from_millis(16)']],
+    ['a period used in a quiet loop and outside one', 'const TICK: Duration = Duration::from_millis(16);\nfn run() {\n    loop {\n        t.timer(TICK).await;\n    }\n    budget(TICK);\n}\n', ['1:Duration::from_millis(16)']],
+    ['a period no code uses', 'const TICK: Duration = Duration::from_millis(16);\n', ['1:Duration::from_millis(16)']],
     ['two periods', 'fn a() { let _ = Duration::from_millis(16); }\nfn b() { let _ = Duration::from_millis(33); }\n', ['1:Duration::from_millis(16)', '2:Duration::from_millis(33)']],
 ];
 
@@ -52,6 +55,9 @@ const allowed = [
     ['micros with the nanos dividend', 'let wait = Duration::from_micros(1_000_000_000 / 60);\n'],
     ['a frame word inside a constant name', 'const MIN_FRAME_MS: u64 = 4;\nconst SUBFRAME_HEIGHT: f32 = 2.0;\n'],
     ['a FRAME_ constant that is geometry', 'const FRAME_TOP: f32 = HEAD + INSET;\nconst FRAME_SIZE: Pixels = px(4.0);\n'],
+    ['a poll interval of a loop that never draws', 'const SAMPLE: Duration = Duration::from_millis(16);\nfn wait() {\n    loop {\n        if hidden() { return; }\n        t.timer(SAMPLE).await;\n    }\n}\n'],
+    ['a retry schedule walked by a loop that never draws', 'const RETRIES: [Duration; 2] = [\n    Duration::from_millis(16),\n    Duration::from_millis(50),\n];\nfn retry() {\n    for at in RETRIES {\n        std::thread::sleep(at);\n        reorder();\n    }\n}\n'],
+    ['a literal wait inside a loop that never draws', 'fn wait() {\n    while busy() {\n        std::thread::sleep(Duration::from_millis(16));\n    }\n}\n'],
     ['a lowercase frame name', 'const frame_top: f32 = 2.0;\n'],
     ['a frame variable', 'let FRAME_TOP = 2.0;\nfn frames() {}\n'],
     ['a comment', '// Duration::from_millis(16)\n/// const FRAME_INTERVAL\nfn f() {}\n'],

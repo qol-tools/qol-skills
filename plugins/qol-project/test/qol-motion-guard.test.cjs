@@ -49,6 +49,8 @@ const refused = [
     ['notify reached through a helper of the file', `fn step(cx: &mut Context<View>) {\n    cx.notify();\n}\n${looping(`${BACKGROUND}(Duration::from_millis(16))`, 'view.update(cx, |view, cx| view.step(cx));')}`, ['6:timer:Duration::from_millis(16)']],
     ['notify reached through two helpers', `fn step(cx: &mut Context<View>) {\n    paint(cx);\n}\nfn paint(cx: &mut Context<View>) {\n    cx.notify();\n}\n${looping(`${BACKGROUND}(Duration::from_millis(16))`, 'step(cx);')}`, ['9:timer:Duration::from_millis(16)']],
     ['two timers, one loop', `fn run() {\n    loop {\n        a.timer(Duration::from_millis(16)).await;\n        b.timer(Duration::from_millis(33)).await;\n        cx.notify();\n    }\n}\n`, ['3:timer:Duration::from_millis(16)', '4:timer:Duration::from_millis(33)']],
+    ['a notify after a branch', looping(`${BACKGROUND}(Duration::from_millis(16))`, 'if done() { break; }\n        cx.notify();'), ['3:timer:Duration::from_millis(16)']],
+    ['a notify inside the condition of a branch', looping(`${BACKGROUND}(Duration::from_millis(16))`, 'if this.update(cx, |_, cx| { cx.notify(); }).is_err() { break; }'), ['3:timer:Duration::from_millis(16)']],
     ['a timer in a nested loop of a notifying loop', 'fn run() {\n    loop {\n        for _ in 0..3 {\n            t.timer(Duration::from_millis(16)).await;\n        }\n        cx.notify();\n    }\n}\n', ['4:timer:Duration::from_millis(16)']],
 ];
 
@@ -62,6 +64,11 @@ const allowed = [
     ['a variable', looping(`${BACKGROUND}(delay)`)],
     ['a computed delay', looping(`${BACKGROUND}(Duration::from_millis(step * 4))`)],
     ['a loop that never reaches a notify', looping(`${BACKGROUND}(Duration::from_millis(16))`, 'poll_state();')],
+    ['a notify only when the data changed', looping(`${BACKGROUND}(Duration::from_millis(50))`, 'if let Some(image) = capture() {\n            view.update(cx, |_, cx| cx.notify());\n        }')],
+    ['a notify in an else branch', looping(`${BACKGROUND}(Duration::from_millis(16))`, 'if same() { continue; } else { cx.notify(); }')],
+    ['a notify in a match arm', looping(`${BACKGROUND}(Duration::from_millis(16))`, 'match poll() {\n            Some(_) => cx.notify(),\n            None => {}\n        }')],
+    ['a notify after a pass that can skip', looping(`${BACKGROUND}(Duration::from_millis(50))`, 'if unchanged() { continue; }\n        cx.notify();')],
+    ['a notify after a let else that skips', looping(`${BACKGROUND}(Duration::from_millis(50))`, 'let Some(image) = capture() else { continue; };\n        cx.notify();')],
     ['a notify after the loop', 'fn run() {\n    loop {\n        t.timer(Duration::from_millis(16)).await;\n        if done() { break; }\n    }\n    cx.notify();\n}\n'],
     ['a notify before the loop', 'fn run() {\n    cx.notify();\n    loop {\n        t.timer(Duration::from_millis(16)).await;\n    }\n}\n'],
     ['a timer outside the loop', 'fn run() {\n    t.timer(Duration::from_millis(16)).await;\n    loop {\n        cx.notify();\n    }\n}\n'],

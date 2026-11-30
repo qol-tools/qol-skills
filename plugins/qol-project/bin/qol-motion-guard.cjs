@@ -69,7 +69,24 @@ function bodyOpen(code, from) {
     return -1;
 }
 
-function loopSpans(code, names) {
+const BRANCH = /\b(if|else|match)\b/g;
+
+function everyPass(body) {
+    const skip = /\bcontinue\b/.exec(body);
+    let text = skip ? body.slice(0, skip.index) : body;
+    for (const match of body.matchAll(BRANCH)) {
+        const open = match[1] === 'else' && /^\s*\{/.test(body.slice(match.index + 4))
+            ? body.indexOf('{', match.index)
+            : bodyOpen(body, match.index + match[0].length);
+        if (open < 0) continue;
+        const close = serde.matchForward(body, open);
+        if (close < 0 || open >= text.length) continue;
+        text = text.slice(0, open) + ' '.repeat(close - open + 1) + text.slice(close + 1);
+    }
+    return text;
+}
+
+function loops(code, names) {
     const spans = [];
     for (const match of code.matchAll(LOOP)) {
         let start = match.index;
@@ -79,9 +96,14 @@ function loopSpans(code, names) {
         const open = bodyOpen(code, match.index + match[0].length);
         if (open < 0) continue;
         const close = serde.matchForward(code, open);
-        if (reaches(code.slice(open, close + 1), names)) spans.push([open, close]);
+        const body = code.slice(open + 1, close);
+        spans.push({ head: match.index, open, close, draws: reaches(body, names), paces: reaches(everyPass(body), names) });
     }
     return spans;
+}
+
+function drawingLoops(code) {
+    return loops(code, reachingFunctions(code));
 }
 
 function constants(code) {
@@ -146,7 +168,7 @@ function scan(file, content) {
     const source = serde.production(file, content);
     if (!source) return [];
     const code = source.skeleton;
-    const spans = loopSpans(code, reachingFunctions(code));
+    const spans = drawingLoops(code).filter(loop => loop.paces).map(loop => [loop.open, loop.close]);
     if (spans.length === 0) return [];
     const table = constants(code);
     const found = [];
@@ -170,4 +192,4 @@ function newViolations(file, baseline, content) {
     return added.addedViolations(file, baseline, content, scan);
 }
 
-module.exports = { newViolations, formatViolations: added.formatViolations };
+module.exports = { newViolations, drawingLoops, formatViolations: added.formatViolations };
