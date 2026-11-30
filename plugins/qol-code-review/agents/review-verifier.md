@@ -3,7 +3,7 @@ name: review-verifier
 description: Verifier lane of the qol-code-review engine. Spawned with a prompt that names one job file; tries to refute one review claim with cited code and replies with one JSON verdict. Not for direct use.
 tools: Read, Glob, Grep
 model: opus
-effort: xhigh
+effort: high
 color: purple
 ---
 

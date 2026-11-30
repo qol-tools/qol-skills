@@ -3,7 +3,7 @@ name: architecture-reviewer
 description: Architecture lens finder lane of the qol-code-review engine, one agent over the whole diff. Spawned with a prompt that names one job file; reads the change it describes and replies with one JSON object. Not for direct use.
 tools: Read, Glob, Grep
 model: opus
-effort: high
+effort: medium
 color: blue
 ---
 

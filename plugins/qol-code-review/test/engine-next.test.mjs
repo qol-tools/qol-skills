@@ -55,8 +55,8 @@ test("a standard review walks intent, find, verify, review and done", () => {
   assert.equal(first.prompt, `You are a code-review engine finder lane. Read the job file ${first.descriptor} first, then the instructions file it names, and follow those instructions exactly. You can only read files. Reply with the result JSON object alone: no prose and no code fence.`);
   assert.deepEqual([first.reviewer, first.submit], ["correctness-reviewer", `submit ${scope.run_dir} correctness --agent-id <agent id>`]);
   assert.deepEqual(find.jobs.map((job) => [job.agent, job.model, job.effort, job.description]), [
-    ["qol-code-review:correctness-reviewer", "opus", "xhigh", `Correctness lens at ${scope.head.sha.slice(0, 7)}`],
-    ["qol-code-review:security-reviewer", "opus", "xhigh", `Security lens at ${scope.head.sha.slice(0, 7)}`],
+    ["qol-code-review:correctness-reviewer", "opus", "high", `Correctness lens at ${scope.head.sha.slice(0, 7)}`],
+    ["qol-code-review:security-reviewer", "opus", "high", `Security lens at ${scope.head.sha.slice(0, 7)}`],
     ["qol-code-review:contracts-reviewer", "sonnet", "high", `Contracts lens at ${scope.head.sha.slice(0, 7)}`],
     ["qol-code-review:tests-reviewer", "sonnet", "high", `Tests lens at ${scope.head.sha.slice(0, 7)}`],
   ]);

@@ -3,7 +3,7 @@ name: missed-bug-hunter
 description: Missed-bug hunt lane of the qol-code-review engine. Spawned with a prompt that names one job file; looks for defects the finder lanes missed and replies with one JSON object. Not for direct use.
 tools: Read, Glob, Grep
 model: opus
-effort: xhigh
+effort: high
 color: pink
 ---
 

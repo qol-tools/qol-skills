@@ -34,20 +34,20 @@ A review of a git change runs through the review engine, and every job it lists 
 
 | Agent | Runs | Model, effort |
 |---|---|---|
-| `qol-code-review:correctness-reviewer` | correctness lens | opus, xhigh |
-| `qol-code-review:security-reviewer` | security lens | opus, xhigh |
-| `qol-code-review:concurrency-reviewer` | concurrency lens | opus, xhigh |
-| `qol-code-review:errors-reviewer` | errors lens | opus, high |
-| `qol-code-review:data-reviewer` | data lens | opus, high |
-| `qol-code-review:architecture-reviewer` | architecture lens | opus, high |
+| `qol-code-review:correctness-reviewer` | correctness lens | opus, high |
+| `qol-code-review:security-reviewer` | security lens | opus, high |
+| `qol-code-review:concurrency-reviewer` | concurrency lens | opus, high |
+| `qol-code-review:errors-reviewer` | errors lens | opus, medium |
+| `qol-code-review:data-reviewer` | data lens | opus, medium |
+| `qol-code-review:architecture-reviewer` | architecture lens | opus, medium |
 | `qol-code-review:contracts-reviewer` | contracts lens | sonnet, high |
 | `qol-code-review:release-reviewer` | release lens | sonnet, high |
 | `qol-code-review:tests-reviewer` | tests lens | sonnet, high |
 | `qol-code-review:performance-reviewer` | performance lens | sonnet, high |
 | `qol-code-review:redundancy-reviewer` | redundancy lens | sonnet, high |
 | `qol-code-review:context-ledger` | ledger job | sonnet, high |
-| `qol-code-review:missed-bug-hunter` | hunt job | opus, xhigh |
-| `qol-code-review:review-verifier` | verifier jobs | opus, xhigh |
+| `qol-code-review:missed-bug-hunter` | hunt job | opus, high |
+| `qol-code-review:review-verifier` | verifier jobs | opus, high |
 
 `src/lenses.mjs` owns this table; the agent files carry it in their frontmatter, and `doctor` and the tests fail when the two differ. No lane runs haiku, fable, sonnet at max, or opus above xhigh.
 Each finder job is one lens over the whole reviewable diff, so a stage never lists more than one job per lens.

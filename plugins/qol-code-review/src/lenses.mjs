@@ -15,20 +15,20 @@ export const LENSES = [
 export const PLUGIN = "qol-code-review";
 
 export const LANE_AGENTS = {
-  "correctness-reviewer": { model: "opus", effort: "xhigh", color: "red" },
-  "security-reviewer": { model: "opus", effort: "xhigh", color: "orange" },
-  "concurrency-reviewer": { model: "opus", effort: "xhigh", color: "purple" },
-  "errors-reviewer": { model: "opus", effort: "high", color: "yellow" },
-  "data-reviewer": { model: "opus", effort: "high", color: "cyan" },
-  "architecture-reviewer": { model: "opus", effort: "high", color: "blue" },
+  "correctness-reviewer": { model: "opus", effort: "high", color: "red" },
+  "security-reviewer": { model: "opus", effort: "high", color: "orange" },
+  "concurrency-reviewer": { model: "opus", effort: "high", color: "purple" },
+  "errors-reviewer": { model: "opus", effort: "medium", color: "yellow" },
+  "data-reviewer": { model: "opus", effort: "medium", color: "cyan" },
+  "architecture-reviewer": { model: "opus", effort: "medium", color: "blue" },
   "contracts-reviewer": { model: "sonnet", effort: "high", color: "pink" },
   "release-reviewer": { model: "sonnet", effort: "high", color: "yellow" },
   "tests-reviewer": { model: "sonnet", effort: "high", color: "green" },
   "performance-reviewer": { model: "sonnet", effort: "high", color: "cyan" },
   "redundancy-reviewer": { model: "sonnet", effort: "high", color: "green" },
   "context-ledger": { model: "sonnet", effort: "high", color: "blue" },
-  "missed-bug-hunter": { model: "opus", effort: "xhigh", color: "pink" },
-  "review-verifier": { model: "opus", effort: "xhigh", color: "purple" },
+  "missed-bug-hunter": { model: "opus", effort: "high", color: "pink" },
+  "review-verifier": { model: "opus", effort: "high", color: "purple" },
 };
 
 export const KIND_AGENTS = { ledger: "context-ledger", hunt: "missed-bug-hunter", verifier: "review-verifier" };
