@@ -71,6 +71,12 @@ const ENDING_USE = 'nothing: the chevron is the only mark a settings row ends in
 const ACTION_WORD = /\b(Row)?Action::[A-Z]/;
 const ACTION_WORD_USE = 'settings_action_word(id, verb, busy, row, kit) at the end of every row whose enter acts right here, with the verb the hint bar names for it, so the row says what enter does';
 const FOOTER_QUESTION_USE = 'SettingsQuestion::new(title, colophon).answer(SettingsAnswer::new(action, label, detail, verb)) pushed as a settings card one level deeper, its title in the trail and its answers as rows (SettingsQuestion::save_changes or ::blocked when a changed card is left): the hint bar only lists keys';
+const SLIDER_OWNER = 'libs/gpui/src/settings_panel/number_slider/';
+const SLIDER_USE = 'qol_gpui::settings_panel::number_slider: NumberSlider::compact(SliderField { .. }, |field| field.child(compact_track(..)), row, kit), the one slider, which drags, types and steps the same way in every window; a look it lacks becomes a SliderField option there';
+const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track)\s*\(/g;
+const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
+const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
+const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
 const LINE_COMMENT = '/'.repeat(2);
 const TRANSPARENT = /^rgba\(\s*0(x0+)?\s*\)$/;
 
@@ -562,6 +568,50 @@ function factRules(relative, body, add) {
     });
 }
 
+function innermostFunctions(code) {
+    const found = [];
+    for (const match of code.matchAll(/\bfn\s+([A-Za-z_][A-Za-z0-9_]*)/g)) {
+        let j = match.index + match[0].length;
+        let depth = 0;
+        while (j < code.length) {
+            const c = code[j];
+            if (c === '(' || c === '[' || c === '<') depth++;
+            else if (c === ')' || c === ']' || c === '>') depth--;
+            else if (depth <= 0 && (c === '{' || c === ';')) break;
+            j++;
+        }
+        if (code[j] !== '{') continue;
+        const start = j;
+        let braces = 0;
+        do {
+            if (code[j] === '{') braces++;
+            else if (code[j] === '}') braces--;
+            j++;
+        } while (j < code.length && braces > 0);
+        const text = code.slice(start, j);
+        if (!/\bfn\s+[A-Za-z_]/.test(text)) found.push({ name: match[1], start, text });
+    }
+    return found;
+}
+
+function sliderRules(relative, content, add) {
+    if (relative.startsWith(SLIDER_OWNER)) return;
+    const code = serde.production(relative, content)?.skeleton;
+    if (!code) return;
+    for (const fn of innermostFunctions(code)) {
+        if (SLIDER_SECOND_AXIS.test(fn.text)) continue;
+        const byHand = SLIDER_LEFT_EDGE.test(fn.text) && SLIDER_DIVIDES.test(fn.text) && /width/i.test(fn.text);
+        const throughCanvas = /\bto_normalized\s*\(/.test(fn.text) && /\.x\b/.test(fn.text) && !/\.y\b/.test(fn.text);
+        if (byHand || throughCanvas) {
+            add('slider', lineOf(code, fn.start), `fn ${fn.name} turns a pointer into a fraction of a track, a slider of its own`, SLIDER_USE);
+        }
+    }
+    const drag = [...code.matchAll(SLIDER_DRAG)];
+    if (drag.length > 0 && !/\bSliderField\b/.test(code)) {
+        add('slider', lineOf(code, drag[0].index), `drives the slider drag (${drag[0][1]}) under a look other than the shared slider's SliderField`, SLIDER_USE);
+    }
+}
+
 function settingsPageRules(relative, body, add) {
     if (!relative.startsWith(SETTINGS_PAGES) || !/impl CustomSettingsBreadcrumbs for/.test(body)) return;
     const page = (what, use) => add('settings-page', 0, what, use);
@@ -666,6 +716,7 @@ function rustViolations(relative, content, root) {
     endingRules(relative, body, add);
     factRules(relative, body, add);
     settingsPageRules(relative, body, add);
+    sliderRules(relative, content, add);
     return found;
 }
 

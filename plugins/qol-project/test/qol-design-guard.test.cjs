@@ -580,3 +580,65 @@ test('the scan command passes a compliant page and flags a non-compliant one', (
     assert.match(flagged.stdout, /FLAG apps\/tray\/src\/settings_surface\/platform\/native_tools\/flat\/view\.rs/);
     assert.match(flagged.stdout, /2 files scanned, 1 pass, 1 flagged/);
 });
+
+const { designViolations, newViolations } = require(GUARD);
+const sliderFindings = (relative, content) =>
+    designViolations(relative, content, null).filter(violation => violation.rule === 'slider');
+
+const HAND_SLIDERS = {
+    'one expression': 'fn f(event: &MouseMoveEvent, bounds: Bounds<Pixels>) -> f32 { (event.position.x - bounds.left()) / bounds.size.width }',
+    'split over lines': 'fn f(event: &MouseMoveEvent, area: Bounds<Pixels>) -> f32 {\n    let dx = event.position.x - area.origin.x;\n    let fraction = dx / area.size.width;\n    fraction.clamp(0.0, 1.0)\n}',
+    'f64 conversion': 'fn f(x: Pixels, b: Bounds<Pixels>) -> f64 { ((x - b.left()).to_f64() / b.size.width.to_f64()).clamp(0.0, 1.0) }',
+    'a width constant': 'const TRACK_WIDTH: f32 = 120.0;\nfn f(pos: Point<Pixels>, b: Bounds<Pixels>) -> f32 { f32::from(pos.x - b.left()) / TRACK_WIDTH }',
+    'the canvas helper': 'fn f(pos: Point<Pixels>, b: Bounds<Pixels>) -> Option<f32> { Some(qol_gpui::canvas::to_normalized(b, pos)?.x.clamp(0.0, 1.0)) }',
+    'a width local': 'fn f(pos: Point<Pixels>, b: Bounds<Pixels>) -> f32 {\n    let w = b.size.width;\n    let x = pos.x - b.left();\n    x / w\n}',
+    'a method on the view': 'impl View {\n    fn on_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {\n        let Some(track) = self.track else { return };\n        self.value = ((event.position.x - track.left()) / track.size.width).clamp(0.0, 1.0);\n        cx.notify();\n    }\n}',
+};
+
+test('blocks every way of turning a pointer into a fraction of a track outside the shared slider', () => {
+    for (const [name, source] of Object.entries(HAND_SLIDERS)) {
+        const found = sliderFindings(SURFACE, source);
+        assert.strictEqual(found.length, 1, name);
+        assert.match(found[0].what, /turns a pointer into a fraction of a track/, name);
+        assert.match(found[0].use, /NumberSlider::compact\(SliderField/, name);
+        assert.deepStrictEqual(sliderFindings('libs/gpui/src/settings_panel/number_slider/track.rs', source), [], name);
+    }
+});
+
+test('blocks the slider drag drawn under another look and passes it under SliderField', () => {
+    const drag = 'compact_track(cx, 0, ("t", 0), slot, slider, |_, _, _, _| {}, |_, _| {})';
+    const own = `fn render(&self, cx: &mut Context<Self>) -> Div {\n    div().child(my_bar(self.fraction)).child(${drag})\n}`;
+    const found = sliderFindings(SURFACE, own);
+    assert.strictEqual(found.length, 1);
+    assert.match(found[0].what, /drives the slider drag \(compact_track\)/);
+    for (const hook of ['slider_track(', 'slider_drag_track(']) {
+        assert.strictEqual(sliderFindings(SURFACE, own.replace('compact_track(', hook)).length, 1, hook);
+    }
+    const shared = `fn render(&self, cx: &mut Context<Self>) -> Div {\n    self.slider.compact(SliderField { key: 0, number, edit: None, dragging: false, unit: None, zero: None }, |e| e.child(${drag}), row, kit)\n}`;
+    assert.deepStrictEqual(sliderFindings(SURFACE, shared), []);
+    assert.deepStrictEqual(sliderFindings(SURFACE, 'pub fn compact_track<V>(cx: &mut Context<V>) -> Div { div() }'), []);
+});
+
+test('passes two-axis canvas maps, progress bars and test code', () => {
+    const sources = [
+        'fn to_canvas(pos: Point<Pixels>, b: Bounds<Pixels>) -> Point<f32> {\n    point((pos.x - b.origin.x) / b.size.width, (pos.y - b.origin.y) / b.size.height)\n}',
+        'fn progress(fraction: f32) -> Div { div().w_full().child(div().w(relative(fraction))) }',
+        'fn row(x: Pixels, b: Bounds<Pixels>) -> usize { 0 }\n#[cfg(test)]\nmod tests {\n    fn f(x: Pixels, b: Bounds<Pixels>) -> f32 { f32::from(x - b.left()) / f32::from(b.size.width) }\n}',
+        '// fn f(x: Pixels, b: Bounds<Pixels>) -> f32 { f32::from(x - b.left()) / f32::from(b.size.width) }\nfn g() {}',
+    ];
+    for (const source of sources) assert.deepStrictEqual(sliderFindings(SURFACE, source), [], source);
+});
+
+test('an edit to a file that already holds a hand slider passes, a second one does not', () => {
+    const existing = HAND_SLIDERS['one expression'];
+    assert.deepStrictEqual(newViolations(SURFACE, existing, `${existing}\nfn other() {}`, null).filter(v => v.rule === 'slider'), []);
+    const second = `${existing}\nfn g(x: Pixels, t: Bounds<Pixels>) -> f32 { f32::from(x - t.left()) / f32::from(t.size.width) }`;
+    assert.strictEqual(newViolations(SURFACE, existing, second, null).filter(v => v.rule === 'slider').length, 1);
+});
+
+test('the edit hook refuses a new hand slider in a plugin surface', () => {
+    const root = workspace();
+    const r = write(root, SURFACE, `${HAND_SLIDERS['a method on the view']}\n`);
+    assert.strictEqual(r.exitCode, 2, r.stderr);
+    assert.match(r.stderr, /a slider of its own/);
+});
