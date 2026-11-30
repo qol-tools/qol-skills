@@ -84,8 +84,7 @@ export function writeJson(file, value) {
 }
 
 export function finderOutput(scope, job, candidates = [], extra = {}) {
-  const chunk = scope.chunks.find((item) => item.id === job.chunk);
-  const files = chunk ? chunk.files.map((file) => file.path) : scope.files.filter((file) => !file.excluded).map((file) => file.path);
+  const files = scope.files.filter((file) => !file.excluded).map((file) => file.path);
   return { job: job.id, candidates, files_read: files.map((file) => ({ path: file, read: "full" })), declined: [], agent_id: `agent-${job.id}`, ...extra };
 }
 

@@ -27,42 +27,42 @@ const outputOf = (scope, name) => path.join(scope.run_dir, name);
 
 test("submit stores a valid finder reply with its agent id and strips a code fence", () => {
   const scope = scoped("submit-finder");
-  const fenced = `\`\`\`json\n${reply(scope, "c01-correctness-p1", [candidate({ locations: [{ file: "src/app.js", line: 30 }] })])}\n\`\`\``;
-  const result = runSubmit(scope.run_dir, "c01-correctness-p1", fenced, { agentId: "agent-42" });
-  assert.deepEqual([result.job, result.agent_id, result.failed], ["c01-correctness-p1", "agent-42", false]);
-  const stored = readJson(outputOf(scope, "finds/c01-correctness-p1.json"));
+  const fenced = `\`\`\`json\n${reply(scope, "correctness", [candidate({ locations: [{ file: "src/app.js", line: 30 }] })])}\n\`\`\``;
+  const result = runSubmit(scope.run_dir, "correctness", fenced, { agentId: "agent-42" });
+  assert.deepEqual([result.job, result.agent_id, result.failed], ["correctness", "agent-42", false]);
+  const stored = readJson(outputOf(scope, "finds/correctness.json"));
   assert.deepEqual([stored.agent_id, stored.candidates.length], ["agent-42", 1]);
-  assert.deepEqual(runNext(scope.run_dir, { env: ENV }).jobs.map((job) => job.id), ["c01-security-p1", "c01-contracts-p1", "c01-tests-p1"]);
+  assert.deepEqual(runNext(scope.run_dir, { env: ENV }).jobs.map((job) => job.id), ["security", "contracts", "tests"]);
 });
 
 test("submit refuses a reply that breaks the contract and writes nothing", () => {
   const scope = scoped("submit-bad");
-  const wrongJob = catching(() => runSubmit(scope.run_dir, "c01-security-p1", JSON.stringify({ job: "c01-tests-p1", candidates: [], files_read: [], declined: [] }), { agentId: "a" }));
-  assert.deepEqual([wrongJob.code, wrongJob.problems], [EXIT.contract, ['c01-security-p1: the output names job "c01-tests-p1"']]);
-  const notJson = catching(() => runSubmit(scope.run_dir, "c01-security-p1", "I found nothing", { agentId: "a" }));
+  const wrongJob = catching(() => runSubmit(scope.run_dir, "security", JSON.stringify({ job: "tests", candidates: [], files_read: [], declined: [] }), { agentId: "a" }));
+  assert.deepEqual([wrongJob.code, wrongJob.problems], [EXIT.contract, ['security: the output names job "tests"']]);
+  const notJson = catching(() => runSubmit(scope.run_dir, "security", "I found nothing", { agentId: "a" }));
   assert.equal(notJson.code, EXIT.contract);
   assert.match(notJson.problems[0], /the reply is not valid JSON/);
-  const empty = catching(() => runSubmit(scope.run_dir, "c01-security-p1", "  ", { agentId: "a" }));
+  const empty = catching(() => runSubmit(scope.run_dir, "security", "  ", { agentId: "a" }));
   assert.equal(empty.code, EXIT.contract);
-  assert.equal(fs.existsSync(outputOf(scope, "finds/c01-security-p1.json")), false);
+  assert.equal(fs.existsSync(outputOf(scope, "finds/security.json")), false);
   const unknown = catching(() => runSubmit(scope.run_dir, "c99-nothing-p1", "{}", { agentId: "a" }));
   assert.deepEqual([unknown.code, unknown.message], [EXIT.input, "c99-nothing-p1 is not a job of this run"]);
 });
 
 test("a multi-agent run needs the agent id, and a solo run does not", () => {
   const scope = scoped("submit-agent");
-  const missing = catching(() => runSubmit(scope.run_dir, "c01-correctness-p1", reply(scope, "c01-correctness-p1"), {}));
+  const missing = catching(() => runSubmit(scope.run_dir, "correctness", reply(scope, "correctness"), {}));
   assert.equal(missing.code, EXIT.usage);
   assert.match(missing.message, /pass --agent-id/);
   const solo = scoped("submit-solo", { level: "quick", solo: true });
-  const result = runSubmit(solo.run_dir, "c01-all-p1", reply(solo, "c01-all-p1"), {});
+  const result = runSubmit(solo.run_dir, "all", reply(solo, "all"), {});
   assert.equal(result.agent_id, null);
-  assert.equal("agent_id" in readJson(outputOf(solo, "finds/c01-all-p1.json")), false);
+  assert.equal("agent_id" in readJson(outputOf(solo, "finds/all.json")), false);
 });
 
 test("submit stamps a verifier result with the merge its job file was written for", () => {
   const scope = scoped("submit-verifier");
-  for (const job of scope.plan.jobs) runSubmit(scope.run_dir, job.id, reply(scope, job.id, job.id === "c01-correctness-p1" ? [candidate({ severity: "high", locations: [{ file: "src/app.js", line: 30 }] })] : []), { agentId: `agent-${job.id}` });
+  for (const job of scope.plan.jobs) runSubmit(scope.run_dir, job.id, reply(scope, job.id, job.id === "correctness" ? [candidate({ severity: "high", locations: [{ file: "src/app.js", line: 30 }] })] : []), { agentId: `agent-${job.id}` });
   const early = catching(() => runSubmit(scope.run_dir, "verify-G01", "{}", { agentId: "v" }));
   assert.equal(early.code, EXIT.input);
   const verify = runNext(scope.run_dir, { env: ENV });
@@ -78,7 +78,7 @@ test("submit stamps a verifier result with the merge its job file was written fo
 
 test("a submitted failure is recorded and a failed lane shows in the agent board", () => {
   const scope = scoped("submit-failed");
-  const result = runSubmit(scope.run_dir, "c01-security-p1", JSON.stringify({ job: "c01-security-p1", failed: "ran out of context" }), { agentId: "agent-s" });
+  const result = runSubmit(scope.run_dir, "security", JSON.stringify({ job: "security", failed: "ran out of context" }), { agentId: "agent-s" });
   assert.equal(result.failed, true);
-  assert.deepEqual(readJson(outputOf(scope, "finds/c01-security-p1.json")), { job: "c01-security-p1", failed: "ran out of context", agent_id: "agent-s" });
+  assert.deepEqual(readJson(outputOf(scope, "finds/security.json")), { job: "security", failed: "ran out of context", agent_id: "agent-s" });
 });

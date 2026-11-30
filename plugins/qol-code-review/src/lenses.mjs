@@ -1,16 +1,50 @@
 export const LENSES = [
-  { name: "correctness", reviewer: "correctness-reviewer", core: true, routes: [] },
-  { name: "errors", reviewer: "correctness-reviewer", core: false, routes: ["error-handling", "removed-validation"] },
-  { name: "concurrency", reviewer: "correctness-reviewer", core: false, routes: ["concurrency"] },
-  { name: "security", reviewer: "security-reviewer", core: true, routes: [] },
-  { name: "data", reviewer: "correctness-reviewer", core: false, routes: ["migration", "serialization"] },
-  { name: "contracts", reviewer: "ux-api-reviewer", core: true, routes: [] },
-  { name: "release", reviewer: "release-ci-reviewer", core: false, routes: ["ci-config", "build-config", "dependency-manifest", "mode-change"] },
-  { name: "tests", reviewer: "tests-qa-reviewer", core: true, routes: [] },
-  { name: "performance", reviewer: "performance-reviewer", core: false, routes: ["perf"] },
-  { name: "redundancy", reviewer: "redundancy-reviewer", core: false, routes: ["refactor", "new-file"], required: ["refactor"] },
-  { name: "architecture", reviewer: "architecture-reviewer", core: false, routes: ["api-change", "api-removal", "refactor", "migration"] },
+  { name: "correctness", label: "Correctness", reviewer: "correctness-reviewer", agent: "correctness-reviewer", core: true, routes: [] },
+  { name: "errors", label: "Errors", reviewer: "correctness-reviewer", agent: "errors-reviewer", core: false, routes: ["error-handling", "removed-validation"] },
+  { name: "concurrency", label: "Concurrency", reviewer: "correctness-reviewer", agent: "concurrency-reviewer", core: false, routes: ["concurrency"] },
+  { name: "security", label: "Security", reviewer: "security-reviewer", agent: "security-reviewer", core: true, routes: [] },
+  { name: "data", label: "Data", reviewer: "correctness-reviewer", agent: "data-reviewer", core: false, routes: ["migration", "serialization"] },
+  { name: "contracts", label: "Contracts", reviewer: "ux-api-reviewer", agent: "contracts-reviewer", core: true, routes: [] },
+  { name: "release", label: "Release", reviewer: "release-ci-reviewer", agent: "release-reviewer", core: false, routes: ["ci-config", "build-config", "dependency-manifest", "mode-change"] },
+  { name: "tests", label: "Tests", reviewer: "tests-qa-reviewer", agent: "tests-reviewer", core: true, routes: [] },
+  { name: "performance", label: "Performance", reviewer: "performance-reviewer", agent: "performance-reviewer", core: false, routes: ["perf"] },
+  { name: "redundancy", label: "Redundancy", reviewer: "redundancy-reviewer", agent: "redundancy-reviewer", core: false, routes: ["refactor", "new-file"], required: ["refactor"] },
+  { name: "architecture", label: "Architecture", reviewer: "architecture-reviewer", agent: "architecture-reviewer", core: false, routes: ["api-change", "api-removal", "refactor", "migration"] },
 ];
+
+export const PLUGIN = "qol-code-review";
+
+export const LANE_AGENTS = {
+  "correctness-reviewer": { model: "opus", effort: "xhigh", color: "red" },
+  "security-reviewer": { model: "opus", effort: "xhigh", color: "orange" },
+  "concurrency-reviewer": { model: "opus", effort: "xhigh", color: "purple" },
+  "errors-reviewer": { model: "opus", effort: "high", color: "yellow" },
+  "data-reviewer": { model: "opus", effort: "high", color: "cyan" },
+  "architecture-reviewer": { model: "opus", effort: "high", color: "blue" },
+  "contracts-reviewer": { model: "sonnet", effort: "high", color: "pink" },
+  "release-reviewer": { model: "sonnet", effort: "high", color: "yellow" },
+  "tests-reviewer": { model: "sonnet", effort: "high", color: "green" },
+  "performance-reviewer": { model: "sonnet", effort: "high", color: "cyan" },
+  "redundancy-reviewer": { model: "sonnet", effort: "high", color: "green" },
+  "context-ledger": { model: "sonnet", effort: "high", color: "blue" },
+  "missed-bug-hunter": { model: "opus", effort: "xhigh", color: "pink" },
+  "review-verifier": { model: "opus", effort: "xhigh", color: "purple" },
+};
+
+export const KIND_AGENTS = { ledger: "context-ledger", hunt: "missed-bug-hunter", verifier: "review-verifier" };
+
+function lensOf(name) {
+  return LENSES.find((lens) => lens.name === name);
+}
+
+export function agentOf(lenses) {
+  return lensOf(lenses[0])?.agent ?? "correctness-reviewer";
+}
+
+export function lensLabel(lenses) {
+  if (lenses.length === LENS_NAMES.length) return "All lenses";
+  return `${lenses.map((name) => lensOf(name)?.label ?? name).join(" + ")} lens`;
+}
 
 export const LENS_NAMES = LENSES.map((lens) => lens.name);
 export const CORE_LENSES = LENSES.filter((lens) => lens.core).map((lens) => lens.name);

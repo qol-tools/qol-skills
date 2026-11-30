@@ -30,19 +30,33 @@ Claude Code plugin subagents can be distributed through a plugin `agents/` direc
 
 ## Engine lanes
 
-A review of a git change runs through the review engine, and every job it lists is one lane.
+A review of a git change runs through the review engine, and every job it lists is one lane. Each job names its agent, its description, and the model and effort that agent runs.
 
-| Agent | Runs |
-|---|---|
-| `qol-code-review:review-finder` | finder, ledger and hunt jobs |
-| `qol-code-review:review-verifier` | verifier jobs |
+| Agent | Runs | Model, effort |
+|---|---|---|
+| `qol-code-review:correctness-reviewer` | correctness lens | opus, xhigh |
+| `qol-code-review:security-reviewer` | security lens | opus, xhigh |
+| `qol-code-review:concurrency-reviewer` | concurrency lens | opus, xhigh |
+| `qol-code-review:errors-reviewer` | errors lens | opus, high |
+| `qol-code-review:data-reviewer` | data lens | opus, high |
+| `qol-code-review:architecture-reviewer` | architecture lens | opus, high |
+| `qol-code-review:contracts-reviewer` | contracts lens | sonnet, high |
+| `qol-code-review:release-reviewer` | release lens | sonnet, high |
+| `qol-code-review:tests-reviewer` | tests lens | sonnet, high |
+| `qol-code-review:performance-reviewer` | performance lens | sonnet, high |
+| `qol-code-review:redundancy-reviewer` | redundancy lens | sonnet, high |
+| `qol-code-review:context-ledger` | ledger job | sonnet, high |
+| `qol-code-review:missed-bug-hunter` | hunt job | opus, xhigh |
+| `qol-code-review:review-verifier` | verifier jobs | opus, xhigh |
 
-Both start in fresh context with Read, Glob and Grep only, and use the session's model. They read a diff that its author controls, so they have no shell and no write tool, and they write nothing: each replies with one JSON object.
+`src/lenses.mjs` owns this table; the agent files carry it in their frontmatter, and `doctor` and the tests fail when the two differ. No lane runs haiku, fable, sonnet at max, or opus above xhigh.
+Each finder job is one lens over the whole reviewable diff, so a stage never lists more than one job per lens.
+All lanes start in fresh context with Read, Glob and Grep only. They read a diff that its author controls, so they have no shell and no write tool, and they write nothing: each replies with one JSON object.
 
 1. Run `next <run-dir>` and read `jobs` from its JSON.
-2. In one message, call the Agent tool once per job: `subagent_type` from the table, `description` set to the job `id`, and `prompt` set to the job's `prompt` exactly as printed. Batches of ten when a stage lists more jobs.
+2. In one message, call the Agent tool once per job: `subagent_type` set to the job's `agent`, `description` set to the job's `description` (such as `Security lens c01 p2 PR 654`), and `prompt` set to the job's `prompt` exactly as printed. Never split a stage's jobs across messages, so every lane runs at once.
 3. For each finished lane, pipe its reply unchanged to `submit <run-dir> <job-id> --agent-id <the agent id the Agent tool returned>`.
-4. Run `next <run-dir>` again. A reply that `submit` rejected is a lane to spawn again with the same prompt.
+4. Run `next <run-dir>` again. A reply that `submit` rejected is a lane to spawn again with the same agent, description and prompt.
 
 When the plugin agents are unavailable, use a built-in read-only subagent such as `Explore`, and never `general-purpose`, whose shell and write tools an attacker-controlled diff could steer. Never fork the session into a lane, because a lane must not see the conversation.
 

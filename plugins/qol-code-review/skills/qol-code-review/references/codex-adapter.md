@@ -12,7 +12,7 @@ Use this when the `qol-code-review` skill runs in Codex and the user explicitly 
 - Use `agent_type: "explorer"` for read-only reviewers.
 - Use `agent_type: "worker"` only when the user explicitly asks a reviewer to edit files.
 - Keep `fork_context: false` by default. Pass only the repo path, scope, focus files, and reviewer-specific checklist.
-- Do not set `model`, `reasoning_effort`, or `service_tier` unless the user asked or there is a concrete task-specific reason.
+- Do not set `model` or `service_tier` unless the user asked. Set `reasoning_effort` only from an engine job's `effort`.
 - Spawn all independent reviewers before waiting.
 - Close agents after synthesizing results.
 - Include a visible `agent_board` section in the final answer with reviewer name, agent id, and completion status.
@@ -22,7 +22,7 @@ Use this when the `qol-code-review` skill runs in Codex and the user explicitly 
 A review of a git change runs through the review engine, and every job it lists is one lane.
 
 1. Run `next <run-dir>` and read `jobs` from its JSON.
-2. Spawn every job before you wait on any: one `spawn_agent` call per job, with `agent_type` set to `explorer`, `fork_context` set to `false`, and the job's `prompt` as the message. A lane replies with one JSON object and writes nothing.
+2. Spawn every job before you wait on any: one `spawn_agent` call per job, with `agent_type` set to `explorer`, `fork_context` set to `false`, the job's `prompt` as the message, and the job's `effort` as `reasoning_effort` (the job's `model` names a Claude model; leave `model` unset in Codex). Name each lane by the job's `description` in the agent board. A lane replies with one JSON object and writes nothing.
 3. Call `wait_agent` until every lane has replied.
 4. Pipe each reply, with only a surrounding code fence removed, to `submit <run-dir> <job-id> --agent-id <the agent id spawn_agent returned>`.
 5. Run `next <run-dir>` again. A reply that `submit` rejected is a lane to spawn again.

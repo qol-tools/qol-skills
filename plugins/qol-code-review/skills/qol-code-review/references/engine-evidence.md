@@ -8,7 +8,6 @@ Figures are what each source reported when it was read in October 2026; most are
 
 | Rule in this skill | Evidence |
 |---|---|
-| Several decorrelated passes per lens at deep and max, merged. | SWR-Bench (arXiv 2509.01494) raised F1 from 15.25 to 20.48 by merging five runs, with gains flattening after five, and Cursor Bugbot runs eight passes over reordered diffs and merges them. |
 | A separate verifier that drops a finding only with a cited refutation. | Kodus reported that a verifier treating uncertainty as evidence against a finding discarded real bugs, and that allowing a discard only with a concrete refutation roughly doubled delivered recall. |
 | Every finding carries a trigger, a path and observed against expected behavior. | Anthropic ties a rise in substantive review comments to making agents prove each finding; the Codex rubric makes each comment state its trigger. |
 | Style and taste are off by default. | Uber's uReview dropped readability, logging and minor performance comments after users rated them poorly. |
@@ -27,7 +26,7 @@ Figures are what each source reported when it was read in October 2026; most are
 | [Claude Code Review and REVIEW.md](https://code.claude.com/docs/en/code-review) | Rules read from the base branch, never from the patch; a separate pre-existing bucket; a count of findings not posted. |
 | anthropics/claude-code pr-review-toolkit | Asking which errors a handler could hide. |
 | [openai/codex review rubric](https://raw.githubusercontent.com/openai/codex/main/codex-rs/prompts/templates/review/rubric.md) | The eight-test qualifying gate and the stated trigger per finding. |
-| [Cursor Bugbot](https://cursor.com/blog/building-bugbot) | An aggressive finder with the verifier as the precision gate, and passes decorrelated by reordering the diff. |
+| [Cursor Bugbot](https://cursor.com/blog/building-bugbot) | An aggressive finder with the verifier as the precision gate. |
 | [qodo-ai/pr-agent](https://github.com/qodo-ai/pr-agent) | Pull request text declared untrusted, and never claiming a test ran when it did not. |
 | [getsentry/skills](https://github.com/getsentry/skills): find-bugs, security-review | The coverage audit before concluding, the needs-verification bucket and a do-not-flag list per domain. |
 | [obra/superpowers](https://github.com/obra/superpowers): requesting and receiving code review | Lanes get the commit range and the requirements, never the session transcript; each lists what it declined to judge; findings are verified before they are fixed. |
@@ -42,5 +41,4 @@ Figures are what each source reported when it was read in October 2026; most are
 | [GitLab code review guidelines](https://docs.gitlab.com/development/code_review/) | A short path for trivial diffs, and an operational-risk lens for migrations, caches and background jobs. |
 | [Conventional Comments](https://conventionalcomments.org/) | Labels kept apart from blocking status, and `question` as the honest form of an unverified concern. |
 | [OWASP Secure Code Review cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Code_Review_Cheat_Sheet.html) | Trace untrusted data from its entry point to its sink, and ask whether a trust boundary moved. |
-| SmartBear and Cisco review study | Review passes of 200 to 400 lines, which sets the chunk size of about 400 changed lines. |
 | Linux kernel and LLVM review docs | A pass states exactly what it claims and what it does not warrant. |

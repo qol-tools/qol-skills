@@ -44,9 +44,9 @@ test("the saved review follows the review board shape and the writer's files", (
   const review = toReview(
     scope,
     {
-      "c01-correctness-p1": [candidate({ severity: "high", title: "Loop bound skips the final element", shape: "off-by-one-bound", locations: [{ file: "src/app.js", line: 30 }] })],
-      "c01-security-p1": [candidate({ lens: "security", severity: "medium", title: "Token written to the log", locations: [{ file: "src/app.js", line: 40 }] }), candidate({ lens: "security", severity: "low", title: "Weak default timeout value", locations: [{ file: "src/app.js", line: 50 }] })],
-      "c01-contracts-p1": [candidate({ lens: "contracts", severity: "note", title: "Helper name hides intent", locations: [{ file: "src/app.js", line: 55 }] })],
+      "correctness": [candidate({ severity: "high", title: "Loop bound skips the final element", shape: "off-by-one-bound", locations: [{ file: "src/app.js", line: 30 }] })],
+      "security": [candidate({ lens: "security", severity: "medium", title: "Token written to the log", locations: [{ file: "src/app.js", line: 40 }] }), candidate({ lens: "security", severity: "low", title: "Weak default timeout value", locations: [{ file: "src/app.js", line: 50 }] })],
+      "contracts": [candidate({ lens: "contracts", severity: "note", title: "Helper name hides intent", locations: [{ file: "src/app.js", line: 55 }] })],
     },
     { G01: confirmed, G02: confirmed, G03: confirmed, G04: { ...confirmed, confidence: "medium" } },
   );
@@ -66,8 +66,8 @@ test("the saved review follows the review board shape and the writer's files", (
   assert.deepEqual(summary.accepted_risks, ["The helper name stays as it is."]);
   assert.deepEqual(summary.verification, [{ command: "node --test", exit: 0, where: "head" }]);
   assert.ok(summary.agent_board.length >= 8);
-  assert.deepEqual(summary.agent_board.find((item) => item.job === "c01-security-p1"), { reviewer: "security-reviewer", job: "c01-security-p1", agent_id: "agent-c01-security-p1", status: "completed" });
-  assert.deepEqual(summary.agent_board.find((item) => item.job === "verify-G01"), { reviewer: "adversarial-reviewer", job: "verify-G01", agent_id: "agent-verify-G01", status: "completed" });
+  assert.deepEqual(summary.agent_board.find((item) => item.job === "security"), { reviewer: "security-reviewer", agent: "qol-code-review:security-reviewer", job: "security", agent_id: "agent-security", status: "completed" });
+  assert.deepEqual(summary.agent_board.find((item) => item.job === "verify-G01"), { reviewer: "adversarial-reviewer", agent: "qol-code-review:review-verifier", job: "verify-G01", agent_id: "agent-verify-G01", status: "completed" });
   const writer = readJson(path.join(saved, "report.json"));
   assert.deepEqual([writer.name, writer.status], ["code-review", "block"]);
   assert.match(writer.next[0], /fix the findings now: correctness-1, security-1, security-2/);
@@ -97,9 +97,9 @@ test("a pass review has empty work lists and a pass summary", () => {
 test("a review missing an agent id is refused in a multi-agent run", () => {
   const scope = scoped("no-agent");
   toReview(scope, {});
-  const output = readJson(file(scope, "finds/c01-security-p1.json"));
+  const output = readJson(file(scope, "finds/security.json"));
   delete output.agent_id;
-  writeJson(file(scope, "finds/c01-security-p1.json"), output);
+  writeJson(file(scope, "finds/security.json"), output);
   const error = (() => {
     try {
       return answer(scope, (value) => ({ ...value, verdict: "pass" }));
@@ -107,7 +107,7 @@ test("a review missing an agent id is refused in a multi-agent run", () => {
       return thrown;
     }
   })();
-  assert.deepEqual(error.problems, ["c01-security-p1 has no agent id; submit its output with --agent-id"]);
+  assert.deepEqual(error.problems, ["security has no agent id; submit its output with --agent-id"]);
 });
 
 test("every shallow wrapper the detector lists needs a disposition", () => {

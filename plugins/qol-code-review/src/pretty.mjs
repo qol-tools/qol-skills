@@ -7,8 +7,7 @@ export function prettyScope(summary, ctx) {
     `target ${summary.target.kind} ${summary.target.input}: base ${summary.base.ref} ${summary.base.sha.slice(0, 12)}, head ${summary.head.ref} ${summary.head.sha.slice(0, 12)}${summary.head.snapshot ? " (snapshot)" : ""}`,
     `level ${summary.level.used}${summary.level.forced ? ` (forced; suggested ${summary.level.suggested})` : ""}: ${summary.level.reasons.join("; ")}`,
     `files ${summary.stats.files} changed, ${summary.stats.reviewable_files} reviewable, ${summary.stats.excluded_files} excluded; tiers high ${summary.stats.tiers.high}, medium ${summary.stats.tiers.medium}, low ${summary.stats.tiers.low}`,
-    `plan ${summary.chunks} chunks, ${plan.finder_jobs} finder jobs, ${plan.passes} pass${plan.passes === 1 ? "" : "es"}, lenses ${plan.lenses.join(", ")}${plan.ledger ? ", ledger" : ""}${plan.hunt ? ", missed-bug hunt" : ""}, verify ${plan.verify === "agent" ? "by fresh agents" : "by the session"}${plan.solo ? ", solo" : ""}`,
-    ...(plan.reductions.length ? [`reduced: ${plan.reductions.join("; ")}`] : []),
+    `plan ${plan.finder_jobs} finder job${plan.finder_jobs === 1 ? "" : "s"}${plan.solo ? "" : ", one agent per lens"}: ${plan.lenses.join(", ")}${plan.ledger ? ", ledger" : ""}${plan.hunt ? ", missed-bug hunt" : ""}, verify ${plan.verify === "agent" ? "by fresh agents" : "by the session"}${plan.solo ? ", solo" : ""}`,
     `rules ${summary.rules.length ? summary.rules.join(", ") : "none on the base ref"}${summary.rules_changed.length ? `; changed by this diff: ${summary.rules_changed.join(", ")}` : ""}`,
     `shallow wrappers ${summary.shallow.entries} in ${summary.shallow.scanned} scanned files`,
     ...summary.notes.map((note) => `note ${note}`),
@@ -19,7 +18,7 @@ export function prettyScope(summary, ctx) {
 export function prettyNext(value, ctx) {
   const lines = [`stage ${value.stage} (${value.level}${value.solo ? ", solo" : ""}): ${value.action}`];
   for (const problem of value.problems ?? []) lines.push(`problem ${problem}`);
-  for (const job of value.jobs ?? []) lines.push(`job ${job.id} (${job.reviewer}) -> ${ctx.name} ${job.submit}`);
+  for (const job of value.jobs ?? []) lines.push(`job ${job.id} ${job.agent} (${job.description}) -> ${ctx.name} ${job.submit}`);
   if (value.pruned?.length) lines.push(`pruned stale results ${value.pruned.join(", ")}`);
   if (value.template) lines.push(`template ${value.template}`);
   if (value.write) lines.push(`write ${value.write}`);

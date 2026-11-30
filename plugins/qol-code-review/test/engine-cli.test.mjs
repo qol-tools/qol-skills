@@ -28,7 +28,7 @@ test("help, version and doctor follow the CLI standard", async () => {
   for (const verb of ["scope", "next", "submit", "doctor", "version"]) assert.match(help.out, new RegExp(`^  ${verb}\\s`, "m"));
   const scope = await cli(["scope", "help"]);
   assert.equal(scope.code, 0);
-  for (const flag of ["--level", "--paths", "--base", "--solo", "--max-jobs"]) assert.ok(scope.out.includes(flag), flag);
+  for (const flag of ["--level", "--paths", "--base", "--solo"]) assert.ok(scope.out.includes(flag), flag);
   assert.deepEqual((await cli(["help", "scope"])).out, scope.out);
   const version = await cli(["version"]);
   assert.deepEqual(JSON.parse(version.out), { plugin_id: "qol-code-review", version: JSON.parse(fs.readFileSync(new URL("../.claude-plugin/plugin.json", import.meta.url), "utf8")).version });
@@ -40,7 +40,7 @@ test("help, version and doctor follow the CLI standard", async () => {
 });
 
 test("usage errors exit 2", async () => {
-  for (const argv of [["scope", "--level", "turbo"], ["scope", "--max-jobs", "0"], ["scope", "--bogus"], ["next"], ["submit", "only-one"], ["scope", "--json", "--pretty"], ["frobnicate"]]) {
+  for (const argv of [["scope", "--level", "turbo"], ["scope", "--bogus"], ["next"], ["submit", "only-one"], ["scope", "--json", "--pretty"], ["frobnicate"]]) {
     const result = await cli(argv);
     assert.equal(result.code, 2, argv.join(" "));
   }

@@ -43,7 +43,7 @@ export function runPaths(runDir) {
     summary: join(runDir, "summary.json"),
     saved: join(runDir, "saved.json"),
     shallow: join(runDir, "shallow-wrappers.json"),
-    chunks: join(runDir, "chunks"),
+    reviewable: join(runDir, "reviewable.patch"),
     jobs: join(runDir, "jobs"),
     finds: join(runDir, "finds"),
     verify: join(runDir, "verify"),

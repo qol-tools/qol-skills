@@ -101,7 +101,7 @@ export function mergeCandidates({ jobs, outputs, check, verifierCap, final }) {
     const lenses = job.kind === "hunt" ? LENS_NAMES : job.lenses;
     output.candidates.forEach((raw, index) => {
       received++;
-      const candidate = { ...raw, id: `${job.id}#${index + 1}`, job: job.id, pass: job.pass ?? null };
+      const candidate = { ...raw, id: `${job.id}#${index + 1}`, job: job.id };
       const reasons = candidateDefects(candidate, lenses);
       if (reasons.length === 0) {
         for (const location of candidate.locations) {
@@ -135,10 +135,9 @@ export function mergeCandidates({ jobs, outputs, check, verifierCap, final }) {
       finder_pre_existing: members.some((member) => member.pre_existing),
       locations: unionLocations(members),
       found_by: [...new Set(members.map((member) => member.job))].sort(),
-      passes: new Set(members.map((member) => member.pass).filter(Boolean)).size,
       lead: lead.id,
-      candidates: members.map(({ id, job, pass, lens, title, severity, confidence, pre_existing, locations, trigger, observed, expected, evidence, required_action, shape }) => ({
-        id, job, pass, lens, title, severity, confidence, pre_existing: Boolean(pre_existing), locations, trigger, observed, expected, evidence: evidence ?? [], required_action, ...(shape ? { shape } : {}),
+      candidates: members.map(({ id, job, lens, title, severity, confidence, pre_existing, locations, trigger, observed, expected, evidence, required_action, shape }) => ({
+        id, job, lens, title, severity, confidence, pre_existing: Boolean(pre_existing), locations, trigger, observed, expected, evidence: evidence ?? [], required_action, ...(shape ? { shape } : {}),
       })),
     };
   });

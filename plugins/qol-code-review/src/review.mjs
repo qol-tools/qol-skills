@@ -169,7 +169,7 @@ function lensCoverage(scope, finds) {
     }
     const failed = jobs.filter((job) => finds.get(job.id)?.failed);
     const status = failed.length === 0 ? "ran" : failed.length === jobs.length ? "failed" : "partial";
-    return { lens, status, jobs: jobs.length, failed: failed.length, chunks: new Set(jobs.map((job) => job.chunk)).size };
+    return { lens, status, jobs: jobs.length, failed: failed.length };
   });
 }
 

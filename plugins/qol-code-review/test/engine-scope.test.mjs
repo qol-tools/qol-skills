@@ -28,7 +28,7 @@ test("scope writes the run directory for a commit", () => {
   assert.equal(scope.run_dir, path.join(out, "runs", scope.run_id));
   assert.deepEqual(scope.target, { kind: "commit", input: head });
   assert.deepEqual(scope.level, { used: "standard", suggested: "standard", forced: false, trivial: false, reasons: ["no high-risk file across 40 changed lines"] });
-  for (const file of ["scope.json", "diff.patch", "intent-sources.md", "chunks/c01.patch", ...scope.plan.jobs.map((job) => `jobs/${job.id}.json`)]) {
+  for (const file of ["scope.json", "diff.patch", "intent-sources.md", "reviewable.patch", ...scope.plan.jobs.map((job) => `jobs/${job.id}.json`)]) {
     assert.ok(fs.existsSync(path.join(scope.run_dir, file)), file);
   }
   assert.equal(fs.existsSync(path.join(scope.run_dir, "rules.md")), false);
@@ -36,20 +36,19 @@ test("scope writes the run directory for a commit", () => {
   assert.deepEqual(readJson(path.join(scope.run_dir, "scope.json")), JSON.parse(JSON.stringify(scope)));
   assert.equal(fs.readFileSync(path.join(scope.tree, "src/app.js"), "utf8"), numbered(60));
   assert.ok(fs.existsSync(path.join(out, "trees", `${head}.done`)));
-  assert.match(fs.readFileSync(path.join(scope.run_dir, "chunks/c01.patch"), "utf8"), /^diff --git a\/src\/app\.js b\/src\/app\.js\n/);
-  const descriptor = readJson(path.join(scope.run_dir, "jobs", "c01-correctness-p1.json"));
+  assert.match(fs.readFileSync(path.join(scope.run_dir, "reviewable.patch"), "utf8"), /^diff --git a\/src\/app\.js b\/src\/app\.js\n/);
+  const descriptor = readJson(path.join(scope.run_dir, "jobs", "correctness.json"));
   assert.deepEqual(
-    { kind: descriptor.kind, lenses: descriptor.lenses, pass: descriptor.pass, instructions: descriptor.instructions, lens_guide: descriptor.lens_guide, output: descriptor.output, limits: descriptor.limits, chunk: descriptor.chunk.id, patch: descriptor.chunk.patch, ledger: descriptor.inputs.ledger, rules: descriptor.inputs.rules, context: descriptor.inputs.context },
+    { kind: descriptor.kind, lenses: descriptor.lenses, instructions: descriptor.instructions, lens_guide: descriptor.lens_guide, output: descriptor.output, limits: descriptor.limits, patch: descriptor.patch, files: descriptor.files, ledger: descriptor.inputs.ledger, rules: descriptor.inputs.rules, context: descriptor.inputs.context },
     {
       kind: "finder",
       lenses: ["correctness"],
-      pass: 1,
       instructions: path.join(REFERENCES, "engine-finder-prompt.md"),
       lens_guide: path.join(REFERENCES, "engine-lenses.md"),
-      output: path.join(scope.run_dir, "finds", "c01-correctness-p1.json"),
+      output: path.join(scope.run_dir, "finds", "correctness.json"),
       limits: { candidates: 15, words: 60 },
-      chunk: "c01",
-      patch: path.join(scope.run_dir, "chunks", "c01.patch"),
+      patch: path.join(scope.run_dir, "reviewable.patch"),
+      files: [{ path: "src/app.js", changed: 40 }],
       ledger: null,
       rules: null,
       context: null,
@@ -62,7 +61,7 @@ test("scope writes the run directory for a commit", () => {
   assert.equal(gh.calls.length, 0);
   const summary = scopeSummary(scope);
   assert.equal(summary.next, `next ${scope.run_dir}`);
-  assert.deepEqual(summary.plan, { solo: false, lenses: ["correctness", "security", "contracts", "tests"], passes: 1, finder_jobs: 4, reductions: [], ledger: false, hunt: false, verify: "agent" });
+  assert.deepEqual(summary.plan, { solo: false, lenses: ["correctness", "security", "contracts", "tests"], finder_jobs: 4, ledger: false, hunt: false, verify: "agent" });
 });
 
 test("the run id is stable and the options that change the plan change it", () => {
@@ -81,7 +80,7 @@ test("the run id is stable and the options that change the plan change it", () =
   assert.deepEqual(narrowed.paths, ["src", "lib/b.js"]);
   const onlySrc = runScope(head, { paths: ["src"] }, deps);
   assert.deepEqual(onlySrc.files.map((file) => file.path), ["src/app.js"]);
-  assert.equal(runScope(head, { level: "standard", solo: true, maxJobs: 7 }, deps).run_id, `${stem}-standard-solo-j7`);
+  assert.equal(runScope(head, { level: "standard", solo: true }, deps).run_id, `${stem}-standard-solo`);
   assert.equal(runScope(head, { level: "quick", solo: true }, deps).run_id, `${stem}-quick-solo`);
   const forced = runScope(head, { level: "deep" }, deps);
   assert.deepEqual([forced.level.used, forced.level.suggested, forced.level.forced], ["deep", "quick", true]);
@@ -111,14 +110,6 @@ test("scope refuses a diff of only excluded files", () => {
   const error = catching(() => runScope(head, {}, depsFor(dir, out)));
   assert.equal(error.code, EXIT.input);
   assert.equal(error.message, "nothing to review: every changed file is excluded (dist/app.min.js: generated file, yarn.lock: lockfile)");
-});
-
-test("scope refuses a plan over the job cap", () => {
-  const { dir, out } = fixture("cap", { "src/a.js": numbered(1), "src/b.js": numbered(1) });
-  const head = commit(dir, { "src/a.js": numbered(301), "src/b.js": numbered(301) }, "two chunks");
-  const error = catching(() => runScope(head, { level: "standard", maxJobs: 1 }, depsFor(dir, out)));
-  assert.equal(error.code, EXIT.input);
-  assert.equal(error.message, "the standard plan needs more than 1 finder jobs even with every lens in one job per chunk; raise --max-jobs or narrow --paths");
 });
 
 test("rules come from the base ref, never from the change", () => {
@@ -161,7 +152,7 @@ test("files carry head hunks, exclusions and classification", () => {
   assert.deepEqual([byPath["yarn.lock"].excluded, byPath["yarn.lock"].exclude_reason], [true, "lockfile"]);
   assert.deepEqual([byPath["src/gone.js"].status, byPath["src/new.js"].status], ["D", "A"]);
   assert.deepEqual(scope.stats, { files: 5, reviewable_files: 3, excluded_files: 2, added: 7, removed: 7, reviewable_changed: 11, tiers: { high: 0, medium: 3, low: 2 } });
-  assert.deepEqual(scope.chunks[0].files.map((file) => file.path).sort(), ["src/app.js", "src/gone.js", "src/new.js"]);
+  assert.deepEqual(scope.review.files.map((file) => file.path).sort(), ["src/app.js", "src/gone.js", "src/new.js"]);
 });
 
 const [gitMajor, gitMinor] = sh(root, "--version").match(/(\d+)\.(\d+)/).slice(1).map(Number);
@@ -222,7 +213,7 @@ test("a file that becomes a symlink is one type-changed file", () => {
   const scope = runScope(head, {}, depsFor(dir, out));
   const link = scope.files.find((file) => file.path === "src/link");
   assert.deepEqual([link.status, link.signals.includes("type-change"), link.added, link.removed, link.head_hunks], ["T", true, 1, 2, [[1, 1]]]);
-  const patch = fs.readFileSync(scope.chunks[0].patch, "utf8");
+  const patch = fs.readFileSync(scope.review.patch, "utf8");
   assert.match(patch, /deleted file mode 100644[\s\S]*new file mode 120000[\s\S]*-plain 2\n[\s\S]*\+app\.js/);
 });
 

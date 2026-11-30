@@ -9,7 +9,7 @@ Your job is to find what all of them missed, through every lens.
 The job file has the same fields as a finder's, with these differences:
 
 - `lenses` lists every lens, and a candidate may use any of them.
-- There is no chunk: the whole diff in `inputs.diff` is yours.
+- The whole diff in `inputs.diff` is yours.
 - `inputs.candidates` holds the merged groups so far, each with its title, lenses and locations.
 
 Follow the rules, the qualifying gate, the rubric and the output format in `engine-finder-prompt.md`, with `"job": "hunt"`.
@@ -22,7 +22,7 @@ Follow the rules, the qualifying gate, the rubric and the output format in `engi
 4. Read the whole diff.
 5. Look hardest where nothing was found:
    - files and hunks with no group;
-   - interactions across files, such as a changed callee and a caller in another chunk;
+   - interactions across files, such as a changed callee and a caller in another file;
    - error paths and cleanup;
    - requirements in `intent.json` that no code or test addresses;
    - removed lines, and what they used to protect;

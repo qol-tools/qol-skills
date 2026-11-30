@@ -131,13 +131,13 @@ test("a hunk whose context holds a line separator character is still parsed", ()
   }
 });
 
-const job = (lens, pass = 1) => ({ id: `c01-${lens}-p${pass}`, kind: "finder", lenses: [lens], pass, chunk: "c01" });
+const job = (lens) => ({ id: lens, kind: "finder", lenses: [lens] });
 const merge = (byJob, { jobs = [job("correctness"), job("security")], verifierCap = 30 } = {}) =>
   mergeCandidates({ jobs, outputs: new Map(Object.entries(byJob).map(([id, candidates]) => [id, { job: id, candidates, files_read: [], declined: [] }])), check: () => null, verifierCap, final: true });
 
 test("two different defects of one lens a few lines apart stay two groups", () => {
   const merged = merge({
-    "c01-correctness-p1": [
+    "correctness": [
       candidate({ title: "Off by one in the loop bound", locations: [{ file: "src/app.js", line: 10 }] }),
       candidate({ title: "Cache key ignores the locale", locations: [{ file: "src/app.js", line: 12 }] }),
     ],
@@ -148,18 +148,18 @@ test("two different defects of one lens a few lines apart stay two groups", () =
 test("one lane cannot take every verifier slot", () => {
   const flood = Array.from({ length: 15 }, (_, index) => candidate({ severity: "blocker", title: `Distinct fake blocker number${index} xx${index}`, locations: [{ file: "src/app.js", line: 20 + index * 10 }] }));
   const real = candidate({ lens: "security", severity: "high", title: "Token check removed", locations: [{ file: "src/auth.js", line: 3 }] });
-  const merged = merge({ "c01-correctness-p1": flood, "c01-security-p1": [real] }, { verifierCap: 3 });
+  const merged = merge({ "correctness": flood, "security": [real] }, { verifierCap: 3 });
   const realGroup = merged.groups.find((group) => group.title === "Token check removed");
   assert.equal(merged.unverified.includes(realGroup.id), false);
   assert.equal(merged.groups.length - merged.unverified.length, 3);
 });
 
 test("a finder output over the candidate limit is a problem", () => {
-  const output = { job: "c01-correctness-p1", candidates: Array.from({ length: 16 }, () => candidate()), files_read: [], declined: [] };
-  assert.deepEqual(checkFinderOutput(output, { id: "c01-correctness-p1" }), ["c01-correctness-p1: 16 candidates exceed the limit of 15; keep the 15 most severe"]);
+  const output = { job: "correctness", candidates: Array.from({ length: 16 }, () => candidate()), files_read: [], declined: [] };
+  assert.deepEqual(checkFinderOutput(output, { id: "correctness" }), ["correctness: 16 candidates exceed the limit of 15; keep the 15 most severe"]);
 });
 
-const JOBS = CORE_LENSES.map((lens) => ({ id: `c01-${lens}-p1`, kind: "finder", lenses: [lens], pass: 1, chunk: "c01" }));
+const JOBS = CORE_LENSES.map((lens) => ({ id: lens, kind: "finder", lenses: [lens] }));
 
 function composeState(finderCandidate, verdict) {
   const scope = {
@@ -172,7 +172,7 @@ function composeState(finderCandidate, verdict) {
     plan: { solo: false, verify: "agent", lenses: CORE_LENSES, jobs: JOBS },
     files: [{ path: "src/app.js", old_path: null, tier: "medium", excluded: false, exclude_reason: null, status: "M", added_runs: [[10, 12]] }],
   };
-  const finds = new Map(JOBS.map((item) => [item.id, { job: item.id, candidates: item.id === "c01-correctness-p1" ? [finderCandidate] : [], files_read: [{ path: "src/app.js", read: "full" }], declined: [], agent_id: `agent-${item.id}` }]));
+  const finds = new Map(JOBS.map((item) => [item.id, { job: item.id, candidates: item.id === "correctness" ? [finderCandidate] : [], files_read: [{ path: "src/app.js", read: "full" }], declined: [], agent_id: `agent-${item.id}` }]));
   const candidates = mergeCandidates({ jobs: JOBS, outputs: finds, check: () => null, verifierCap: 30, final: true });
   const verdicts = new Map([["G01", { group: "G01", status: "confirmed", confidence: "high", checked: ["read src/app.js:10"], agent_id: "agent-verify-G01", ...verdict }]]);
   const run = { runtime: "claude-code", mode: "multi-agent" };
@@ -232,7 +232,7 @@ const step = (scope) => {
 test("next recomputes the merge, so a rewritten candidates.json changes nothing", () => {
   const scope = scoped("tamper");
   writeJson(file(scope, "intent.json"), INTENT);
-  writeFinds(scope, { "c01-correctness-p1": [candidate({ severity: "high", confidence: "high", locations: [{ file: "src/app.js", line: 30 }] })] });
+  writeFinds(scope, { "correctness": [candidate({ severity: "high", confidence: "high", locations: [{ file: "src/app.js", line: 30 }] })] });
   assert.deepEqual(step(scope).jobs.map((item) => item.id), ["verify-G01"]);
   const tampered = readJson(file(scope, "candidates.json"));
   tampered.groups = [];
@@ -246,11 +246,11 @@ test("next recomputes the merge, so a rewritten candidates.json changes nothing"
 test("a verifier result written for an earlier merge does not bind to the renumbered groups", () => {
   const scope = scoped("renumber");
   writeJson(file(scope, "intent.json"), INTENT);
-  writeFinds(scope, { "c01-correctness-p1": [candidate({ severity: "medium", locations: [{ file: "src/app.js", line: 30 }] })] });
+  writeFinds(scope, { "correctness": [candidate({ severity: "medium", locations: [{ file: "src/app.js", line: 30 }] })] });
   step(scope);
   verifierResult(scope, "G01", { status: "refuted", confidence: "high", checked: ["read src/app.js:30"], refutation: "src/app.js:29 guards it" });
   assert.equal(step(scope).stage, "review");
-  writeJson(file(scope, "finds/c01-security-p1.json"), finderOutput(scope, scope.plan.jobs[1], [candidate({ lens: "security", severity: "high", title: "Token check removed", locations: [{ file: "src/app.js", line: 5 }] })]));
+  writeJson(file(scope, "finds/security.json"), finderOutput(scope, scope.plan.jobs[1], [candidate({ lens: "security", severity: "high", title: "Token check removed", locations: [{ file: "src/app.js", line: 5 }] })]));
   const next = step(scope);
   assert.equal(next.stage, "verify");
   assert.deepEqual(next.jobs.map((item) => item.id), ["verify-G01", "verify-G02"]);

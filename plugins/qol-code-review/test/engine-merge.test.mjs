@@ -5,8 +5,8 @@ import { LENS_NAMES } from "../src/lenses.mjs";
 import { digestOf, mergeCandidates, similarTitles, verifierDescriptor } from "../src/merge.mjs";
 import { candidate } from "./engine-helpers.mjs";
 
-const job = (lens, pass = 1) => ({ id: `c01-${lens}-p${pass}`, kind: "finder", lenses: [lens], pass, chunk: "c01" });
-const JOBS = [job("correctness"), job("security"), job("contracts"), job("tests"), job("correctness", 2)];
+const job = (lens) => ({ id: lens, kind: "finder", lenses: [lens] });
+const JOBS = [job("correctness"), job("security"), job("contracts"), job("tests"), job("data")];
 
 function check(location) {
   if (location.file === "src/missing.js") return "src/missing.js does not exist at the head of this review";
@@ -22,7 +22,7 @@ function merge(byJob, { jobs = JOBS, verifierCap = 30, final = true, extra = {} 
 
 test("schema defects and location problems exclude candidates with counted reasons", () => {
   const merged = merge({
-    "c01-correctness-p1": [
+    "correctness": [
       candidate(),
       candidate({ title: "" }),
       candidate({ lens: "security", title: "Wrong lens" }),
@@ -47,12 +47,12 @@ test("schema defects and location problems exclude candidates with counted reaso
     },
   });
   assert.deepEqual(merged.excluded.map((item) => [item.id, item.title]), [
-    ["c01-correctness-p1#2", ""],
-    ["c01-correctness-p1#3", "Wrong lens"],
-    ["c01-correctness-p1#4", "Past the end"],
-    ["c01-correctness-p1#5", "Ghost file"],
-    ["c01-correctness-p1#6", "Bad severity and past the end"],
-    ["c01-correctness-p1#7", "No trigger"],
+    ["correctness#2", ""],
+    ["correctness#3", "Wrong lens"],
+    ["correctness#4", "Past the end"],
+    ["correctness#5", "Ghost file"],
+    ["correctness#6", "Bad severity and past the end"],
+    ["correctness#7", "No trigger"],
   ]);
   assert.deepEqual(merged.excluded[2].reasons, ["src/app.js:120 is past the end of the file, which has 100 lines at the head"]);
   assert.deepEqual(merged.excluded[1].reasons, ['lens "security" is not one of correctness']);
@@ -61,47 +61,45 @@ test("schema defects and location problems exclude candidates with counted reaso
 test("missing and failed outputs are skipped and the hunt may use every lens", () => {
   const hunt = { id: "hunt", kind: "hunt" };
   const merged = merge(
-    { "c01-security-p1": [candidate({ lens: "security", title: "Token leaks into logs", locations: [{ file: "src/log.js", line: 4 }] })], hunt: [candidate({ lens: "performance", title: "Quadratic scan of users", locations: [{ file: "src/scan.js", line: 9 }] })] },
-    { jobs: [...JOBS, hunt], extra: { "c01-tests-p1": { job: "c01-tests-p1", failed: "timed out" } } },
+    { "security": [candidate({ lens: "security", title: "Token leaks into logs", locations: [{ file: "src/log.js", line: 4 }] })], hunt: [candidate({ lens: "performance", title: "Quadratic scan of users", locations: [{ file: "src/scan.js", line: 9 }] })] },
+    { jobs: [...JOBS, hunt], extra: { "tests": { job: "tests", failed: "timed out" } } },
   );
   assert.equal(merged.stats.received, 2);
-  assert.deepEqual(merged.groups.map((group) => [group.found_by, group.lenses]), [[["c01-security-p1"], ["security"]], [["hunt"], ["performance"]]]);
-  assert.equal(merged.groups[1].passes, 0);
+  assert.deepEqual(merged.groups.map((group) => [group.found_by, group.lenses]), [[["security"], ["security"]], [["hunt"], ["performance"]]]);
   assert.ok(LENS_NAMES.includes("performance"));
 });
 
 test("candidates group only when their titles are similar and their spans are near", () => {
   const merged = merge({
-    "c01-correctness-p1": [
+    "correctness": [
       candidate({ title: "Loop bound skips final element", locations: [{ file: "src/app.js", line: 10 }] }),
       candidate({ title: "Index error near the end", locations: [{ file: "src/app.js", line: 13 }] }),
       candidate({ title: "Loop bound skips final element", locations: [{ file: "src/app.js", line: 40 }] }),
     ],
-    "c01-security-p1": [
+    "security": [
       candidate({ lens: "security", title: "Final element skipped by loop bound", locations: [{ file: "src/app.js", line: 12 }] }),
       candidate({ lens: "security", title: "Loop bound skips final element", locations: [{ file: "src/app.js", line: 10, side: "base" }] }),
     ],
-    "c01-tests-p1": [candidate({ lens: "tests", title: "Secret written to disk", locations: [{ file: "src/app.js", line: 11 }] })],
-    "c01-correctness-p2": [candidate({ title: "Loop bound skips final element", locations: [{ file: "src/app.js", line: 16 }] })],
+    "tests": [candidate({ lens: "tests", title: "Secret written to disk", locations: [{ file: "src/app.js", line: 11 }] })],
+    data: [candidate({ lens: "data", title: "Loop bound skips final element", locations: [{ file: "src/app.js", line: 16 }] })],
   });
   const members = merged.groups.map((group) => group.candidates.map((item) => item.id).sort()).sort((left, right) => (left[0] < right[0] ? -1 : 1));
   assert.deepEqual(members, [
-    ["c01-correctness-p1#1", "c01-security-p1#1"],
-    ["c01-correctness-p1#2"],
-    ["c01-correctness-p1#3"],
-    ["c01-correctness-p2#1"],
-    ["c01-security-p1#2"],
-    ["c01-tests-p1#1"],
+    ["correctness#1", "security#1"],
+    ["correctness#2"],
+    ["correctness#3"],
+    ["data#1"],
+    ["security#2"],
+    ["tests#1"],
   ]);
   const pair = merged.groups.find((group) => group.candidates.length === 2);
   assert.deepEqual(pair.lenses, ["correctness", "security"]);
-  assert.deepEqual(pair.found_by, ["c01-correctness-p1", "c01-security-p1"]);
-  assert.equal(pair.passes, 1);
+  assert.deepEqual(pair.found_by, ["correctness", "security"]);
 });
 
 test("group locations drop duplicates and spans contained in another span", () => {
   const merged = merge({
-    "c01-correctness-p1": [
+    "correctness": [
       candidate({ locations: [{ file: "src/app.js", line: 10, end_line: 20 }, { file: "src/z.js", line: 5 }] }),
       candidate({ locations: [{ file: "src/app.js", line: 12 }, { file: "src/app.js", line: 12 }] }),
       candidate({ locations: [{ file: "src/app.js", line: 18, end_line: 22 }, { file: "src/a.js", line: 3 }] }),
@@ -121,21 +119,21 @@ test("group locations drop duplicates and spans contained in another span", () =
 test("the representative is chosen by severity, confidence, evidence and id", () => {
   const near = (overrides) => candidate({ locations: [{ file: "src/app.js", line: 10 }], ...overrides });
   const same = "Loop bound skips final element";
-  const severity = merge({ "c01-correctness-p1": [near({ title: same }), near({ title: `${same} badly`, severity: "high" })] });
-  assert.deepEqual([severity.groups[0].lead, severity.groups[0].title, severity.groups[0].severity], ["c01-correctness-p1#2", `${same} badly`, "high"]);
-  const confidence = merge({ "c01-correctness-p1": [near({ title: same }), near({ title: `${same} surely`, confidence: "high" })] });
+  const severity = merge({ "correctness": [near({ title: same }), near({ title: `${same} badly`, severity: "high" })] });
+  assert.deepEqual([severity.groups[0].lead, severity.groups[0].title, severity.groups[0].severity], ["correctness#2", `${same} badly`, "high"]);
+  const confidence = merge({ "correctness": [near({ title: same }), near({ title: `${same} surely`, confidence: "high" })] });
   assert.equal(confidence.groups[0].title, `${same} surely`);
-  const evidence = merge({ "c01-correctness-p1": [near({ title: same, evidence: [] }), near({ title: `${same} thick`, evidence: ["a:1", "b:2"] })] });
+  const evidence = merge({ "correctness": [near({ title: same, evidence: [] }), near({ title: `${same} thick`, evidence: ["a:1", "b:2"] })] });
   assert.equal(evidence.groups[0].title, `${same} thick`);
-  const tie = merge({ "c01-correctness-p1": [near({ title: same }), near({ title: `${same} again` })] });
-  assert.equal(tie.groups[0].lead, "c01-correctness-p1#1");
-  const pre = merge({ "c01-correctness-p1": [near({ title: "Old", pre_existing: true })] });
+  const tie = merge({ "correctness": [near({ title: same }), near({ title: `${same} again` })] });
+  assert.equal(tie.groups[0].lead, "correctness#1");
+  const pre = merge({ "correctness": [near({ title: "Old", pre_existing: true })] });
   assert.equal(pre.groups[0].finder_pre_existing, true);
 });
 
 test("groups sort by severity, then file and line, and get sequential ids", () => {
   const merged = merge({
-    "c01-correctness-p1": [
+    "correctness": [
       candidate({ title: "Medium in b", locations: [{ file: "src/b.js", line: 50 }] }),
       candidate({ title: "High late", severity: "high", locations: [{ file: "src/b.js", line: 90 }] }),
       candidate({ title: "Medium in a", locations: [{ file: "src/a.js", line: 80 }] }),
@@ -148,9 +146,9 @@ test("groups sort by severity, then file and line, and get sequential ids", () =
 
 test("groups past the verifier cap are listed as unverified", () => {
   const many = Array.from({ length: 4 }, (_, index) => candidate({ title: `Distinct problem number ${index}`, locations: [{ file: `src/f${index}.js`, line: 1 }] }));
-  assert.deepEqual(merge({ "c01-correctness-p1": many }, { verifierCap: 2 }).unverified, ["G03", "G04"]);
-  assert.deepEqual(merge({ "c01-correctness-p1": many }, { verifierCap: null }).unverified, []);
-  assert.equal(merge({ "c01-correctness-p1": many }, { final: false }).final, false);
+  assert.deepEqual(merge({ "correctness": many }, { verifierCap: 2 }).unverified, ["G03", "G04"]);
+  assert.deepEqual(merge({ "correctness": many }, { verifierCap: null }).unverified, []);
+  assert.equal(merge({ "correctness": many }, { final: false }).final, false);
 });
 
 test("similarTitles ignores stop words and needs half the tokens shared", () => {
@@ -167,7 +165,7 @@ test("digestOf ignores the order of outputs", () => {
 });
 
 test("verifierDescriptor points at the verifier prompt and the group's claim", () => {
-  const [group] = merge({ "c01-correctness-p1": [candidate()] }).groups;
+  const [group] = merge({ "correctness": [candidate()] }).groups;
   const scope = { repo: "/r", tree: "/t", base: { ref: "main", sha: "b" }, head: { ref: "f", sha: "h", snapshot: false }, base_tree: "/bt", rules: [], shallow: { entries: [] }, plan: { ledger: null, context: false } };
   const paths = { dir: "/run", intent: "/run/intent.json", intentSources: "/run/intent-sources.md", rules: "/run/rules.md", ledger: "/run/ledger.json", context: "/run/context.json", diff: "/run/diff.patch", verify: "/run/verify" };
   const descriptor = verifierDescriptor(group, { scope, paths, references: "/refs", rubric: "/skill/SKILL.md" });
@@ -179,7 +177,7 @@ test("verifierDescriptor points at the verifier prompt and the group's claim", (
 });
 
 test("a shape must be a lowercase slug and travels with the candidate", () => {
-  const merged = merge({ "c01-correctness-p1": [candidate({ shape: "unwrap-in-daemon-loop" }), candidate({ shape: "Not A Slug", title: "Another distinct defect here", locations: [{ file: "src/app.js", line: 80 }] })] });
+  const merged = merge({ "correctness": [candidate({ shape: "unwrap-in-daemon-loop" }), candidate({ shape: "Not A Slug", title: "Another distinct defect here", locations: [{ file: "src/app.js", line: 80 }] })] });
   assert.equal(merged.stats.excluded, 1);
   assert.deepEqual(merged.excluded[0].reasons, ["shape is not a lowercase slug"]);
   assert.equal(merged.groups[0].candidates[0].shape, "unwrap-in-daemon-loop");

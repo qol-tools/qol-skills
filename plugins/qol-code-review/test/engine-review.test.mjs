@@ -7,8 +7,8 @@ import { renderMarkdown } from "../src/render.mjs";
 import { candidate } from "./engine-helpers.mjs";
 
 const INTENT = { source: "stated", summary: "Fix the loop.", requirements: ["Visit every element."], claims: ["The loop visits every element."] };
-const CORE_JOBS = CORE_LENSES.map((lens) => ({ id: `c01-${lens}-p1`, kind: "finder", lenses: [lens], pass: 1, chunk: "c01" }));
-const SOLO_JOBS = [{ id: "c01-all-p1", kind: "finder", lenses: LENS_NAMES, pass: 1, chunk: "c01" }];
+const CORE_JOBS = CORE_LENSES.map((lens) => ({ id: lens, kind: "finder", lenses: [lens] }));
+const SOLO_JOBS = [{ id: "all", kind: "finder", lenses: LENS_NAMES }];
 
 function scopeOf({ solo = false, level = solo ? "quick" : "standard", files = [{ path: "src/app.js" }, { path: "src/util.js" }] } = {}) {
   return {
@@ -47,7 +47,7 @@ function compose(state, review = {}, check = () => null) {
 const confirmed = (extra = {}) => ({ status: "confirmed", confidence: "high", checked: ["read src/app.js:10"], ...extra });
 const open = (extra = {}) => ({ status: "needs_verification", confidence: "low", checked: ["read src/app.js:10"], ...extra });
 const at = (file, line) => ({ locations: [{ file, line }] });
-const one = (overrides = {}) => ({ byJob: { "c01-correctness-p1": [candidate(overrides)] } });
+const one = (overrides = {}) => ({ byJob: { "correctness": [candidate(overrides)] } });
 
 function includes(problems, expected) {
   assert.ok(problems.includes(expected), `missing problem: ${expected}\nproblems:\n${problems.join("\n")}`);
@@ -77,14 +77,14 @@ test("a clean review composes with no problems and fills verification from the v
   const [finding] = report.findings;
   assert.deepEqual(
     { id: finding.id, status: finding.status, confidence: finding.confidence, severity: finding.severity, verification: finding.verification, found_by: finding.found_by, severity_trail: finding.severity_trail },
-    { id: "correctness-1", status: "confirmed", confidence: "high", severity: "medium", verification: { verifier: "verify-G01", checked: ["read src/app.js:10"], refutation: null, question: null, note: null }, found_by: ["c01-correctness-p1"], severity_trail: ["c01-correctness-p1: medium"] },
+    { id: "correctness-1", status: "confirmed", confidence: "high", severity: "medium", verification: { verifier: "verify-G01", checked: ["read src/app.js:10"], refutation: null, question: null, note: null }, found_by: ["correctness"], severity_trail: ["correctness: medium"] },
   );
   assert.equal(report.schema, "code-review-engine/report@2");
   assert.equal(report.statement, "Conditional: fix correctness-1 (medium) before merging.");
 });
 
 test("every group must land in findings or dropped, but not both", () => {
-  const state = setup({ byJob: { "c01-correctness-p1": [candidate(), candidate({ title: "Cache never expires", ...at("src/util.js", 50) })] }, verdicts: { G01: confirmed(), G02: confirmed() } });
+  const state = setup({ byJob: { "correctness": [candidate(), candidate({ title: "Cache never expires", ...at("src/util.js", 50) })] }, verdicts: { G01: confirmed(), G02: confirmed() } });
   includes(compose(state, { verdict: "conditional", findings: [{ groups: ["G01"] }] }).problems, "group G02 (Cache never expires) is neither in findings nor in dropped");
   includes(compose(state, { verdict: "conditional", dropped: [{ group: "G02", reason: "not a defect" }] }).problems, "group G02 is in findings and in dropped");
   const unknown = compose(state, { verdict: "conditional", findings: [{ groups: ["G01"] }, { groups: ["G02"] }, { groups: ["G09"] }], dropped: [{ group: "G08", reason: "x" }, { group: "G02" }] }).problems;
@@ -97,7 +97,7 @@ test("every group must land in findings or dropped, but not both", () => {
 test("more than five notes is a problem", () => {
   const notes = Array.from({ length: 6 }, (_, index) => candidate({ severity: "note", title: `Distinct naming remark ${index}`, ...at("src/app.js", 10 + index * 10) }));
   const verdicts = Object.fromEntries(notes.map((_, index) => [`G0${index + 1}`, confirmed({ confidence: "medium" })]));
-  const state = setup({ byJob: { "c01-correctness-p1": notes }, verdicts });
+  const state = setup({ byJob: { "correctness": notes }, verdicts });
   includes(compose(state).problems, "6 notes exceed the cap of 5; keep the 5 most useful and drop the rest");
   const five = compose(state, { findings: state.candidates.groups.slice(0, 5).map((group) => ({ groups: [group.id] })), dropped: [{ group: "G06", reason: "least useful" }] });
   assert.deepEqual(five.problems, []);
@@ -107,8 +107,8 @@ test("more than five notes is a problem", () => {
 test("two findings that look like the same defect are a problem, including through title overrides", () => {
   const state = setup({
     byJob: {
-      "c01-correctness-p1": [candidate({ title: "Loop bound skips final element" })],
-      "c01-tests-p1": [candidate({ lens: "tests", title: "Coverage gap for single items", ...at("src/app.js", 12) })],
+      "correctness": [candidate({ title: "Loop bound skips final element" })],
+      "tests": [candidate({ lens: "tests", title: "Coverage gap for single items", ...at("src/app.js", 12) })],
     },
     verdicts: { G01: confirmed(), G02: confirmed() },
   });
@@ -130,7 +130,7 @@ test("run.runtime and run.mode must match the plan", () => {
   const agent = setup({ ...one(), verdicts: { G01: confirmed() } });
   includes(compose(agent, { verdict: "conditional", run: { runtime: "codex", mode: "single-agent" } }).problems, "run.mode must be multi-agent for this plan; a multi-agent run is never replaced by a solo one unless the user asked for a solo review");
   includes(compose(agent, { verdict: "conditional", run: { mode: "multi-agent" } }).problems, "run.runtime is missing; name the runtime, such as claude-code, codex, pi or kimi");
-  const solo = setup({ solo: true, byJob: { "c01-all-p1": [candidate()] } });
+  const solo = setup({ solo: true, byJob: { "all": [candidate()] } });
   includes(compose(solo, { verdict: "conditional", run: { runtime: "codex", mode: "multi-agent" } }).problems, "run.mode must be single-agent for this plan");
 });
 
@@ -179,7 +179,7 @@ test("an uncited refutation leaves the finding open", () => {
 });
 
 test("groups without a verdict stay open with the reason", () => {
-  const capped = setup({ byJob: { "c01-correctness-p1": [candidate(), candidate({ title: "Cache never expires", severity: "low", ...at("src/util.js", 50) })] }, verdicts: { G01: confirmed() }, verifierCap: 1 });
+  const capped = setup({ byJob: { "correctness": [candidate(), candidate({ title: "Cache never expires", severity: "low", ...at("src/util.js", 50) })] }, verdicts: { G01: confirmed() }, verifierCap: 1 });
   const { report, problems } = compose(capped, { verdict: "conditional" });
   assert.deepEqual(problems, []);
   assert.deepEqual(report.findings[1].verification, { verifier: null, checked: [], refutation: null, question: null, note: "not verified: the group was over the verifier cap" });
@@ -212,7 +212,7 @@ test("a confirmed finding cannot lead its required action with a vague verb", ()
 });
 
 test("self verification must set status in a single-agent run", () => {
-  const state = setup({ solo: true, byJob: { "c01-all-p1": [candidate()] } });
+  const state = setup({ solo: true, byJob: { "all": [candidate()] } });
   includes(compose(state, { verdict: "conditional" }).problems, "findings[0]: set status, confidence and verification; in this run the session verifies its own findings");
   const done = compose(state, { verdict: "conditional", findings: [{ groups: ["G01"], status: "confirmed", confidence: "medium", verification: { verifier: "self", checked: ["read src/app.js:10"] } }] });
   assert.deepEqual(done.problems, []);
@@ -240,10 +240,10 @@ test("coverage needs a read for every changed file", () => {
 test("findings get ids per reviewer domain in severity, status, confidence and location order", () => {
   const state = setup({
     byJob: {
-      "c01-correctness-p1": [candidate({ severity: "high", title: "Null dereference on empty input", ...at("src/app.js", 40) }), candidate({ title: "Loop bound skips final element", ...at("src/app.js", 10) })],
-      "c01-security-p1": [candidate({ lens: "security", severity: "high", title: "Token logged in plain text", ...at("src/util.js", 5) })],
-      "c01-contracts-p1": [candidate({ lens: "contracts", severity: "low", title: "Return type widened silently", ...at("src/util.js", 30) }), candidate({ lens: "contracts", severity: "note", title: "Helper name hides intent", ...at("src/util.js", 60) })],
-      "c01-tests-p1": [candidate({ lens: "tests", title: "Retry counter resets each call", ...at("src/app.js", 80) })],
+      "correctness": [candidate({ severity: "high", title: "Null dereference on empty input", ...at("src/app.js", 40) }), candidate({ title: "Loop bound skips final element", ...at("src/app.js", 10) })],
+      "security": [candidate({ lens: "security", severity: "high", title: "Token logged in plain text", ...at("src/util.js", 5) })],
+      "contracts": [candidate({ lens: "contracts", severity: "low", title: "Return type widened silently", ...at("src/util.js", 30) }), candidate({ lens: "contracts", severity: "note", title: "Helper name hides intent", ...at("src/util.js", 60) })],
+      "tests": [candidate({ lens: "tests", title: "Retry counter resets each call", ...at("src/app.js", 80) })],
     },
     verdicts: { G01: confirmed(), G02: open(), G03: confirmed(), G04: confirmed({ pre_existing: true }), G05: confirmed({ confidence: "medium" }), G06: confirmed({ confidence: "medium" }) },
   });
@@ -260,12 +260,12 @@ test("findings get ids per reviewer domain in severity, status, confidence and l
 
 test("block and conditional statements list the findings that decide them", () => {
   const block = setup({
-    byJob: { "c01-correctness-p1": [candidate({ severity: "blocker", title: "Data loss on save" }), candidate({ severity: "high", title: "Crash on empty list", ...at("src/util.js", 50) })] },
+    byJob: { "correctness": [candidate({ severity: "blocker", title: "Data loss on save" }), candidate({ severity: "high", title: "Crash on empty list", ...at("src/util.js", 50) })] },
     verdicts: { G01: confirmed(), G02: confirmed() },
   });
   assert.equal(compose(block, { verdict: "block" }).report.statement, "Blocked by 2 confirmed blocker or high findings: correctness-1 (blocker) and correctness-2 (high).");
   const conditional = setup({
-    byJob: { "c01-correctness-p1": [candidate({ title: "Loop bound skips final element" }), candidate({ severity: "high", title: "Token logged in plain text", ...at("src/util.js", 5) })] },
+    byJob: { "correctness": [candidate({ title: "Loop bound skips final element" }), candidate({ severity: "high", title: "Token logged in plain text", ...at("src/util.js", 5) })] },
     verdicts: { G01: open(), G02: confirmed() },
   });
   assert.equal(compose(conditional, { verdict: "conditional" }).report.statement, "Conditional: fix correctness-2 (medium) and settle the unverified correctness-1 (high) with evidence before merging.");
@@ -277,15 +277,15 @@ test("the pass statement names coverage, gaps and what it does not warrant", () 
     compose(state, { coverage: { files: [], executed: [{ command: "npm test", exit: 0, where: "head" }] } }).report.statement,
     "No confirmed blocker, high or medium defect was found in 2 of 2 changed files by the correctness, security, contracts and tests lenses at the standard level. This pass does not warrant runtime behavior beyond the 1 command listed under executed; defects of the kinds the errors, concurrency, data, release, performance, redundancy and architecture lenses look for; code outside this diff, except where a finding names it.",
   );
-  const gaps = setup({ ...one(), verdicts: { G01: open() }, failed: { "c01-tests-p1": "timed out" } });
+  const gaps = setup({ ...one(), verdicts: { G01: open() }, failed: { "tests": "timed out" } });
   const gapped = compose(gaps, { coverage: { files: [{ path: "src/util.js", read: "skipped", reason: "vendored by hand" }] } }).report;
   assert.equal(
     gapped.statement,
     "No confirmed blocker, high or medium defect was found in 1 of 2 changed files by the correctness, security and contracts lenses at the standard level. This pass does not warrant runtime behavior, because no tests or builds were run; the 1 changed file that was not read (src/util.js); defects of the kinds the errors, concurrency, data, release, tests, performance, redundancy and architecture lenses look for; the 1 open question under needs verification; code outside this diff, except where a finding names it.",
   );
-  assert.deepEqual(gapped.coverage.lenses.find((lens) => lens.lens === "tests"), { lens: "tests", status: "failed", jobs: 1, failed: 1, chunks: 1 });
+  assert.deepEqual(gapped.coverage.lenses.find((lens) => lens.lens === "tests"), { lens: "tests", status: "failed", jobs: 1, failed: 1 });
   assert.deepEqual(gapped.coverage.lenses.find((lens) => lens.lens === "errors"), { lens: "errors", status: "not run", jobs: 0, failed: 0, reason: "not part of the standard level" });
-  assert.deepEqual(gapped.coverage.not_reviewed, ["finder job c01-tests-p1 failed: timed out", "src/util.js: vendored by hand"]);
+  assert.deepEqual(gapped.coverage.not_reviewed, ["finder job tests failed: timed out", "src/util.js: vendored by hand"]);
   const solo = setup({ solo: true });
   assert.equal(
     compose(solo).report.statement,
@@ -301,7 +301,7 @@ test("lens coverage explains lenses a deep plan did not route", () => {
 
 test("reviewTemplate drops cited refutations and lists every other group", () => {
   const state = setup({
-    byJob: { "c01-correctness-p1": [candidate(), candidate({ title: "Cache never expires", ...at("src/util.js", 50) }), candidate({ title: "Slow path taken", ...at("src/util.js", 90) })] },
+    byJob: { "correctness": [candidate(), candidate({ title: "Cache never expires", ...at("src/util.js", 50) }), candidate({ title: "Slow path taken", ...at("src/util.js", 90) })] },
     verdicts: { G01: { status: "refuted", confidence: "high", checked: ["x"], refutation: "src/app.js:12 clamps it" }, G02: { status: "refuted", confidence: "high", checked: ["x"], refutation: "not reachable" }, G03: confirmed() },
   });
   assert.deepEqual(reviewTemplate({ ...state, intent: INTENT, digest: "d1" }), {
@@ -324,7 +324,7 @@ test("a finding the session found itself stays open in a multi-agent run", () =>
   const state = setup();
   const own = {
     groups: [],
-    origin: "a topic c01-security-p1 declined",
+    origin: "a topic security declined",
     title: "Lock taken twice on retry",
     severity: "high",
     trigger: "A retry after a timeout.",
@@ -349,7 +349,7 @@ test("confirming a group its verifier left open needs a conflict block", () => {
   assert.equal(settled.report.findings[0].verification.question, "Does any caller pass a one-element list?");
   const uncited = setup({ ...one(), verdicts: { G01: { status: "refuted", confidence: "medium", checked: ["read the caller"], refutation: "callers never pass one element" } } });
   includes(compose(uncited, { verdict: "conditional", findings: [upgrade] }).problems, "findings[0]: verify-G01 refuted G01 without citing a file:line; confirming it needs a conflict block quoting both claims and the evidence that settles it");
-  const capped = setup({ byJob: { "c01-correctness-p1": [candidate(), candidate({ title: "Cache never expires", ...at("src/util.js", 50) })] }, verdicts: { G01: confirmed() }, verifierCap: 1 });
+  const capped = setup({ byJob: { "correctness": [candidate(), candidate({ title: "Cache never expires", ...at("src/util.js", 50) })] }, verdicts: { G01: confirmed() }, verifierCap: 1 });
   includes(
     compose(capped, { verdict: "conditional", findings: [{ groups: ["G01"] }, { groups: ["G02"], status: "confirmed", confidence: "high" }] }).problems,
     "findings[1]: no verifier result exists for G02 (over the verifier cap), so in a multi-agent run it stays needs_verification",
@@ -361,12 +361,12 @@ test("a severity the review changes needs a reason and joins the trail", () => {
   const derived = compose(state, { verdict: "conditional" });
   assert.deepEqual(derived.problems, []);
   const [finding] = derived.report.findings;
-  assert.deepEqual([finding.severity, finding.severity_reason, finding.severity_trail], ["medium", "Only the export path reaches it.", ["c01-correctness-p1: high", "verify-G01: medium"]]);
+  assert.deepEqual([finding.severity, finding.severity_reason, finding.severity_trail], ["medium", "Only the export path reaches it.", ["correctness: high", "verify-G01: medium"]]);
   includes(compose(state, { findings: [{ groups: ["G01"], severity: "low" }] }).problems, "findings[0]: severity low differs from the verifier's medium; set severity_reason to say why");
   const conflict = { claims: ["verify-G01: medium", "review: low"], resolution: "src/flags.js:3 keeps the export path off" };
   const lowered = compose(state, { findings: [{ groups: ["G01"], severity: "low", severity_reason: "The export path sits behind a flag that is off.", conflict }] });
   assert.deepEqual(lowered.problems, []);
-  assert.deepEqual(lowered.report.findings[0].severity_trail, ["c01-correctness-p1: high", "verify-G01: medium", "review: low"]);
+  assert.deepEqual(lowered.report.findings[0].severity_trail, ["correctness: high", "verify-G01: medium", "review: low"]);
   const finders = setup({ ...one(), verdicts: { G01: confirmed() } });
   includes(compose(finders, { verdict: "block", findings: [{ groups: ["G01"], severity: "high" }] }).problems, "findings[0]: severity high differs from the finders' medium; set severity_reason to say why");
 });
@@ -379,7 +379,7 @@ test("a group sits in one finding and is dropped at most once", () => {
 
 test("duplicate findings are named by their index in review.json", () => {
   const state = setup({
-    byJob: { "c01-correctness-p1": [candidate({ title: "Loop bound skips final element" })], "c01-tests-p1": [candidate({ lens: "tests", title: "Coverage gap for single items", ...at("src/app.js", 12) })] },
+    byJob: { "correctness": [candidate({ title: "Loop bound skips final element" })], "tests": [candidate({ lens: "tests", title: "Coverage gap for single items", ...at("src/app.js", 12) })] },
     verdicts: { G01: confirmed(), G02: confirmed() },
   });
   const problems = compose(state, { verdict: "conditional", findings: ["junk", { groups: ["G01"] }, { groups: ["G02"], title: "Final element skipped by loop bound" }] }).problems;
@@ -406,5 +406,5 @@ test("the saved review shows the verifier's question and the severity reason", (
   assert.deepEqual(problems, []);
   const markdown = renderMarkdown(report, state.scope);
   assert.match(markdown, /^- Open question: Does the export path run in production\?\n- Required action, if confirmed: Change the bound from length - 1 to length\.$/m);
-  assert.match(markdown, /^- Severity trail: c01-correctness-p1: high, verify-G01: medium\.\n- Severity reason: Only the export path reaches it\.$/m);
+  assert.match(markdown, /^- Severity trail: correctness: high, verify-G01: medium\.\n- Severity reason: Only the export path reaches it\.$/m);
 });

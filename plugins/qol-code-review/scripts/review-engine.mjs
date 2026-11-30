@@ -7,6 +7,7 @@ import { CliError, UsageError, cliMain, fail, ok, warn } from "../hooks/_kit/cli
 import { EXIT, ReviewError } from "../src/errors.mjs";
 import { commandRunner } from "../src/git.mjs";
 import { runNext } from "../src/next.mjs";
+import { LANE_AGENTS } from "../src/lenses.mjs";
 import { LEVEL_NAMES } from "../src/plan.mjs";
 import { prettyNext, prettyScope, prettySubmit } from "../src/pretty.mjs";
 import { REFERENCES } from "../src/run.mjs";
@@ -14,7 +15,6 @@ import { runScope, scopeSummary } from "../src/scope.mjs";
 import { runSubmit } from "../src/submit.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const AGENTS = ["review-finder.md", "review-verifier.md"];
 
 function guarded(run) {
   try {
@@ -30,13 +30,6 @@ function parseLevel(value) {
   if (value === undefined) return null;
   if (!LEVEL_NAMES.includes(value)) throw new UsageError(`\`--level\` takes one of ${LEVEL_NAMES.join(", ")}, got \`${value}\``);
   return value;
-}
-
-function parseCount(value) {
-  if (value === undefined) return null;
-  const number = Number(value);
-  if (!Number.isInteger(number) || number < 1) throw new UsageError("`--max-jobs` takes a positive integer");
-  return number;
 }
 
 function readReply(flags) {
@@ -58,7 +51,7 @@ const SPEC = {
     {
       name: "scope",
       about: "Resolve the change, triage it, plan the review and write the run folder.",
-      usage: ["[<target>] [--level <level>] [--paths <a,b>] [--base <ref>] [--solo] [--max-jobs <n>]"],
+      usage: ["[<target>] [--level <level>] [--paths <a,b>] [--base <ref>] [--solo]"],
       details: [
         "<target> is auto (the default), worktree, staged, branch, a branch name, a commit, a..b, a...b, #<number>, pr:<number> or a pull request URL.",
         "auto and branch review the current branch with its uncommitted changes against the default base; on the base branch itself auto reviews the uncommitted changes.",
@@ -66,9 +59,10 @@ const SPEC = {
         "A diff over 8000 reviewable changed lines is refused: review it in parts with --paths.",
         "Exclusions (lockfiles, generated, vendored and binary files) rest on the base ref's attributes and files, never on what the head claims.",
         "Running scope again on the same head and options resumes the same run folder with the lane outputs already submitted.",
-        "--solo plans one session-run pass with every lens; use it only when the user asked for a review without agents.",
+        "Each lens of the level gets one finder agent over the whole reviewable diff, all spawned at once.",
+        "--solo plans one session-run job with every lens of the level; use it only when the user asked for a review without agents.",
       ],
-      output: ["{run_dir, target, base, head, pr, level, stats, high_risk, excluded, chunks, plan, rules, rules_changed, shallow, intent, notes, next}; --pretty prints a summary."],
+      output: ["{run_dir, target, base, head, pr, level, stats, high_risk, excluded, plan, rules, rules_changed, shallow, intent, notes, next}; --pretty prints a summary."],
       exits: { [EXIT.input]: "The target cannot be reviewed as asked: a clean tree, an unresolved ref, a diff of only excluded files, or an oversized diff.", [EXIT.tool]: "A git or gh command failed." },
       positionals: { min: 0, max: 1 },
       flags: {
@@ -76,7 +70,6 @@ const SPEC = {
         "--paths": { value: "paths", multiple: true, about: "Review only these comma-separated pathspecs." },
         "--base": { value: "ref", about: "Base ref for branch targets." },
         "--solo": { about: "Plan for one agent that runs every job itself." },
-        "--max-jobs": { value: "n", about: "Raise or lower the finder job cap." },
       },
       json: true,
       run: (ctx) =>
@@ -86,7 +79,6 @@ const SPEC = {
             paths: (ctx.flags.paths ?? []).flatMap((value) => value.split(",")).map((path) => path.trim()).filter(Boolean),
             base: ctx.flags.base ?? null,
             solo: ctx.flags.solo === true,
-            maxJobs: parseCount(ctx.flags.maxJobs),
           };
           return scopeSummary(runScope(ctx.args[0] ?? "auto", options, { cwd: ctx.cwd, env: ctx.env }));
         }),
@@ -153,15 +145,18 @@ const SPEC = {
     },
     {
       id: "agents",
-      about: "The lane agents exist and can only read.",
+      about: "The lane agents exist, can only read, and run the model and effort the engine plans.",
       run: () => {
-        for (const name of AGENTS) {
-          const file = join(ROOT, "agents", name);
-          if (!existsSync(file)) return fail(`${name} is missing`, "Restore the plugin's agents folder.");
-          const tools = /^tools:\s*(.+)$/m.exec(readFileSync(file, "utf8"))?.[1].split(",").map((tool) => tool.trim()).join(",");
-          if (tools !== "Read,Glob,Grep") return fail(`${name} grants ${tools ?? "no tools line"}, not Read, Glob, Grep`, "Restore the plugin's agents folder.");
+        for (const [name, want] of Object.entries(LANE_AGENTS)) {
+          const file = join(ROOT, "agents", `${name}.md`);
+          if (!existsSync(file)) return fail(`${name}.md is missing`, "Restore the plugin's agents folder.");
+          const text = readFileSync(file, "utf8");
+          const field = (key) => new RegExp(`^${key}:\\s*(.+)$`, "m").exec(text)?.[1].trim();
+          const tools = field("tools")?.split(",").map((tool) => tool.trim()).join(",");
+          if (tools !== "Read,Glob,Grep") return fail(`${name}.md grants ${tools ?? "no tools line"}, not Read, Glob, Grep`, "Restore the plugin's agents folder.");
+          if (field("model") !== want.model || field("effort") !== want.effort) return fail(`${name}.md runs ${field("model")} at ${field("effort")}, not ${want.model} at ${want.effort}`, "Restore the plugin's agents folder.");
         }
-        return ok("review-finder and review-verifier read only");
+        return ok(`${Object.keys(LANE_AGENTS).length} lane agents, read only`);
       },
     },
     {

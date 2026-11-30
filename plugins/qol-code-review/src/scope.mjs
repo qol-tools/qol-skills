@@ -5,7 +5,7 @@ import { classifyFile, generatedMarker } from "./classify.mjs";
 import { changedLines, headRange, pairSections, parseNameStatus, runs, sectionText } from "./diff.mjs";
 import { inputError, toolError } from "./errors.mjs";
 import { commandRunner, materializeTree } from "./git.mjs";
-import { CHUNK_LINES, MAX_CHANGED, buildChunks, buildPlan, reviewableChanged, suggestLevel } from "./plan.mjs";
+import { MAX_CHANGED, buildPlan, reviewableChanged, suggestLevel, wholeDiff } from "./plan.mjs";
 import { REFERENCES, RUBRIC, jobInputs, outRoot, outputPath, runPaths, writeJson, writeText } from "./run.mjs";
 import { collectContext, commitsInRange, findRules, intentMarkdown, isRuleFile, rulesMarkdown } from "./sources.mjs";
 import { LIMITS } from "./schema.mjs";
@@ -74,7 +74,7 @@ function shallowWrappers(tree, diff) {
 }
 
 function descriptor(job, context) {
-  const { paths, scope, chunks } = context;
+  const { paths, scope } = context;
   const base = {
     id: job.id,
     kind: job.kind,
@@ -92,15 +92,7 @@ function descriptor(job, context) {
     limits: LIMITS,
   };
   if (job.kind === "finder") {
-    const chunk = chunks.find((item) => item.id === job.chunk);
-    return {
-      ...base,
-      lenses: job.lenses,
-      pass: job.pass,
-      chunk: { id: chunk.id, patch: join(paths.chunks, `${chunk.id}.patch`), changed: chunk.changed, files: chunk.files.map(({ path, changed, focus }) => ({ path, changed, focus })) },
-      file_order: job.file_order,
-      hunk_order: job.hunk_order,
-    };
+    return { ...base, lenses: job.lenses, patch: paths.reviewable, files: scope.review.files, file_order: job.file_order };
   }
   if (job.kind === "ledger") return { ...base, items: job.items };
   return { ...base, lenses: scope.plan.lenses, inputs: { ...base.inputs, candidates: paths.candidates } };
@@ -142,7 +134,7 @@ export function runScope(input, options = {}, deps = {}) {
   }
   const suggestion = suggestLevel(files);
   const level = options.level ?? suggestion.level;
-  const chunks = buildChunks(files, CHUNK_LINES);
+  const diff = wholeDiff(files);
   const runId = [
     slug(basename(toplevel)),
     target.head.sha.slice(0, 7),
@@ -150,12 +142,8 @@ export function runScope(input, options = {}, deps = {}) {
     level,
     options.solo ? "solo" : null,
     pathspecs.length ? shortHash(pathspecs.join("\0")) : null,
-    options.maxJobs ? `j${options.maxJobs}` : null,
   ].filter(Boolean).join("-");
-  const plan = buildPlan({ chunks, files, level, solo: Boolean(options.solo), maxJobs: options.maxJobs ?? null, seed: runId });
-  if (plan.over_cap) {
-    throw inputError(`the ${level} plan needs more than ${plan.job_cap} finder jobs even with every lens in one job per chunk; raise --max-jobs or narrow --paths`);
-  }
+  const plan = buildPlan({ diff, files, level, solo: Boolean(options.solo) });
   const paths = runPaths(join(root, "runs", runId));
   writeText(paths.diff, patch);
   const shallow = shallowWrappers(tree, paths.diff);
@@ -197,24 +185,22 @@ export function runScope(input, options = {}, deps = {}) {
       tiers: Object.fromEntries(["high", "medium", "low"].map((tier) => [tier, files.filter((file) => tier === file.tier).length])),
     },
     files: files.map(publicFile),
-    chunks: chunks.map((chunk) => ({ ...chunk, files: chunk.files.map(({ path, changed: lines, focus }) => ({ path, changed: lines, focus })), patch: join(paths.chunks, `${chunk.id}.patch`) })),
+    review: { patch: paths.reviewable, ...diff },
     level: { used: level, suggested: suggestion.level, forced: Boolean(options.level), trivial: suggestion.trivial, reasons: suggestion.reasons },
     plan,
     rules,
     rules_changed: files.filter((file) => isRuleFile(file.path) || (file.old_path && isRuleFile(file.old_path))).map((file) => file.path),
     intent: { sources: paths.intentSources, pr: Boolean(pr), commits: commits.length, issues: issues.length },
     shallow: { scanned: shallow.scanned, entries: shallow.entries },
-    limits: { chunk_lines: CHUNK_LINES, max_changed: MAX_CHANGED, ...LIMITS },
+    limits: { max_changed: MAX_CHANGED, ...LIMITS },
   };
   const byName = new Map(files.map((file) => [file.path, file]));
-  for (const chunk of chunks) {
-    writeText(join(paths.chunks, `${chunk.id}.patch`), `${chunk.files.map((entry) => sectionText(byName.get(entry.path), entry.hunks)).join("\n")}\n`);
-  }
+  writeText(paths.reviewable, `${diff.files.map((entry) => sectionText(byName.get(entry.path))).join("\n")}\n`);
   const markdown = rulesMarkdown(git, target.base, rules);
   if (markdown) writeText(paths.rules, markdown);
   writeText(paths.intentSources, intentMarkdown({ target, pr, commits, issues }));
   if (plan.context) writeJson(paths.context, collectContext(git, target, files));
-  const context = { paths, scope, chunks };
+  const context = { paths, scope };
   for (const job of [...plan.jobs, plan.ledger, plan.hunt].filter(Boolean)) {
     writeJson(join(paths.jobs, `${job.id}.json`), descriptor(job, context));
   }
@@ -233,13 +219,10 @@ export function scopeSummary(scope) {
     stats: scope.stats,
     high_risk: scope.files.filter((file) => file.tier === "high").map((file) => ({ path: file.path, signals: file.signals })),
     excluded: scope.files.filter((file) => file.excluded).map((file) => ({ path: file.path, reason: file.exclude_reason })),
-    chunks: scope.chunks.length,
     plan: {
       solo: scope.plan.solo,
       lenses: scope.plan.lenses,
-      passes: scope.plan.passes,
       finder_jobs: scope.plan.jobs.length,
-      reductions: scope.plan.reductions,
       ledger: Boolean(scope.plan.ledger),
       hunt: Boolean(scope.plan.hunt),
       verify: scope.plan.verify,
