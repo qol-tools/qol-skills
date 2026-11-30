@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-const { existsSync, readFileSync, readdirSync, statSync, writeFileSync } = require("node:fs");
+const { existsSync, readFileSync, writeFileSync } = require("node:fs");
 const { homedir } = require("node:os");
 const { join } = require("node:path");
 
@@ -12,7 +12,7 @@ const CAP = 3;
 const TYPING_GAP_MS = 5000;
 const TYPING_MIN_PREFIX = 4;
 const UNANSWERED = new Set(["no-memory", "candidates"]);
-const RECEIPT_RE = /^qolmem-gen.*\.receipt\.json$/;
+const PENDING_FILE = "qolmem-receipts.json";
 const STOPWORDS = new Set(["what", "which", "how", "why", "who", "when", "where", "is", "are", "was", "were", "the", "a", "an", "of", "in", "to", "do", "does", "did", "can", "could", "should", "would", "will"]);
 
 function storeDir() {
@@ -32,47 +32,46 @@ function storeDir() {
   return null;
 }
 
-function lanesDir() {
-  if (process.env.QOL_SESSIONS_LANES_DIR && process.env.QOL_SESSIONS_LANES_DIR.length) {
-    return process.env.QOL_SESSIONS_LANES_DIR;
-  }
-  if (process.platform === "darwin") {
-    return join(homedir(), "Library", "Application Support", "qol-tray", "sessions", "lanes");
-  }
-  const xdg = process.env.XDG_DATA_HOME;
-  const base = xdg && xdg.length ? xdg : join(homedir(), ".local", "share");
-  return join(base, "qol-tray", "sessions", "lanes");
+function pendingFile() {
+  const dir = storeDir();
+  return dir ? join(dir, PENDING_FILE) : null;
 }
 
-function collectReceipts() {
-  let names;
+function readPending() {
+  const file = pendingFile();
+  if (!file) return [];
   try {
-    names = readdirSync(lanesDir());
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    return Array.isArray(parsed) ? parsed.filter((entry) => entry && typeof entry.path === "string") : [];
   } catch {
     return [];
   }
-  const candidates = [];
-  for (const name of names) {
-    if (!RECEIPT_RE.test(name)) continue;
-    const full = join(lanesDir(), name);
-    let stats;
-    try {
-      stats = statSync(full);
-    } catch {
-      continue;
-    }
-    if (!stats.isFile()) continue;
-    candidates.push({ full, mtime: stats.mtimeMs });
-  }
-  candidates.sort((a, b) => a.mtime - b.mtime);
+}
+
+function writePending(entries) {
+  const file = pendingFile();
+  if (!file) return;
+  try {
+    writeFileSync(file, JSON.stringify(entries));
+  } catch {}
+}
+
+function trackReceipt(receiptPath) {
+  if (typeof receiptPath !== "string" || !receiptPath.length) return;
+  writePending([...readPending(), { path: receiptPath, at: Date.now() }]);
+}
+
+function collectReceipts() {
+  const pending = readPending();
+  if (!pending.length) return [];
   const out = [];
-  for (const candidate of candidates) {
-    const seenPath = candidate.full + ".seen";
-    if (existsSync(seenPath)) continue;
+  const waiting = [];
+  for (const entry of pending) {
     let receipt;
     try {
-      receipt = JSON.parse(readFileSync(candidate.full, "utf8"));
+      receipt = JSON.parse(readFileSync(entry.path, "utf8"));
     } catch {
+      if (Date.now() - (Number(entry.at) || 0) < WINDOW_MS) waiting.push(entry);
       continue;
     }
     const report = typeof receipt.report === "string" ? receipt.report : "";
@@ -81,11 +80,9 @@ function collectReceipts() {
       const matches = [...readFileSync(report, "utf8").matchAll(/^qolmem: .*/gm)];
       if (matches.length) summary = matches[matches.length - 1][0];
     } catch {}
-    try {
-      writeFileSync(seenPath, "");
-    } catch {}
     out.push({ summary, report });
   }
+  writePending(waiting);
   return out;
 }
 
@@ -321,4 +318,4 @@ async function dropAnswered(queue, timeoutMs = 1500) {
   return kept;
 }
 
-module.exports = { storeDir, unansweredQueue, claimQueries, dropAnswered, lanesDir, collectReceipts, readMutes, mutedQueue, muteEntries, unmuteKey };
+module.exports = { storeDir, unansweredQueue, claimQueries, dropAnswered, trackReceipt, collectReceipts, readMutes, mutedQueue, muteEntries, unmuteKey };

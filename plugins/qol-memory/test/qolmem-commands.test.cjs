@@ -19,7 +19,7 @@ function makeStore(events) {
   return dir;
 }
 
-function runCommand(prompt, store, lanes) {
+function runCommand(prompt, store) {
   const result = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({ prompt, cwd: CWD }),
     env: {
@@ -27,7 +27,6 @@ function runCommand(prompt, store, lanes) {
       QOL_MEMORY_STORE: store,
       QOL_TRAY_BASE_URL: 'http://127.0.0.1:1',
       QOL_TRAY_HTTP_TOKEN: 't',
-      QOL_SESSIONS_LANES_DIR: lanes,
     },
     encoding: 'utf8',
   });
@@ -50,18 +49,17 @@ test('list reports the waiting questions, mute moves one aside, unmute restores 
       verdict: 'no-memory',
     },
   ]);
-  const lanes = mkdtempSync(path.join(os.tmpdir(), 'qolmem-commands-lanes-'));
 
-  const listed = runCommand('qolmem list', store, lanes);
+  const listed = runCommand('qolmem list', store);
   assert.strictEqual(listed.decision, 'block');
   assert.match(listed.reason, /^qolmem: 2 waiting, 0 muted$/m);
   assert.match(listed.reason, /^1\. where does the tray log live \(\d+m\)$/m);
   assert.match(listed.reason, /^2\. how many commits in qol monorepo \(\d+m\)$/m);
 
-  const muted = runCommand('qolmem mute 1', store, lanes);
+  const muted = runCommand('qolmem mute 1', store);
   assert.strictEqual(muted.reason, 'qolmem: muted "where does the tray log live"; 1 waiting, 1 muted.');
 
-  const afterMute = runCommand('qolmem list', store, lanes);
+  const afterMute = runCommand('qolmem list', store);
   const afterMuteLines = afterMute.reason.split('\n');
   assert.strictEqual(afterMuteLines.length, 4);
   assert.strictEqual(afterMuteLines[0], 'qolmem: 1 waiting, 1 muted');
@@ -69,20 +67,19 @@ test('list reports the waiting questions, mute moves one aside, unmute restores 
   assert.strictEqual(afterMuteLines[2], 'muted:');
   assert.match(afterMuteLines[3], /^1\. where does the tray log live \(muted \d+m\)$/);
 
-  const unmuted = runCommand('qolmem unmute 1', store, lanes);
+  const unmuted = runCommand('qolmem unmute 1', store);
   assert.strictEqual(unmuted.reason, 'qolmem: unmuted "where does the tray log live"; 2 waiting, 0 muted.');
 
-  const restored = runCommand('qolmem list', store, lanes);
+  const restored = runCommand('qolmem list', store);
   assert.match(restored.reason, /^qolmem: 2 waiting, 0 muted$/m);
   assert.match(restored.reason, /^1\. where does the tray log live \(\d+m\)$/m);
 });
 
 test('bare qolmem and qolmem help print the command list without naming themselves', () => {
   const store = makeStore([]);
-  const lanes = mkdtempSync(path.join(os.tmpdir(), 'qolmem-commands-lanes-'));
 
   for (const prompt of ['qolmem', 'qolmem help']) {
-    const help = runCommand(prompt, store, lanes);
+    const help = runCommand(prompt, store);
     assert.strictEqual(help.decision, 'block');
     assert.ok(help.reason.startsWith('qolmem: launcher refill commands'));
     assert.match(help.reason, /^  qolmem gen\s+answer the waiting questions in a background lane$/m);

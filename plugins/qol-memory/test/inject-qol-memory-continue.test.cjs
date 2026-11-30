@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const path = require('node:path');
 const os = require('node:os');
-const { existsSync, mkdtempSync, writeFileSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
 const { spawn } = require('node:child_process');
 
 const HOOK = path.join(__dirname, '..', 'bin', 'inject-qol-memory-continue.cjs');
@@ -22,7 +22,6 @@ function makeStore(events) {
 }
 
 const EMPTY_STORE = makeStore();
-const EMPTY_LANES = mkdtempSync(path.join(os.tmpdir(), 'qolmem-lanes-'));
 
 function listen(server) {
   return new Promise((resolve, reject) => {
@@ -77,30 +76,41 @@ function spawnHook(hook, payload, env) {
 function run(port, payload, env) {
   return spawnHook(HOOK, payload, {
     QOL_MEMORY_STORE: EMPTY_STORE,
-    QOL_SESSIONS_LANES_DIR: EMPTY_LANES,
     QOL_TRAY_BASE_URL: 'http://127.0.0.1:' + port,
     QOL_TRAY_HTTP_TOKEN: 't',
     ...(env || {}),
   });
 }
 
-function makeLanes(reportText) {
-  const lanes = mkdtempSync(path.join(os.tmpdir(), 'qolmem-lanes-'));
-  const report = path.join(lanes, 'qolmem-gen-report.md');
+function makeReceipt(reportText, { written = true } = {}) {
+  const store = makeStore();
+  const round = path.join(store, 'trace', 'lanes', 'rounds', 'abc');
+  mkdirSync(round, { recursive: true });
+  const report = path.join(round, 'report.md');
+  const receipt = path.join(round, 'receipt.json');
   if (reportText !== null) {
     writeFileSync(report, reportText);
   }
-  writeFileSync(
-    path.join(lanes, 'qolmem-gen_019f.receipt.json'),
-    JSON.stringify({
-      label: 'qolmem-gen',
-      session: '019f8e9c',
-      completed_at: new Date().toISOString(),
-      markerless: false,
-      report,
-    }),
-  );
-  return lanes;
+  if (written) {
+    writeFileSync(
+      receipt,
+      JSON.stringify({
+        schema_version: 1,
+        label: 'qolmem-gen',
+        session: '019f8e9c',
+        completion_marker: 'M',
+        completed_at: new Date().toISOString(),
+        markerless: false,
+        report,
+      }),
+    );
+  }
+  writeFileSync(path.join(store, 'qolmem-receipts.json'), JSON.stringify([{ path: receipt, at: Date.now() }]));
+  return { store, report, receipt };
+}
+
+function pending(store) {
+  return JSON.parse(readFileSync(path.join(store, 'qolmem-receipts.json'), 'utf8'));
 }
 
 test('injected stage yields the SessionStart hook JSON with the block as additionalContext', async () => {
@@ -260,15 +270,15 @@ test('QOL_MEMORY_CONTINUE_DISABLE=1 stays silent even with a queue', async () =>
   }
 });
 
-test('session start surfaces an unseen receipt summary and writes the seen sidecar', async () => {
-  const lanes = makeLanes('# Refill report\nqolmem: 2 captured, 1 unanswerable\n');
+test('session start surfaces a finished receipt summary and drops it from the pending list', async () => {
+  const { store, report, receipt } = makeReceipt('# Refill report\nqolmem: 2 captured, 1 unanswerable\n');
   const { server } = captureServer((res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ stage: 'quiet' }));
   });
   const port = await listen(server);
   try {
-    const r = await run(port, { cwd: CWD, session_id: SID }, { QOL_SESSIONS_LANES_DIR: lanes });
+    const r = await run(port, { cwd: CWD, session_id: SID }, { QOL_MEMORY_STORE: store });
     assert.strictEqual(r.status, 0);
     assert.deepStrictEqual(JSON.parse(r.stdout), {
       hookSpecificOutput: {
@@ -277,24 +287,24 @@ test('session start surfaces an unseen receipt summary and writes the seen sidec
       },
       systemMessage: 'qolmem: 2 captured, 1 unanswerable',
     });
-    assert.ok(existsSync(path.join(lanes, 'qolmem-gen_019f.receipt.json.seen')));
+    assert.deepStrictEqual(pending(store), []);
   } finally {
     await stop(server);
   }
 });
 
 test('a second session start stays silent once the receipt is seen', async () => {
-  const lanes = makeLanes('qolmem: 2 captured, 1 unanswerable\n');
+  const { store, report, receipt } = makeReceipt('qolmem: 2 captured, 1 unanswerable\n');
   const { server } = captureServer((res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ stage: 'quiet' }));
   });
   const port = await listen(server);
   try {
-    const first = await run(port, { cwd: CWD, session_id: SID }, { QOL_SESSIONS_LANES_DIR: lanes });
+    const first = await run(port, { cwd: CWD, session_id: SID }, { QOL_MEMORY_STORE: store });
     assert.strictEqual(first.status, 0);
     assert.notStrictEqual(first.stdout, '');
-    const second = await run(port, { cwd: CWD, session_id: SID }, { QOL_SESSIONS_LANES_DIR: lanes });
+    const second = await run(port, { cwd: CWD, session_id: SID }, { QOL_MEMORY_STORE: store });
     assert.strictEqual(second.status, 0);
     assert.strictEqual(second.stdout, '');
   } finally {
@@ -303,10 +313,9 @@ test('a second session start stays silent once the receipt is seen', async () =>
 });
 
 test('qolmem-gen with a non-matching prompt surfaces one unseen receipt and exits 0', async () => {
-  const lanes = makeLanes('qolmem: 2 captured, 1 unanswerable\n');
+  const { store, report, receipt } = makeReceipt('qolmem: 2 captured, 1 unanswerable\n');
   const r = await spawnHook(GEN_HOOK, { prompt: 'hello there', cwd: CWD }, {
-    QOL_MEMORY_STORE: EMPTY_STORE,
-    QOL_SESSIONS_LANES_DIR: lanes,
+    QOL_MEMORY_STORE: store,
   });
   assert.strictEqual(r.status, 0);
   assert.deepStrictEqual(JSON.parse(r.stdout), {
@@ -319,19 +328,19 @@ test('qolmem-gen with a non-matching prompt surfaces one unseen receipt and exit
 });
 
 test('a receipt whose report file is missing falls back to the generic summary', async () => {
-  const lanes = makeLanes(null);
+  const { store, report, receipt } = makeReceipt(null);
   const { server } = captureServer((res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ stage: 'quiet' }));
   });
   const port = await listen(server);
   try {
-    const r = await run(port, { cwd: CWD, session_id: SID }, { QOL_SESSIONS_LANES_DIR: lanes });
+    const r = await run(port, { cwd: CWD, session_id: SID }, { QOL_MEMORY_STORE: store });
     assert.strictEqual(r.status, 0);
     const parsed = JSON.parse(r.stdout);
     assert.strictEqual(
       parsed.systemMessage,
-      'qolmem: answering lane finished, report: ' + path.join(lanes, 'qolmem-gen-report.md'),
+      'qolmem: answering lane finished, report: ' + report,
     );
   } finally {
     await stop(server);
@@ -339,17 +348,34 @@ test('a receipt whose report file is missing falls back to the generic summary',
 });
 
 test('a decoy qolmem line at line start loses to the later real count line', async () => {
-  const lanes = makeLanes('qolmem: N captured, M unanswerable\nqolmem: 2 captured, 1 unanswerable\n');
+  const { store, report, receipt } = makeReceipt('qolmem: N captured, M unanswerable\nqolmem: 2 captured, 1 unanswerable\n');
   const { server } = captureServer((res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ stage: 'quiet' }));
   });
   const port = await listen(server);
   try {
-    const r = await run(port, { cwd: CWD, session_id: SID }, { QOL_SESSIONS_LANES_DIR: lanes });
+    const r = await run(port, { cwd: CWD, session_id: SID }, { QOL_MEMORY_STORE: store });
     assert.strictEqual(r.status, 0);
     const parsed = JSON.parse(r.stdout);
     assert.strictEqual(parsed.systemMessage, 'qolmem: 2 captured, 1 unanswerable');
+  } finally {
+    await stop(server);
+  }
+});
+
+test('a receipt the watcher has not written yet stays pending and stays silent', async () => {
+  const { store, receipt } = makeReceipt('qolmem: 1 captured, 0 unanswerable\n', { written: false });
+  const { server } = captureServer((res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ stage: 'quiet' }));
+  });
+  const port = await listen(server);
+  try {
+    const r = await run(port, { cwd: CWD, session_id: SID }, { QOL_MEMORY_STORE: store });
+    assert.strictEqual(r.status, 0);
+    assert.strictEqual(r.stdout, '');
+    assert.deepStrictEqual(pending(store).map((entry) => entry.path), [receipt]);
   } finally {
     await stop(server);
   }

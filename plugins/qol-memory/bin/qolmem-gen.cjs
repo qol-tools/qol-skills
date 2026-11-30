@@ -5,7 +5,7 @@ const { spawnSync } = require("node:child_process");
 const { readFileSync, readdirSync, existsSync } = require("node:fs");
 const { homedir } = require("node:os");
 const { join, dirname } = require("node:path");
-const { collectReceipts, unansweredQueue, claimQueries, dropAnswered, mutedQueue, muteEntries, unmuteKey } = require("./qolmem-lib.cjs");
+const { collectReceipts, trackReceipt, unansweredQueue, claimQueries, dropAnswered, mutedQueue, muteEntries, unmuteKey } = require("./qolmem-lib.cjs");
 
 const COMMAND_RE = /^\s*qolmem(?:\s+(?:(help)|(gen)|(list)|(mute|unmute)(?:\s+(\d+))?))?\s*$/i;
 
@@ -182,6 +182,11 @@ async function main() {
 
   if (result.status === 0) {
     claimQueries(queue);
+    let launched = {};
+    try {
+      launched = JSON.parse(String(result.stdout || ""));
+    } catch {}
+    trackReceipt(launched && launched.receipt_path);
     block(receiptPrefix + `qolmem: answering lane launched for ${queue.length} question(s); results arrive silently on a later prompt.`);
   }
 
