@@ -131,7 +131,6 @@ for (const allowed of [
     '/x/qol-monorepo/plugins/launcher/src/cli/doctor.rs',
     '/x/qol-monorepo/apps/tray/src/app/host_cli.rs',
     '/x/qol-monorepo/libs/conventions/src/build/plugin_manifest.rs',
-    '/x/qol-monorepo/tools/cli/src/commands/dev.rs',
     '/x/qol-monorepo/apps/tray/src/logging/relay.rs',
     '/x/qol-monorepo/libs/log/src/stderr.rs',
     '/x/qol-monorepo/libs/headless/src/lib.rs',
@@ -140,6 +139,21 @@ for (const allowed of [
         assertAllow(write(allowed, 'fn f() { eprintln!("x"); println!("y"); }\n'));
     });
 }
+
+for (const repoName of ['qol', 'qol-monorepo']) {
+    test(`allows command output under tools/ of a repo checked out as ${repoName}`, () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qol-logging-'));
+        fs.mkdirSync(path.join(root, repoName, '.git'), { recursive: true });
+        const file = path.join(root, repoName, 'tools', 'cli', 'src', 'commands', 'dev.rs');
+        assertAllow(write(file, 'fn f() { eprintln!("x"); println!("y"); }\n'));
+    });
+}
+
+test('blocks command output in a tools/ folder below the repo root', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qol-logging-'));
+    fs.mkdirSync(path.join(root, 'qol', '.git'), { recursive: true });
+    assertDeny(write(path.join(root, 'qol', 'libs', 'tools', 'src', 'lib.rs'), 'fn f() { eprintln!("x"); }\n'), /eprintln!/);
+});
 
 for (const blocked of [
     '/x/qol-monorepo/libs/runtime/src/probe.rs',

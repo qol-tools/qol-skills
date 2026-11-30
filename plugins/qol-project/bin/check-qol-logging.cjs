@@ -14,7 +14,6 @@ const COMMAND_OUTPUT_PATH_RES = [
     /[\\/]cli[\\/]/,
     /[\\/]build\.rs$/,
     /[\\/]build[\\/]/,
-    /[\\/]qol-monorepo[\\/]tools[\\/]/,
     /[\\/]apps[\\/]tray[\\/]src[\\/]logging[\\/]/,
     /[\\/]libs[\\/]log[\\/]/,
     /[\\/]libs[\\/]headless[\\/]/,
@@ -187,10 +186,21 @@ function main() {
     evaluate(payload);
 }
 
+const COMMAND_OUTPUT_REPO_DIRS = ['tools/'];
+
+function repoRelative(filePath) {
+    const absolute = path.resolve(filePath);
+    for (let dir = path.dirname(absolute); path.dirname(dir) !== dir; dir = path.dirname(dir)) {
+        if (fs.existsSync(path.join(dir, '.git'))) return path.relative(dir, absolute).split(path.sep).join('/');
+    }
+    return null;
+}
+
 function inspectedSignals(filePath) {
     if (!filePath.endsWith('.rs') || !inQolRepo(filePath)) return [];
     if (serde.isTestFile(path.resolve(filePath))) return [];
-    const commandOutputAllowed = COMMAND_OUTPUT_PATH_RES.some(re => re.test(filePath));
+    const commandOutputAllowed = COMMAND_OUTPUT_PATH_RES.some(re => re.test(filePath))
+        || COMMAND_OUTPUT_REPO_DIRS.some(dir => (repoRelative(filePath) || '').startsWith(dir));
     return SIGNALS.filter(signal => !(commandOutputAllowed && signal.commandOutput));
 }
 
