@@ -58,6 +58,12 @@ When stopping child processes:
    `kill`, `waitpid`, or Windows process-handle plumbing in apps and plugins
 5. Keep raw platform signaling capability-local only when a non-standard signal
    such as SIGINT is part of the external program's protocol
+6. Find an external tool with `qol_process::locate` (PATH, then the OS system
+   dirs), `locate_with` (adds known install paths last) or `locate_privileged`
+   (known absolute paths only, for pkexec, apt-get, brew). Never write a local
+   PATH scan or a wrapper around them. Spawn with `qol_process::command(tool)`
+   so the spawn reaches the same binary a presence check found; a bare
+   `Command::new(tool)` searches PATH only and misses system-dir hits
 
 ## Filesystem
 
