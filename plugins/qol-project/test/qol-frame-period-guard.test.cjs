@@ -103,13 +103,9 @@ for (const [name, relative, judged] of scope) {
     });
 }
 
-test('only periods the edit adds are judged', () => {
-    assert.deepEqual(found(PERIOD, PERIOD), []);
-    assert.deepEqual(found(`// header\n\n${PERIOD}`, PERIOD), []);
-    assert.deepEqual(found(`${PERIOD}let more = Duration::from_millis(16);\n`, PERIOD), ['2:Duration::from_millis(16)']);
-    assert.deepEqual(found('let wait = Duration::from_millis(33);\n', PERIOD), ['1:Duration::from_millis(33)']);
-    assert.deepEqual(found(`${PERIOD}const FRAME_MS: u64 = 2;\n`, `${PERIOD}const FRAME_MS: u64 = 4;\n`), []);
-    assert.deepEqual(found(`${PERIOD}const FRAME_BUDGET_MS: u64 = 2;\n`, `${PERIOD}const FRAME_MS: u64 = 4;\n`), ['2:const FRAME_BUDGET_MS']);
+test('every period in the file is judged, not only what the edit adds', () => {
+    assert.deepEqual(found(PERIOD, PERIOD), ['1:Duration::from_millis(16)']);
+    assert.deepEqual(found('let wait = Duration::from_millis(15);\n', PERIOD), []);
 });
 
 test('the message names the crate that owns the period', () => {
@@ -118,7 +114,7 @@ test('the message names the crate that owns the period', () => {
     assert.match(text, /line 2: const FRAME_MS hardcodes a frame period/);
 });
 
-test('hook: a Write that hardcodes a period is blocked, an Edit that removes it passes', () => {
+test('hook: a Write that hardcodes a period is blocked, an Edit that keeps one is blocked too', () => {
     const file = place(ROOT, 'plugins/shot/src/ui/hook.rs', 'fn run() {}\n');
     const blocked = writeHook(file, PERIOD);
     assert.equal(blocked.status, 2);
@@ -128,7 +124,8 @@ test('hook: a Write that hardcodes a period is blocked, an Edit that removes it 
     assert.match(blocked.stderr, /"Enforcement: frame period guard"/);
     fs.writeFileSync(file, PERIOD);
     assert.equal(editHook(file, 'from_millis(16)', 'from_millis(250)').status, 0);
-    assert.equal(editHook(file, 'let wait', 'let waited').status, 0);
+    fs.writeFileSync(file, PERIOD);
+    assert.equal(editHook(file, 'let wait', 'let waited').status, 2);
     assert.equal(editHook(file, 'from_millis(16)', 'from_millis(33)').status, 2);
 });
 
@@ -137,8 +134,8 @@ test('hook: a file outside the scope is not blocked', () => {
     assert.equal(writeHook(file, PERIOD).status, 0);
 });
 
-test('lint: judged against the base, a period the change did not add is not reported', () => {
+test('lint: a period the change did not add is reported too', () => {
     const file = place(ROOT, 'plugins/shot/src/ui/lint.rs');
     assert.equal(lintFile(file, PERIOD, null).length, 1);
-    assert.equal(lintFile(file, PERIOD, PERIOD).length, 0);
+    assert.equal(lintFile(file, PERIOD, PERIOD).length, 1);
 });

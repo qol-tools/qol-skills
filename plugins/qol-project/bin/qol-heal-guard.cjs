@@ -37,8 +37,8 @@ function scan(file, content) {
     return found;
 }
 
-function newViolations(file, baseline, content) {
-    return added.addedViolations(file, baseline, content, scan);
+function newViolations(file, _baseline, content) {
+    return added.treeViolations(file, content, scan);
 }
 
 module.exports = { newViolations, formatViolations: added.formatViolations };

@@ -31,8 +31,13 @@ function addedViolations(file, baseline, content, scan) {
     return fresh(before, after).sort((a, b) => a.line - b.line);
 }
 
+function treeViolations(file, content, scan) {
+    if (!content || !file.endsWith('.rs') || VENDORED.test(repoPath(file))) return [];
+    return scan(file, content).sort((a, b) => a.line - b.line);
+}
+
 function formatViolations(violations) {
     return violations.map(violation => `  line ${violation.line}: ${violation.text}`).join('\n');
 }
 
-module.exports = { lineAt, repoPath, addedViolations, formatViolations };
+module.exports = { lineAt, repoPath, addedViolations, treeViolations, formatViolations };

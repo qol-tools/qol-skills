@@ -108,14 +108,9 @@ test('any folder is judged, not only ui folders', () => {
     assert.deepEqual(found(MOTION, null, at('apps/tray/src/main.rs')), ['3:timer:Duration::from_millis(16)']);
 });
 
-test('only timers the edit adds are judged', () => {
-    assert.deepEqual(found(MOTION, MOTION), []);
-    assert.deepEqual(found(`// header\n\n${MOTION}`, MOTION), []);
-    const second = `${MOTION}${looping(`${BACKGROUND}(Duration::from_millis(16))`).replace('fn run', 'fn run_again')}`;
-    assert.deepEqual(found(second, MOTION), ['9:timer:Duration::from_millis(16)']);
-    const faster = looping(`${BACKGROUND}(Duration::from_millis(8))`);
-    assert.deepEqual(found(faster, MOTION), ['3:timer:Duration::from_millis(8)']);
-    assert.deepEqual(found(MOTION, looping(`${BACKGROUND}(Duration::from_millis(100))`)), ['3:timer:Duration::from_millis(16)']);
+test('every timer loop in the file is judged, not only what the edit adds', () => {
+    assert.deepEqual(found(MOTION, MOTION), ['3:timer:Duration::from_millis(16)']);
+    assert.deepEqual(found(looping(`${BACKGROUND}(Duration::from_millis(100))`), MOTION), []);
 });
 
 test('the message names the wait and the frame calls that replace it', () => {
@@ -125,7 +120,7 @@ test('the message names the wait and the frame calls that replace it', () => {
     assert.match(formatViolations(newViolations(FILE, null, looping(`${BACKGROUND}(Duration::from_nanos(1_000_000_000 / 60))`))), /waits 16\.667 ms/);
 });
 
-test('hook: a Write that adds a timer loop is blocked, an Edit that slows it passes', () => {
+test('hook: a Write that adds a timer loop is blocked, an Edit passes only once it is slow', () => {
     const file = place(ROOT, 'plugins/demo/src/ui/hook.rs', 'fn run() {}\n');
     const blocked = writeHook(file, MOTION);
     assert.equal(blocked.status, 2);
@@ -135,12 +130,13 @@ test('hook: a Write that adds a timer loop is blocked, an Edit that slows it pas
     assert.match(blocked.stderr, /"Enforcement: timer loop guard"/);
     fs.writeFileSync(file, MOTION);
     assert.equal(editHook(file, 'from_millis(16)', 'from_millis(250)').status, 0);
-    assert.equal(editHook(file, 'cx.notify()', 'cx.notify(); log()').status, 0);
+    fs.writeFileSync(file, MOTION);
+    assert.equal(editHook(file, 'cx.notify()', 'cx.notify(); log()').status, 2);
     assert.equal(editHook(file, 'from_millis(16)', 'from_millis(8)').status, 2);
 });
 
-test('lint: judged against the base, a timer loop the change did not add is not reported', () => {
+test('lint: a timer loop the change did not add is reported too', () => {
     const file = place(ROOT, 'plugins/demo/src/ui/lint.rs');
     assert.equal(lintFile(file, MOTION, null).length, 1);
-    assert.equal(lintFile(file, MOTION, MOTION).length, 0);
+    assert.equal(lintFile(file, MOTION, MOTION).length, 1);
 });

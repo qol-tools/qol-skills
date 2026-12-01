@@ -81,19 +81,16 @@ for (const [name, relative] of files) {
     test(`not judged: ${name}`, () => assert.deepEqual(found('fn heal_icons() {}\nimpl Heal for A {}\n', null, at(relative)), []));
 }
 
-test('only heals the edit adds are judged', () => {
+test('every heal in the file is judged, not only what the edit adds', () => {
     const before = 'fn heal_icons() {}\n';
-    assert.deepEqual(found(before, before), []);
-    assert.deepEqual(found(`// moved\n${before}`, before), []);
-    assert.deepEqual(found(`fn tidy() {}\n\n${before}`, before), []);
-    assert.deepEqual(found(`${before}fn repair_keys() {}\n`, before), ['2:fn:repair_keys']);
-    assert.deepEqual(found(`${before}fn heal_icons_again() {}\n`, before), ['2:fn:heal_icons_again']);
+    assert.deepEqual(found(before, before), ['1:fn:heal_icons']);
+    assert.deepEqual(found(`fn tidy() {}\n\n${before}`, before), ['3:fn:heal_icons']);
     assert.deepEqual(found('fn other() {}\n', before), []);
 });
 
-test('an impl that already lacked its test is not new, one the edit adds is', () => {
-    assert.deepEqual(found(IMPL, IMPL), []);
-    assert.deepEqual(found(`${IMPL}impl Heal for Keys {}\n`, IMPL), ['5:impl:Keys']);
+test('an impl without its test is judged whether or not the edit added it', () => {
+    assert.deepEqual(found(IMPL, IMPL), ['2:impl:Icons']);
+    assert.deepEqual(found(`${IMPL}impl Heal for Keys {}\n`, IMPL), ['2:impl:Icons', '5:impl:Keys']);
     assert.deepEqual(found(IMPL, `${IMPL}${CONFORMANCE}`), ['2:impl:Icons']);
     assert.deepEqual(found(`${IMPL}${CONFORMANCE}`, IMPL), []);
 });
@@ -124,15 +121,15 @@ test('hook: a Write that adds a heal is blocked, an Edit that gives it the contr
     assert.equal(editHook(file, 'fn run() {}', 'fn run() {}\nfn repair_keys() {}').status, 2);
 });
 
-test('hook: an unrelated edit to a file that already holds a heal passes', () => {
+test('hook: an unrelated edit to a file that already holds a heal is blocked', () => {
     const file = place(ROOT, 'apps/tray/src/hook/old.rs', 'fn heal_icons() {}\nfn other() {}\n');
-    assert.equal(editHook(file, 'fn other() {}', 'fn other() {\n    let _ = 1;\n}').status, 0);
+    assert.equal(editHook(file, 'fn other() {}', 'fn other() {\n    let _ = 1;\n}').status, 2);
 });
 
-test('lint: judged against the base, a heal the change did not add is not reported', () => {
+test('lint: a heal the change did not add is reported too', () => {
     const file = place(ROOT, 'apps/tray/src/hook/lint.rs');
     const content = 'fn heal_icons() {}\n';
     assert.equal(lintFile(file, content, null).length, 1);
-    assert.equal(lintFile(file, content, content).length, 0);
+    assert.equal(lintFile(file, content, content).length, 1);
     assert.equal(lintFile(file, `${content}fn heal_keys() {}\n`, content).length, 1);
 });
