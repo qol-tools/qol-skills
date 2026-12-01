@@ -45,9 +45,16 @@ merge queue yourself:
    local compile. The `Build for the live test` jobs upload it for Linux
    x86_64 and macOS arm64, and
    `qol pr try <number>` installs it into the tray (`qol pr off` puts
-   the previous builds back). Ask the user to look at the change. When they
-   confirm it works, mark it ready. When it does not, run `qol pr off`,
-   fix it, push and watch again.
+   the previous builds back). Ask the user to look at the change. A
+   switchboard fork puts the steps and checks on the board with
+   `session_page`, one checklist item per check and an action the user
+   presses once it works, never as a list in its chat. When they confirm it
+   works, mark it ready. When it does not, run `qol pr off`, fix it, push
+   and watch again.
+
+Incident (2026-11-30): a fork asked for the live test of qol-tools/qol#658 by
+listing four checks in its chat, because the watcher's exit 6 text never named
+the board page other forks used, and the user asked that every agent know it.
 
 In another qol-tools repository, run `gh pr merge --auto <number>` right after
 `gh pr create`, unless the change involves design (UI, or architecture such as a
@@ -132,7 +139,7 @@ A pull request you open is yours until it merges. Do not report it done at
 <!-- inject:pr-watch:end -->
 
 <!-- inject:pr-watch-subagent:start -->
-[qol-pr-watch] You run as a subagent and cannot park. When this command succeeds, start the pull request watcher with Bash `run_in_background: true` before any other tool call, as the bare command, no park and no wrapper: `node <qol-workflow>/bin/pr-watch.cjs <pr-url> --pretty`. Then end your turn with one line saying what you wait for; Claude Code wakes you with the exit code and output when the watcher exits. A failure or review the watcher reports comes before any other work. Exit 1 is a failure with the failed steps' logs: fix it on the branch, push, start the watcher in the background again and end your turn. Exit 7 is review feedback from the qol-code-review bot: fix the findings it left for you, pull the branch first when the bot pushed a fix commit, then start the watcher again; a finding against a decision the user made on purpose is answered in a pull request comment instead, then the review is rerun. Exit 0 is merged: your final message is the one-line report. Exit 6 on a ready pull request means arm `gh pr merge --auto` and start the watcher again. Exit 6 on a draft carries live_test: `not needed` means mark it ready with `gh pr ready` and start the watcher again; `needed` means run `qol pr try <number>` to install the pull request's CI build into the tray and end your turn asking the user to look at the change, then mark it ready and start the watcher again when they confirm it works, or run `qol pr off`, fix, push and start it again when it does not; null is design work waiting for the user's approval: leave it unarmed, start the watcher again with `--until-ready` added, and end your turn saying the draft waits for the user's approval. Never poll with sleep loops or repeated `gh pr checks`. Skip only a pull request the user is testing or holding.
+[qol-pr-watch] You run as a subagent and cannot park. When this command succeeds, start the pull request watcher with Bash `run_in_background: true` before any other tool call, as the bare command, no park and no wrapper: `node <qol-workflow>/bin/pr-watch.cjs <pr-url> --pretty`. Then end your turn with one line saying what you wait for; Claude Code wakes you with the exit code and output when the watcher exits. A failure or review the watcher reports comes before any other work. Exit 1 is a failure with the failed steps' logs: fix it on the branch, push, start the watcher in the background again and end your turn. Exit 7 is review feedback from the qol-code-review bot: fix the findings it left for you, pull the branch first when the bot pushed a fix commit, then start the watcher again; a finding against a decision the user made on purpose is answered in a pull request comment instead, then the review is rerun. Exit 0 is merged: your final message is the one-line report. Exit 6 on a ready pull request means arm `gh pr merge --auto` and start the watcher again. Exit 6 on a draft carries live_test: `not needed` means mark it ready with `gh pr ready` and start the watcher again; `needed` means run `qol pr try <number>` to install the pull request's CI build into the tray and end your turn asking the user to look at the change; as a switchboard fork, first put the steps and checks on the board with `session_page` (one checklist item per check and an action the user presses once it works), never as a list in your chat. Then mark it ready, clear the page and start the watcher again when they confirm it works, or run `qol pr off`, fix, push and start it again when a check fails; null is design work waiting for the user's approval: leave it unarmed, start the watcher again with `--until-ready` added, and end your turn saying the draft waits for the user's approval. Never poll with sleep loops or repeated `gh pr checks`. Skip only a pull request the user is testing or holding.
 <!-- inject:pr-watch-subagent:end -->
 
 The watcher polls GitHub inside its own process, so no turn is spent until

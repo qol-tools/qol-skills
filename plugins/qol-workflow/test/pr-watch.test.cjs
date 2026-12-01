@@ -89,6 +89,7 @@ test('classify reads the live test check on a green draft', () => {
     const ui = draft([lint, liveTest('Live test needed')]);
     assert.equal(ui.live_test, 'needed');
     assert.match(ui.reasons[0], /qol pr try <number>/);
+    assert.match(ui.reasons[0], /switchboard fork puts the steps and checks on the board with session_page/);
     assert.equal(draft([lint, liveTest('No live test needed'), liveTest('Live test needed')]).live_test, 'needed');
     assert.equal(draft([lint, liveTest('Something else')]).live_test, null);
     assert.equal(draft([lint, liveTest('Live test needed', 'IN_PROGRESS')]).outcome, 'pending');
