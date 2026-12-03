@@ -21,12 +21,11 @@ Classify the request before touching anything:
 
 ### 1. Baseline (start early; scan while it runs)
 
-These commands apply to Rust workspace roots (qol-monorepo). Adapt the baseline to the target repo's toolchain elsewhere: a Node repo runs its own test suite and has no `target/` cache.
+In qol-monorepo the baseline is CI's clippy and test result for the revision under review (its CI run on the pull request or on `main`), because builds, tests and clippy never run on the user's machine unless the user approves that build ("CI builds and tests" in `qol-workflow:qol-monorepo-rules`). In another repo, run its own suite locally: a Node repo runs its tests and has no `target/` cache.
 
-- Check for a warm `target/` directory first: clippy and tests reuse it.
-- `cargo clippy --workspace --all-targets`: zero warnings means the bugs are logic-level, not lint-level. Host clippy only proves the host platform; the recurring regression class is Linux-green / macOS-red under `-D warnings` (`qol-project:qol-arch-cross-platform`). Add per-crate cross-target checks where the host toolchain allows, but a full workspace cross-check is not always practical.
-- `cargo test --workspace -q`: a fully green suite means bugs hide in untested or newly-added paths. Note the caveat: qol-tray gates a large test surface behind `feature = "dev"` with `default = []`, so the plain workspace run skips it. Add the dev-gated suite to the baseline (`cargo test -p qol-tray --features dev -q` or the equivalent for the crate under review) or state the skip explicitly. A green default run says nothing about a surface that never compiled.
-- Run both in the background with output to a file, keep scanning meanwhile, and paste the real results into the report.
+- Clippy with zero warnings means the bugs are logic-level, not lint-level. Read the result of every OS: the recurring regression class is Linux-green / macOS-red under `-D warnings` (`qol-project:qol-arch-cross-platform`).
+- A fully green test suite means bugs hide in untested or newly-added paths. qol-tray gates a large test surface behind `feature = "dev"` with `default = []`, so a plain workspace run skips it: confirm the run covered the dev-gated suite, or state the skip explicitly. A green default run says nothing about a surface that never compiled.
+- When the user approved a local run, run it in the background with output to a file and keep scanning meanwhile. Paste the real results into the report either way.
 
 A failing test is not automatically a finding: isolate it, rerun the suite at least 3 times, and classify. Deterministic = regression; passes in isolation or not reproducible = flake. Report flakes as baseline anomalies with the isolation evidence; never build findings on them.
 
@@ -34,11 +33,12 @@ A failing test is not automatically a finding: isolate it, rerun the suite at le
 
 The user often runs `qol dev` from the current tree. The live session is the strongest bug source:
 
-- `~/.local/share/qol-tray/logs/qol-dev-<ts>-<pid>.log`: the dev console log of the running session (globbing `qol-dev-*.log` and picking the newest entry is safer than a fixed pattern)
-- `~/.local/share/qol-tray/logs/qol-tray.<date>.log`: structured startup events
-- `~/.local/share/qol-tray/logs/qol-daemons.log`: daemon output (multi-day history; check timestamps before trusting an entry, and check the file size before a full `rg`: it can grow very large and a naive `error|warn|fail|panic` scan returns thousands of hits)
+The log folder is `qol_log::log_dir()` (`~/.local/share/qol-tray/logs/` on a Linux host):
 
-These are the Linux host paths; resolve the tray log dir from the host's data dir on other platforms.
+- `qol-dev-<ts>-<pid>.log`: the dev console log of the running session (glob `qol-dev-*.log` and pick the newest entry rather than a fixed pattern)
+- `qol-tray.<date>.log`: structured startup events
+- `qol-daemons.<date>.log`: daemon output (check timestamps before trusting an entry, and the file size before a full `rg`: a naive `error|warn|fail|panic` scan can return thousands of hits)
+- `incidents/`: the incident files of prod builds, read with `qol incidents` ("Incidents: prod evidence and self-heal" in `qol-project:qol-arch-code`)
 
 Pin what the live session actually runs before trusting its logs: the process list must resolve into the tree under review (for example `target/debug/plugin-*` or `target/qol-dev/runtime/<hash>/qol-tray`). Record that with the evidence: a stale session's logs look authentic but prove nothing. The provenance mechanics belong to `qol-tray:qol-tray-dev-recompile`; reference it instead of re-deriving. Also check `qol env runs` / `qol flow runs` / `qol env doctor`: active guest lanes and stale cleanup warnings contextualize what is really running. When a finding touches a running daemon, read its socket paths and environment from `/proc/<pid>/environ` instead of guessing.
 
@@ -108,7 +108,7 @@ Before reporting on a high-value target, review it from multiple lenses: protoco
 
 ### 7. Confirm runtime findings in a guest
 
-For findings whose impact depends on runtime behavior (magnitude, timing, supervision loops, protocol mechanics), run an artifact-backed lane instead of guessing: `qol env up <environment> --dev-worktree <absolute-worktree>` (mechanics: `qol-project:qol-dev-environments`). Pin provenance with the evidence: `target/debug` binary mtimes, lane id, bundle origin, plus `git status` / `git log -1`.
+For findings whose impact depends on runtime behavior (magnitude, timing, supervision loops, protocol mechanics), run an artifact-backed lane instead of guessing: `qol env up <environment> --dev-worktree <absolute-worktree>` (mechanics: `qol-project:qol-dev-environments`). It compiles the worktree on the host, so start it only once the user approved it ("Runtime behavior verifies on a CI build" in `qol-workflow:qol-monorepo-rules`). Pin provenance with the evidence: `target/debug` binary mtimes, lane id, bundle origin, plus `git status` / `git log -1`.
 
 In the guest: locate the process and its sockets (`pgrep -af`, `ss -lunp`), recover daemon env from `/proc/<pid>/environ`, transfer PoC scripts base64-encoded through `qol env exec /bin/bash -c` to survive quoting, and prefer measurable evidence over screenshots (timing via `xdotool` polling, supervisor loops via the structured tray log). Destructive in-guest tests (secret corruption, input storms, killing supervised daemons) belong only in a disposable lane. Tear down with `qol env down`; reports stay. Never reproduce on the host session.
 
