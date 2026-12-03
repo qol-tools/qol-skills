@@ -30,7 +30,7 @@ Prefer a trace target when the system has a named workflow with multiple observa
 - **Event-shaped**: each line says what happened, with stable identifiers and the reason/decision.
 - **Replayable**: enough detail to compare a good run with a bad run.
 - **Redacted**: no secrets, tokens, full home paths, or user content unless deliberately requested for local debugging.
-- **Cheap by default**: off unless enabled, sampled, or scoped to an explicit `qol trace <target>` run.
+- **Cheap always**: every probe is formatted and recorded in the prod flight recorder, so its arguments cost time in release builds too. The trace file that `qol trace <target>` reads exists in debug builds only.
 
 Enrich an existing target instead of creating a new one when the workflow already has a trace name and the missing details are just additional events or fields.
 
