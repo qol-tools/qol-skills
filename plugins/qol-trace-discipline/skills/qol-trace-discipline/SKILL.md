@@ -30,7 +30,7 @@ Prefer a trace target when the system has a named workflow with multiple observa
 - **Event-shaped**: each line says what happened, with stable identifiers and the reason/decision.
 - **Replayable**: enough detail to compare a good run with a bad run.
 - **Redacted**: no secrets, tokens, full home paths, or user content unless deliberately requested for local debugging.
-- **Cheap always**: every probe is formatted and recorded in the prod flight recorder, so its arguments cost time in release builds too. The trace file that `qol trace <target>` reads exists in debug builds only.
+- **Cheap always**: a probe runs in release builds too, so its arguments cost time there. Where probes land in each build, and how to write them: "Output: log, trace, command output" in `qol-project:qol-arch-code`; the Rust traps: "Probes run in release" in `qol-langs:rust-conventions`.
 
 Enrich an existing target instead of creating a new one when the workflow already has a trace name and the missing details are just additional events or fields.
 
@@ -43,9 +43,9 @@ Use one of these outcomes:
 - **No trace**: say why tests/logs are enough, or why the workflow is too small.
 - **Defer**: create a specific follow-up when the code fix is urgent and trace design would slow the repair.
 
-## Trace candidates from persistence bugs
+## Example: enriching the `profile` target
 
-For profile work, strongly consider enriching the `profile` trace target with:
+For profile work, consider enriching the `profile` trace target with:
 
 - active profile and scope paths as redacted labels, not raw user paths
 - backup list/preview/open requests, including validation result and rejected filename reason
@@ -53,4 +53,4 @@ For profile work, strongly consider enriching the `profile` trace target with:
 - sync backup creation, retention, restore, and open-file decisions
 - doctor findings for malformed persistence state
 
-This target would have caught the difference between "parser preserved an unsafe string" and "the production launcher interpreted it differently", and it would make symlink/path-confinement decisions visible in a real app run.
+A persistence bug once hid between "the parser preserved an unsafe string" and "the production launcher interpreted it differently"; these events make that path, and the symlink and path-confinement decisions, visible in a real app run.
