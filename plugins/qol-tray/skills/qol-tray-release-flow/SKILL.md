@@ -14,17 +14,20 @@ is released as one "release unit" alongside the bundled `plugins/*`.
 - The versioner is the repo-local workflow `.github/workflows/plugin-version.yml`
   ("Version and Release Plugins"), which runs `.github/scripts/plugin_version.py`.
   It is NOT a reusable `qol-cicd` workflow.
-- Automatic versioning starts from a completed, successful `CI` push run on
-  `main`. Manual dispatch verifies that the selected `main` commit has the same
-  successful source-CI evidence. Red, cancelled, incomplete, and non-main runs
-  never produce a release candidate.
-- `CI` runs affected debug lint/tests and release-profile builds on Linux and
-  macOS with warnings denied. Release-profile parity is required because debug
-  clippy/tests can miss `debug_assertions` and target-specific warnings.
+- Automatic versioning starts from a completed, successful run of the `tests`
+  workflow (`ci.yml`) for a push to `main`. Manual dispatch verifies that the
+  selected `main` commit has the same successful source-CI evidence. Red,
+  cancelled, incomplete, and non-main runs never produce a release candidate.
+- The candidates build in the release profile with warnings denied, and CI
+  checks the release profile before merge (`qol-project:qol-cicd`, "Merge
+  queue"). Release-profile parity is required because debug clippy/tests can
+  miss `debug_assertions` and target-specific warnings.
 - The script computes a bump per release unit from conventional-commit history
-  since that unit's last tag (`feat` -> minor, `fix`/`perf` -> patch,
-  `!`/`BREAKING CHANGE` -> major), counting only commits that touch the unit's
-  package or its workspace dependency closure.
+  since that unit's last tag (`feat` -> minor, `fix`/`perf`/`revert` -> patch,
+  `!`/`BREAKING CHANGE` -> major; a GitHub `Revert "<title>"` subject counts
+  as the title it reverts), counting only commits that touch the unit's
+  package or its workspace dependency closure. `plugin_version.py` owns the
+  patterns.
 - The commit title's scope then picks which of those units release. A scope
   naming workspace members that a release unit builds releases every unit that
   builds a named member, any unit whose own files the commit edits, and any
@@ -60,21 +63,22 @@ is released as one "release unit" alongside the bundled `plugins/*`.
 - The versioner stages `Cargo.lock`, `plugins/*/Cargo.toml`,
   `plugins/*/plugin.toml`, and `apps/tray/Cargo.toml`, then commits them as
   the literal message `chore(plugins): bump plugin versions` and pushes.
-  `CI`'s plan job skips commits with exactly that prefix.
+  The tests workflow's plan job skips commits with exactly that prefix.
 - The pushed bump commit is not tagged immediately.
   `.github/scripts/release_candidate.py` derives plugin targets from each
   `plugin.toml`; the candidate jobs build each target in the release profile,
   package it, upload the release files as `dist-<tag>-<target>` artifacts
-  (kept 90 days), and write machine-readable plan/build reports. `qol-tray`
-  always builds and packages Linux, macOS and Windows.
-- `attest` refuses unless every planned candidate has a passing build report.
-  It then writes one exact-SHA commit status per intended tag, creates
-  immutable tags atomically, and dispatches releases. A failed or timed-out
-  candidate receives no tag:
-  `<plugin-id>-vX.Y.Z` for plugins, `qol-tray-vX.Y.Z` for the host.
+  (kept for the `retention-days` the workflow sets), and write
+  machine-readable plan/build reports. `qol-tray` always builds and packages
+  Linux, macOS and Windows.
+- The `tag_and_dispatch` job ("Attest, tag, and dispatch") runs only when
+  every candidate job succeeded, and its attest step refuses unless every
+  planned candidate has a passing build report. It then writes one exact-SHA
+  commit status per intended tag, creates immutable tags atomically, and
+  dispatches releases. A failed or timed-out candidate job leaves the whole
+  run untagged. Tags are `<plugin-id>-vX.Y.Z` for plugins and
+  `qol-tray-vX.Y.Z` for the host.
 - Never move or reuse a failed tag. Land the fix and cut the next version.
-- The historical `chore(release): vX.Y.Z` and `chore(qol-tray, release): vX.Y.Z`
-  formats are pre-monorepo. Do not expect or require them.
 
 ## 4. Release trigger and exact-SHA gate
 
@@ -122,5 +126,5 @@ is released as one "release unit" alongside the bundled `plugins/*`.
 - Candidate plan, build, source-CI, and attestation reports are retained as
   workflow artifacts. Use them before reconstructing a failed run from logs.
 - Re-running a release by dispatch works while the candidate's `dist-*`
-  artifacts exist (90 days). An older tag cannot be republished from its
-  candidate; cut the next version instead.
+  artifacts exist. An older tag cannot be republished from its candidate; cut
+  the next version instead.

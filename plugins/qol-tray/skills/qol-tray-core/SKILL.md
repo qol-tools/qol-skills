@@ -6,28 +6,26 @@ description: Use when working on the core qol-tray application - the plugin syst
 # qol-tray (core)
 
 This skill owns the **core app model**: plugin system, tray, feature architecture,
-and the plugin-author contracts. It deliberately holds no file inventories or
-line numbers - those rot. Read the code (or the contract files) for the current
-shape; this skill holds the durable rules.
+and the plugin-author contracts. It holds no file inventories or schemas; read
+the code and the contract files for the current shape, and keep this skill for
+the durable rules.
 
-> **Full cited reference:** the qol-monorepo carries a comprehensive
-> plugin-contract hub at `docs/plugin-contract.md` - every host<->plugin channel,
-> the manifest/config/runtime schemas and their validation invariants, the action
-> dispatch path, the process lifecycle and host-death watchdog, an injected-env-var
-> table, a footgun index, and an add-a-hotkey-action recipe, all cited to
-> `file:line`. It lives next to the code (so its citations are maintained with the
-> code); use it as the detailed map, and keep this skill for the durable rules.
+The detailed map is `docs/plugin-contract.md` in qol-monorepo: every
+host<->plugin channel, the manifest, config and runtime schemas with their
+validation invariants, the action dispatch path, the process lifecycle and
+host-death watchdog, the injected environment variables, a footgun index and
+an add-a-hotkey-action recipe, cited to the code.
 
-Adjacent durable knowledge lives in dedicated skills - do not duplicate it here:
+Adjacent durable knowledge lives in dedicated skills:
 
 | Topic | Skill |
 |---|---|
-| Rust internals, the three IPC channels, boot phases, concurrency | `qol-tray-rust` |
-| Host-owned native plugin settings | `qol-plugin-gpui-surfaces` |
-| Generic workspace Rust style (error handling, graceful shutdown, idle-cost loops) | `rust-conventions` |
-| Cross-platform compartmentalization methodology | `qol-arch-code` |
-| Profile export/import, sync, backups | `qol-tray-feature-profile` |
-| Verification stack | `qol-tray-rust` |
+| Rust internals, IPC channels, boot phases, concurrency | `qol-tray:qol-tray-rust` |
+| Host-owned native plugin settings | `qol-project:qol-plugin-gpui-surfaces` |
+| Workspace Rust style (error handling, graceful shutdown, idle-cost loops) | `qol-langs:rust-conventions` |
+| Code layout and cross-platform compartmentalization | `qol-project:qol-arch-code` |
+| Profile export/import, sync, backups, config scopes | `qol-tray:qol-tray-feature-profile` |
+| Where builds and tests run | `qol-workflow:qol-monorepo-rules`, "CI builds and tests" |
 
 ## Tray menu
 
@@ -38,8 +36,8 @@ when a newer version is available, then `Quit`. There are no per-plugin tray ite
 Notifications page's `Show notifications` switch: both write `enabled` in
 `notifications.json`. Off, the tray drops every plugin push and mirrored toast
 (it still acks the push, so daemons do not fall back to the OS notifier) and
-`gate::native_allowed_now` keeps tray-less daemons quiet too. Startup-failure
-and already-running notices ignore it.
+`qol_plugin_daemon::notification::gate::enabled_now` keeps tray-less daemons
+quiet too. Startup-failure and already-running notices ignore it.
 
 ## Plugin system (the model)
 
@@ -49,60 +47,15 @@ and already-running notices ignore it.
   tray-owned settings host first; all other actions use **daemon-socket
   dispatch first, runtime-binary fallback.**
 - Source resolution unifies installed, dev-linked, and worktree-linked plugins through the registry (`src/plugins/registry/` + `resolver.rs`). The `SlotSource` variants and the per-slot fallback are defined there - read the enum, never memorize a list. Dev-link/worktree resolution is `#[cfg(feature = "dev")]`-gated; prod resolves installed plugins only.
-- A plugin's id is whatever `[plugin].id` declares in its manifest; the manifest is the identity authority (`require_declared_id` rejects an absent or malformed id). Directory names - source or installed - carry no identity. To find a plugin, read manifests and match the declared id; never match a directory name.
+- A plugin's id is whatever `[plugin].id` declares in its manifest; the manifest is the identity authority (`require_declared_id` rejects an absent or malformed id). `[plugin].uid` is the frozen identity, authored once and never changed, while `id` is a mutable label. Directory names - source or installed - carry no identity. To find a plugin, read manifests and match the declared id; never match a directory name.
 - **When a `SlotSource` variant is added, audit every `matches!(source, ...)` branch** - the autostart guard, the execution-contract binary search, and the profile-sync-lock filter each special-case the source. A missed branch silently mis-handles the new kind.
 
 ## Plugin manifest (`plugin.toml`)
 
-```toml
-[plugin]
-id = "plugin-name"               # mutable display label
-uid = "<uuid-v4>"                # frozen identity, authored once, never changed
-name = "Plugin Name"
-description = "Description"
-version = "1.0.0"
-platforms = ["linux"]            # optional - omit for all platforms
-
-[runtime]
-command = "plugin-binary"
-
-[action.run]
-label = "Run"
-args = ["run"]
-
-[action.settings]
-label = "Settings"
-kind = "settings"
-
-[action.toggle]
-label = "Enable"
-kind = "toggle-config"
-config_key = "general.enabled"
-
-[capabilities]
-gpui = true
-doctor = true
-headless = true                  # optional - loads when qol-tray runs headless
-
-[[shortcuts]]
-id = "calendar"
-name = "Calendar"
-action = "run"
-
-[menu]
-label = "Menu Label"
-items = []
-
-[daemon]                          # optional
-enabled = true
-command = "plugin-binary"
-socket = "/tmp/qol-plugin.sock"
-
-[[dependencies.binaries]]
-name = "plugin-binary"
-repo = "owner/plugin-repo"
-pattern = "plugin-binary-{os}-{arch}"
-```
+`PluginManifest` in `libs/plugin-api/src/manifest/schema.rs` owns the keys,
+and `docs/plugin-contract.md` section 2.1 explains them with their validation
+invariants. Copy a working manifest from a plugin under `plugins/` rather than
+from prose.
 
 Action types: `run` (daemon socket or runtime binary), `toggle-config` (flip a
 boolean in `config.json` at `config_key`), `settings` (hosted contract panel
@@ -111,7 +64,8 @@ daemon socket the tray sends the action id; it runs `runtime.command` with
 `args` (default `[id]`) only when there is no socket or the runtime binary is
 not the daemon's. A shortcut runs `action`, default `open`. `[menu] items` is
 read only when the manifest declares no `[action.*]`, and a checkbox item is
-never shown.
+never shown. `platforms` omitted means every platform; `capabilities.headless`
+is the headless opt-in (below).
 
 ## Plugin contracts (two-file pattern)
 
@@ -119,8 +73,7 @@ Plugins declare their user-facing surface through two TOML files at the plugin
 root, both parsed by the `qol-config` crate.
 
 **`qol-config.toml`** - persistent config the user edits, saved to `config.json`.
-Field kinds include `boolean`, `string`, `number`, `select`, `string_array`,
-`object_array`, `object_map`, `color`, `action`, `list`, `status`, `qr_code`.
+`FieldKind` in `libs/config/src/contract/v1.rs` owns the field kinds.
 
 **`qol-runtime.toml`** - named actions and queries the plugin exposes (non-persistent).
 Required only when `qol-config.toml` references action/query names.
@@ -160,11 +113,12 @@ poll_interval_ms = 1000
 ```
 
 Names are lowercase snake_case; actions and queries share one namespace (no
-collisions). Cross-validation happens at three layers: the `qol-config` CLI
-(run by qol-cicd on every PR), the qol-tray runtime (refuses to load a plugin
-with dangling references), and a per-plugin `validate_qol_contracts` test.
+collisions). `qol_config::contract::validate_contracts`
+(`libs/config/src/contract/cross_validate.rs`) is the one cross-validator: the
+tray refuses to load a plugin with dangling references, and the `qol-config`
+binary runs the same check.
 
-The field kinds that reference the runable contract (`action`, `list`, `status`,
+The field kinds that reference the runtime contract (`action`, `list`, `status`,
 `qr_code`, plus `color` against config) are what the native settings host renders
 into live, keyboard-navigable controls.
 
@@ -182,25 +136,21 @@ HTTP surface for the contracts:
 ## Contract-driven settings rendering
 
 The shared native GPUI settings host renders directly from `qol-config.toml`;
-it owns no second schema. On Linux and macOS, a settings action with
-a config contract is intercepted by one
-tray-owned native settings host. Other platforms and failed host starts
-continue through the plugin's mapped settings target.
-
-There is no per-plugin custom-UI path. New settings express their UI through
-field kinds; expand the shared contract and the host renderer if a kind is
-missing. The host lifecycle, one-window rule, and fallback contract live in
-`qol-project:qol-plugin-gpui-surfaces`.
+it owns no second schema. There is no per-plugin custom-UI path: new settings
+express their UI through field kinds, so expand the shared contract and the host
+renderer if a kind is missing. Which platforms route a settings action to the
+host, the host lifecycle, the one-window rule and the fallback contract live in
+`qol-project:qol-plugin-gpui-surfaces`, "Contract settings are host-owned".
 
 ## Contract and delivery rules
 
-- Commands are strict binary basenames (`[A-Za-z0-9_-]+`) - never `.sh`, absolute paths, or traversal.
+- Commands are strict binary basenames (`[A-Za-z0-9_-]+`, `libs/plugin-api/src/manifest/validation/command_rules.rs`) - never `.sh`, absolute paths, or traversal.
 - When `runtime.actions` is present, every executable menu action requires a mapping (strict coverage).
 - Command resolution is symlink-safe: canonicalized targets must stay under the plugin root.
-- Dev-mode binary resolution order is **plugin root first, then `target/debug/`, then `target/release/`**. Do not leave stale binaries in the plugin root - they win over a fresh `target/debug/` build.
+- Dev-mode binary resolution looks in the **plugin root first**, then the plugin's `target/debug/` and `target/release/`, then the workspace target dir (`src/plugins/execution_contract/mod.rs` owns the order). Do not leave stale binaries in the plugin root - they win over a fresh build.
 - In dev mode qol-tray runs `cargo build` directly; a plugin needs a `Cargo.toml`, not a Makefile.
-- Plugin reload (`/api/dev/reload`) is single-flight via an `AtomicBool` guard; concurrent requests get `409`. The build runs in `spawn_blocking` so it never blocks axum workers.
-- Every plugin must include a contract-validation test that parses `plugin.toml` and calls `manifest.validate()`, with `qol-tray` + `toml` in `[dev-dependencies]`.
+- Plugin reload (`/api/dev/reload`) is single-flight: a request while a build runs gets `409`. The build runs in `spawn_blocking` so it never blocks axum workers.
+- Every plugin must include a contract-validation test that parses `plugin.toml` and calls `manifest.validate()`, with `qol-plugin-api` + `toml` in `[dev-dependencies]` (the CLI Sessions plugin's `tests/manifest_structural.rs` is the shape).
 
 ## Contracts are honoured to the letter
 
@@ -273,45 +223,46 @@ the key or id it names) while its wording changes, and a second copy of one
 counts as added. `qac lint` without a base reports every finding in each
 contract file. There is no bypass. Fix the code or delete the key.
 
-Residual: both settings rules read source strings and field names, not
-behaviour. A state built at run time (`format!`, a `Display` impl) is
-invisible to the status rule, and a reader in shared code that is itself
-`cfg`-gated to one OS is invisible to the platform rule. Review catches those.
-
-Incident (2026-10-20): lights declared `duration_seconds` on a runtime action
-the spec has no field for, its stream `throttle_ms` was never read by the
-settings host, shot kept a menu checkbox the tray never shows, and the template
-shipped settings no code read.
+Incident (2026-10-20): lights declared a runtime action field the spec has no
+field for, the settings host never read a stream `throttle_ms`, shot kept a menu
+checkbox the tray never shows, and the template shipped settings no code read.
 
 Residual: reads and dispatch match by name. A field read only through a
 computed key, a token built from three or more pieces, and a handler that
-exists but misbehaves all pass.
+exists but misbehaves all pass. Both settings rules read source strings and
+field names, not behaviour: a state built at run time (`format!`, a `Display`
+impl) is invisible to the status rule, and a reader in shared code that is
+itself `cfg`-gated to one OS is invisible to the platform rule. Review catches
+those.
 
 ## Hotkeys
 
-qol-tray grabs global hotkeys at the X11 level (`src/hotkeys/`), intercepting them
-before the window manager. Bindings are profile-scoped across two layers:
-`<profile>/core/hotkeys.json` (shared across machines) merged with
-`<profile>/os/<os>/hotkeys.json` (OS-specific), read through
-`paths::core_hotkeys_path()` and `paths::hotkeys_path()`. Each binding carries
-`id`, `key`, `plugin_uid`, `action`, `enabled` (legacy `plugin_id` still read via
-serde alias); key/modifier names are defined in
-`src/hotkeys/types.rs`. To replace an OS shortcut: disable it in System Settings,
-add the binding, restart so qol-tray grabs the key exclusively.
+qol-tray grabs global hotkeys through its per-OS capture backends
+(`src/hotkeys/`), intercepting them before the window manager. Bindings are
+profile-scoped across two layers: `<profile>/core/hotkeys.json` (shared across
+machines) merged with `<profile>/os/<os>/hotkeys.json` (OS-specific), read
+through `paths::core_hotkeys_path()` and `paths::hotkeys_path()`. Each binding
+carries `id`, `key`, `plugin_uid`, `action`, `enabled` (legacy `plugin_id`
+still read via serde alias); key/modifier names are defined in
+`src/hotkeys/types.rs`. A desktop shortcut that collides with a binding is
+taken over and put back by `src/hotkeys/takeover/`, so the user never disables
+OS shortcuts by hand (`qol-project:qol-mission`, "The user never configures the
+host OS").
 
-A binding may also carry `hold_ms` (50 to 3000, omitted when unset). A chord
-with no hold binding fires on press as before. A chord with a hold binding is
-resolved in `src/hotkeys/hold_resolver.rs` above every backend: release before
-`hold_ms` runs the tap binding on that chord (if any), still held at `hold_ms`
-runs the hold binding at once and the later release does nothing; a reload
-cancels a pending press. One chord holds at most one tap and one hold binding
-(`hotkeys::hold::duplicate_slot`); two taps or two holds are refused, and so is a
-hold time on a `continuous = true` action. The settings editor sets it on the
-"Hold to run" row with the compact settings slider (`qol_gpui::settings_panel::
-number_slider`, the one plugin `variant = "slider"` numbers use): 0 to 3000 ms in
-steps of 50, new bindings start at 0, 0 stores no `hold_ms` and reads "Off" with
-no unit (the slider's `zero` word) until you type, and the list row adds
-" · hold N ms" only above 0.
+A binding may also carry `hold_ms` (bounded by `HOLD_MS_MIN` and `HOLD_MS_MAX`
+in `src/hotkeys/hold.rs`, omitted when unset). A chord with no hold binding
+fires on press. A chord with a hold binding is resolved in
+`src/hotkeys/hold_resolver.rs` above every backend: release before `hold_ms`
+runs the tap binding on that chord (if any), still held at `hold_ms` runs the
+hold binding at once and the later release does nothing; a reload cancels a
+pending press. One chord holds at most one tap and one hold binding
+(`hotkeys::hold::duplicate_slot`); two taps or two holds are refused, and so is
+a hold time on a `continuous = true` action. The settings editor sets it on the
+"Hold to run" row with the compact settings slider
+(`qol_gpui::settings_panel::number_slider`, also used by plugin
+`variant = "slider"` numbers), whose step is `HOLD_MS_STEP`. New bindings start at 0, 0 stores
+no `hold_ms` and reads "Off" with no unit (the slider's `zero` word) until you
+type, and the list row adds " · hold N ms" only above 0.
 
 ## Cross-platform tray
 
@@ -319,8 +270,9 @@ Platform tray impls live in `src/tray/platform/` (linux: GTK loop on its own
 thread; macOS: `NSApplication.run()` on the main thread via objc2; windows:
 Condvar blocking). The **one hard host-app invariant**: the macOS tray icon and
 `NSApplication.run()` must be created on the main thread, with tokio on a
-background thread. Broader Rust platform gotchas → `qol-tray-rust`; the
-strategy-pattern methodology that replaces scattered `#[cfg]` → `qol-arch-code`.
+background thread. Broader Rust platform gotchas → `qol-tray:qol-tray-rust`; the
+strategy-pattern methodology that replaces scattered `#[cfg]` →
+`qol-project:qol-arch-code`.
 
 ## Restarting in place
 
@@ -330,9 +282,9 @@ and every child of the old image becomes a child of the new one, with no
 after the logger starts, before the tray spawns anything: it lists the
 processes whose parent is the tray and reaps each one as it exits. Code that
 asks whether a process still runs uses `qol_process::is_pid_gone`, never
-`is_pid_alive` alone, which counts a zombie as running. Incident: until
-qol-tools/qol#465 each update left one zombie per plugin daemon (34 after two
-updates), and remembered windows were reopened next to ones still open.
+`is_pid_alive` alone, which counts a zombie as running. Incident: before
+qol-tools/qol#465 each update left one zombie per plugin daemon, and remembered
+windows were reopened next to ones still open.
 
 ## Running without a desktop
 
@@ -372,17 +324,19 @@ updates), and remembered windows were reopened next to ones still open.
 
 ## Linked devices
 
-- **Listeners are off until needed.** The peer listener and the mDNS advertisement run only while at least one peer is linked, or while the Linked Devices nearby page holds its 10 s lease (`NetworkControl::open_to_nearby`, refreshed by the page's list poll), so a peerless machine is discoverable only while someone is on that page. The enrollment listener runs only while an invitation is reserved (`invitation_endpoints` reserves the port 30 s ahead of `create_invitation`) or open, a nearby offer is pending, or an exchange is in flight (`libs/peers/src/service/network/enrollment/gate.rs`). `ListenerStatus::Idle { reason }` tells idle (`no_linked_peers`, `nothing_open`) from failed.
+- **Listeners are off until needed.** The peer listener and the mDNS advertisement run only while at least one peer is linked, or while the Linked Devices nearby page holds its `NEARBY_LEASE` (`NetworkControl::open_to_nearby`, refreshed by the page's list poll), so a peerless machine is discoverable only while someone is on that page. The enrollment listener runs only while an invitation is reserved (`invitation_endpoints` reserves the port `INVITATION_RESERVATION` ahead of `create_invitation`) or open, a nearby offer is pending, or an exchange is in flight (`libs/peers/src/service/network/enrollment/gate.rs` owns the gate and both durations). `ListenerStatus::Idle { reason }` tells idle (`no_linked_peers`, `nothing_open`) from failed.
 - **Nearby links are confirmed on both sides.** The initiator's completed offer waits in Ready, with the grants chosen in the Link request, until the user presses Link or Decline or the window passes; nothing is redeemed or granted on the initiator before the code comparison.
 - **PointZ sockets** start only for a plugin whose manifest daemon is enabled, never for a merely installed plugin.
 
 ## Icon
 
-The tray icon is embedded at compile time from `assets/icon.rgba` (raw RGBA,
-generated from `assets/icon.png`). Update the PNG, regenerate the RGBA, rebuild.
+The tray icon is raw RGBA art under `apps/tray/assets/tray/`, embedded at
+compile time by `src/tray/icon.rs`, which picks the light or dark, idle or
+update variant at the platform's icon size and checks each file is square RGBA
+of that size.
 
 ## Verification
 
-Run the repo-native build + test first (via `qol`), then the cargo
-`-D warnings` stack. The full command set and rules live in `qol-tray-rust`
-(Verification) - do not report core work green until they pass.
+Builds, tests and clippy for core work run in CI on the pull request, never on
+the user's machine: `qol-workflow:qol-monorepo-rules`, "CI builds and tests".
+Do not report core work green until CI passes.

@@ -11,7 +11,7 @@ Use this when the task is specifically about the Profile feature in `qol-tray`, 
 
 - `src/features/profile/core/mod.rs` handles profile export/import bundles, plugin config projection, and `plugins.lock.json`.
 - `src/features/profile/sync/service.rs` builds and applies the synced profile document, manages remote state, and writes backups.
-- `src/features/profile/startup.rs` migrates old config layout into `profile/` on startup.
+- `src/features/profile/startup.rs` creates the active profile's `core`, `os/<bucket>` and `device` dirs on startup.
 - `src/features/profile/http/import_export.rs` exposes profile export/import HTTP endpoints.
 - `src/features/profile/http/sync.rs` exposes connect, pull, push, disconnect, and backup actions.
 - `src/features/profile/http/mod.rs` owns the profile HTTP state and route slice mounted into plugin-store settings.
@@ -20,10 +20,9 @@ Use this when the task is specifically about the Profile feature in `qol-tray`, 
 ## Working Rules
 
 - Keep profile behavior aligned across export, import, pull, push, and backup flows.
-- Treat `profile/plugin-configs/` as the profile cache and `plugins/*/config.json` as live installed state. Export must reconcile both.
+- Treat the profile's `plugin-configs/` slices (below) as the profile copy and `plugins/*/config.json` as live installed state. Export must reconcile both.
 - A profile override should win for the same plugin, but unrelated installed plugin configs must still be exported.
 - If an imported bundle explicitly provides `plugin_configs`, remove stale live plugin configs that are missing from that imported set.
-- Startup cleanup should backfill live `plugins/*/config.json` into `profile/plugin-configs/` when the cached profile copy is missing.
 - Preserve unsupported plugins in `plugins.lock.json` during import and sync so one machine does not delete another machine's platform-specific plugins.
 - Preserve existing repo URLs for surviving installed plugins when the imported profile does not mention them.
 - Reject wrong-typed plugin config values at validation time. Do not silently accept them just because defaults can be resolved.
@@ -94,15 +93,11 @@ When you extend sync to new file kinds, add them to the allowlist explicitly. Tr
 
 The same allowlist bounds every push and pull, not only the first clone: `commit_all` stages only allowlisted paths, `qol_profile_sync::ensure_gitignore` rewrites the fixed `.gitignore` before each commit (a `.gitignore` edited in the repo never widens what is pushed), and a remote commit that tracks a device-local path (`active`, `sync.json`, or anything under `<profile>/device/`) is refused before it is checked out, with the offending path in the error, so a sync repo writer cannot plant task-runner scripts or device plugin slices. The profile bundle carries no task-runner either.
 
-## Migration collision policy: same-content drop, different-content `.legacy`
+## Migrations that move profile files
 
-When a file migration moves `src` to `dst` and `dst` already exists, never silently delete `src`. Apply this three-branch rule:
-
-- **`dst` is not a regular file**: error (something is wrong; refuse to proceed).
-- **`dst` exists and is bit-identical to `src`**: remove `src` as redundant. No `.legacy` sidecar - the data is preserved at `dst` and a sidecar would be clutter.
-- **`dst` exists and differs from `src`**: rename `src` to `<src_name>.legacy`. Leave `dst` untouched. A stale `<src_name>.legacy` from an interrupted prior run is replaced (renaming over it is intentional, not a bug).
-
-This policy applies to every file migration that moves existing user data; see the migrations registered in `PreFlightRegistry::current()` for live examples. Future migrations of that shape MUST follow it. The `MigrationReport.archived` list contains only fresh src-to-dst moves; collision archives do not appear there - downstream consumers count `archived.len()` as the number of files newly placed, not the number of files touched.
+A migration that moves existing profile files follows the collision policy in
+`qol-tray:qol-tray-data-migrations`, "Migration collision policy": it never
+silently deletes the source when the destination exists.
 
 ## Sync conflicts: auto-settle what has an order, ask about the rest
 
@@ -148,35 +143,7 @@ A reviewer who flags "these backups can be committed and pushed" as a P1 is misr
 
 ## Tests
 
-- Start with targeted Rust tests in `src/features/profile/core/tests.rs`, `src/features/profile/startup.rs`, and `src/features/plugin_store/server/settings/plugin_config_handlers/form.rs`.
+- Start with targeted Rust tests in `src/features/profile/core/tests.rs` and `src/features/plugin_store/server/settings/plugin_config_handlers/form.rs`.
 - Add or extend end-to-end flow coverage in `tests/profile_feature.rs` for export/import/sync/backups.
 - Prefer flow tests that prove the end state of export/import/sync over tiny helper-only tests.
-- Run targeted checks during iteration, then the full `qol-tray` verification stack before declaring success.
-
-Targeted commands:
-
-```bash
-cargo test profile -- --nocapture
-cargo test --test profile_feature -- --nocapture
-cargo test migrate_live_plugin_configs_into_profile_dir -- --nocapture
-cargo test validate_plugin_config_rejects_wrong_typed_values -- --nocapture
-```
-
-Required final verification starts with the repo-native commands:
-
-```bash
-qol build
-qol check
-cargo build --features dev
-```
-
-Then run the direct Rust verification stack:
-
-```bash
-cargo fmt --all --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo build
-cargo test
-```
-
-- If a user says profile work still broke the repo, rerun the exact failing repo-native command first.
+- Builds and tests run in CI on the pull request, never on the user's machine (`qol-workflow:qol-monorepo-rules`, "CI builds and tests"). If a user says profile work still broke the repo, read the failing CI step first.

@@ -11,28 +11,22 @@ description: >-
 
 # qol-tray-data-migrations
 
+The crate's own design note, `libs/migrations/docs/design.md` in qol-monorepo,
+explains why the crate exists, why it is a library and not a service, and the
+lesson behind each pitfall guard. This skill holds the rules an agent applies.
+
 ## Where things live
 
-- Crate: `libs/migrations/` in the qol-monorepo (package name `qol-migrations`).
-- Root workspace dependency: `Cargo.toml` has `qol-migrations = { path = "libs/migrations" }`.
-- Host dependency: `apps/tray/Cargo.toml` uses `qol-migrations.workspace = true`.
+- Crate: `libs/migrations/` (package `qol-migrations`), with the registries, runners, `OLDEST_SUPPORTED` and the support gate in `src/lib.rs`.
 - Host boot orchestration: `apps/tray/src/app/`.
 - Host post-auth facade: `apps/tray/src/migrations/`; auth/session owners call this facade after credentials become available.
-- Standalone binary: `apps/tray/src/migrate/main.rs`.
+- Standalone binary: `apps/tray/src/migrate/main.rs` (`qol-tray-migrate`), which shares the registries and implementations with the daemon.
 
-## Cargo dependency form (read this before touching Cargo.toml)
+## Cargo dependency form
 
-qol-tray consumes qol-migrations through the workspace dependency, always:
-
-```toml
-# Cargo.toml
-[workspace.dependencies]
-qol-migrations = { path = "libs/migrations" }
-
-# apps/tray/Cargo.toml
-[dependencies]
-qol-migrations.workspace = true
-```
+qol-tray consumes qol-migrations through the workspace dependency, always: the
+root `[workspace.dependencies]` declares `qol-migrations = { path = "libs/migrations" }`
+and `apps/tray/Cargo.toml` uses `qol-migrations.workspace = true`.
 
 Do not replace this with `git = "..."`, `branch = "..."`, or a stale sibling path such as `../qol-migrations`. In the monorepo layout, `libs/migrations` is the source of truth and Cargo.lock should resolve it as a path workspace crate.
 
@@ -40,25 +34,10 @@ Do not replace this with `git = "..."`, `branch = "..."`, or a stale sibling pat
 
 Two phases, two runtime contracts.
 
-- **PreFlight** - sync, file-only. No network, no auth, no daemon. Runs BEFORE any feature module reads config. Used for on-disk format / layout changes.
-- **PostAuth** - async, network-aware. Runs AFTER the GitHub auth token loads. Used for backend swaps (gist to repo) and recovery of cloud-stored data.
+- **PreFlight** (`qol_migrations::run_pre_flight`) - sync, file-only. No network, no auth, no daemon. Runs BEFORE any feature module reads config and before housekeeping. Used for on-disk format / layout changes.
+- **PostAuth** (`qol_migrations::run_post_auth` with a `MigrationContext`) - async, network-aware. Runs AFTER the GitHub auth token loads. Used for backend swaps (gist to repo) and recovery of cloud-stored data.
 
-Call shape in qol-tray:
-
-```rust
-// pre-flight (sync, in app boot before housekeeping)
-qol_migrations::run_pre_flight(&config_dir, env!("CARGO_PKG_VERSION"))?;
-
-// post-auth (async, after github_auth loads)
-qol_migrations::run_post_auth(&MigrationContext {
-    config_dir,
-    github_token,
-    http,
-    host_version: env!("CARGO_PKG_VERSION"),
-}).await?;
-```
-
-Both phases share the same journal, lock, and registry machinery. A migration declares its phase via the `Phase` enum on its trait impl; each runner only invokes migrations whose phase matches.
+Both take the host's version (`env!("CARGO_PKG_VERSION")` of qol-tray, never of the lib), share the same journal, lock, and registry machinery, and each runner only invokes migrations of its phase. Where each call sits in boot: `qol-tray:qol-tray-rust`, "Boot path: phases and ordering".
 
 ## Sliding-window release migrations
 
@@ -68,13 +47,15 @@ Both phases share the same journal, lock, and registry machinery. A migration de
 
 ## Pitfall guards (encoded in the crate, do not bypass)
 
-- **Strict in-order chain.** Apply in registry order, period. Flyway / goose lesson: out-of-order = "sometimes works" = production bugs.
-- **`OLDEST_SUPPORTED` const refuses old installs** instead of fake-stamping the journal. Alembic / Django squash trap: silently marking missing migrations as applied leaves data in an indeterminate state nothing downstream can detect.
-- **Per-step `.done` journal via rename-into-place** at `config_dir/migrations/applied/<name>.done`. Filesystem has no transactions; crash recovery consults the journal, not the filesystem shape. Half-migrated layouts can look "almost right" to a naive `applies()`.
-- **fs4 exclusive lock on `config_dir/.migration-lock` for both phases.** Flyway dual-instance race; a tray app the user double-launches during an update is the local equivalent.
-- **Install-id sentinel on remotes.** `MarkerFile { install_id, profile_id, schema_version }` written and verified before reading or writing any cloud-stored data. Aborts if marker disagrees. Mastodon "stomped someone else's bucket" class.
-- **Backend abstraction (`trait GistStore`).** `MemoryGistStore` for tests, `GitHubGistStore` for production. Never mock at the HTTP layer; swap the backend. HTTP-layer mocks let bugs in JSON shape, pagination and error mapping leak past tests.
-- **Cross-OS portability helpers.** NFC profile-name normalize, `.gitattributes` LF enforcement, path separator normalisation. Without these, the same name encoded two ways on two OSes produces two profiles, and a CRLF auto-convert on Windows produces a sync loop.
+The lesson behind each is in `docs/design.md`, "Pitfall guards".
+
+- **Strict in-order chain.** Apply in registry order, period.
+- **`OLDEST_SUPPORTED` refuses old installs** instead of fake-stamping the journal.
+- **Per-step `.done` journal via rename-into-place** at `config_dir/migrations/applied/<name>.done`. Crash recovery consults the journal, not the filesystem shape.
+- **fs4 exclusive lock on `config_dir/.migration-lock` for both phases.**
+- **Install-id sentinel on remotes.** `MarkerFile { install_id, profile_id, schema_version }` written and verified before reading or writing any cloud-stored data; aborts if the marker disagrees.
+- **Backend abstraction (`trait GistStore`).** `MemoryGistStore` for tests, `GitHubGistStore` for production. Never mock at the HTTP layer; swap the backend.
+- **Cross-OS portability helpers.** NFC profile-name normalization, `.gitattributes` LF enforcement, path separator normalization.
 
 ## Folder ownership
 
@@ -93,32 +74,23 @@ fixture root.
 4. **Tests.** Cover both `applies()` paths (true AND false) and a full `migrate()` round trip asserting archive contents and resulting config-dir or remote state. Cloud migrations use `MemoryGistStore`. Inline tests in `mod.rs` until ~150 lines, then split into `tests.rs`.
 5. **Prune.** If this release pushes a migration outside the supported window, `rm -rf src/vN_oldest/ fixtures/vN_oldest/` in the same commit. Drop the entry from the registry. Bump `qol-migrations` minor version.
 
+## Migration collision policy: same-content drop, different-content `.legacy`
+
+When a file migration moves `src` to `dst` and `dst` already exists, never silently delete `src`. Apply this three-branch rule:
+
+- **`dst` is not a regular file**: error (something is wrong; refuse to proceed).
+- **`dst` exists and is bit-identical to `src`**: remove `src` as redundant. No `.legacy` sidecar - the data is preserved at `dst` and a sidecar would be clutter.
+- **`dst` exists and differs from `src`**: rename `src` to `<src_name>.legacy`. Leave `dst` untouched. A stale `<src_name>.legacy` from an interrupted prior run is replaced (renaming over it is intentional, not a bug).
+
+This policy applies to every file migration that moves existing user data; see the migrations registered in `PreFlightRegistry::current()` for live examples. Future migrations of that shape MUST follow it. The `MigrationReport.archived` list contains only fresh src-to-dst moves; collision archives do not appear there - downstream consumers count `archived.len()` as the number of files newly placed, not the number of files touched.
+
 ## Recovery branches narrow to the bug signature, not its effect
 
 When the gate (`OLDEST_SUPPORTED` reject) needs a recovery branch for an in-flight bug - some installs already shipped with a broken version stamp and the gate now refuses to let them upgrade - the branch must match the **signature** of that bug, not the **effect**.
 
-The motivating incident: a bug in qol-migrations wrote `env!(CARGO_PKG_VERSION)` from the lib crate itself (`0.1.0`) instead of the host's version. On the next boot, the gate saw `0.1.0`, decided it was below `OLDEST_SUPPORTED`, and refused to start.
+The motivating incident: a bug in qol-migrations wrote `env!(CARGO_PKG_VERSION)` from the lib crate itself (`0.1.0`) instead of the host's version. On the next boot, the gate saw `0.1.0`, decided it was below `OLDEST_SUPPORTED`, and refused to start. The first recovery branch accepted **any** install below `OLDEST_SUPPORTED` when the host version was current, which silently auto-upgraded real legacy installs (`major >= 1`, below `OLDEST_SUPPORTED`) past the gate they were meant to hit.
 
-The first recovery branch was too wide: it accepted **any** install below `OLDEST_SUPPORTED` if the host version was current. That silently auto-upgraded real legacy installs (`major >= 1`, below `OLDEST_SUPPORTED`) past the gate they were meant to hit. The gate became a no-op.
-
-The narrow form matches only `parse_semver(installed).0 == 0`, the signature of the env-macro bug. Real legacy installs with `major >= 1` still hit the gate's reject branch and get the upgrade-first message.
-
-```rust
-fn reject_if_below_oldest_supported(config_dir: &Path, host_version: &str) -> Result<()> {
-    let installed = read_installed_version(config_dir)?;
-    if compare_semver(&installed, OLDEST_SUPPORTED) >= 0 {
-        return Ok(());
-    }
-    let installed_major = parse_semver(&installed).0;
-    if installed_major == 0 && compare_semver(host_version, OLDEST_SUPPORTED) >= 0 {
-        log::warn!("[qol-migrations] version.txt contains {installed} (major == 0, the buggy lib stamp); host {host_version} is current. Treating as the env!CARGO_PKG_VERSION bug and overwriting with host version after this run.");
-        return Ok(());
-    }
-    Err(anyhow!(
-        "install version {installed} is older than the oldest supported version {OLDEST_SUPPORTED}; upgrade to {OLDEST_SUPPORTED} first"
-    ))
-}
-```
+The narrow form, `reject_if_below_oldest_supported` in `libs/migrations/src/lib.rs`, recovers only `parse_semver(installed).0 == 0`, the signature of the env-macro bug, and only when the host version is at or above `OLDEST_SUPPORTED`. Real legacy installs with `major >= 1` still hit the reject branch and get the upgrade-first message.
 
 Test the boundary in both directions. The same recovery condition has to round-trip through both PreFlight and PostAuth runners (both consult the same gate).
 
@@ -129,14 +101,6 @@ A reviewer who asks "why isn't this a one-line check on `installed < OLDEST_SUPP
 
 When the in-flight bug is fully aged out of the install base (no `major == 0` stamps left in the wild), delete this recovery branch in the same commit that prunes the migration that introduced it. Do not let recovery branches accumulate.
 
-## Why a separate crate, not an HTTP service
+## Why one crate
 
-PreFlight has no daemon to talk to: it runs before the daemon boots. The new daemon cannot start until the layout matches, the old daemon has exited. Nothing to bind, nothing to call.
-
-PostAuth could be a service (daemon is up by then) but the lifecycle penalty - extra process, extra socket, extra failure surface - outweighs an in-process async call.
-
-Both paths (library from the daemon, `qol-tray-migrate` CLI) share the same registries and implementations.
-
-## Why not put migrations into every feature module
-
-Interweaved per-feature checks rot the codebase: every feature gradually accumulates "if old format do X, if new format do Y" branches, removing the legacy branch becomes scary because callers everywhere depend on it. The isolated crate stays bounded - migration code is deleted on a schedule.
+Interweaved per-feature "if old format do X" checks rot every feature, and PreFlight runs before any daemon exists to call: `docs/design.md`, "Why this crate exists" and "Why a separate crate, not an HTTP service".

@@ -9,7 +9,7 @@ Use the host's canonical dev recompile action for an ordered host restart. Do no
 
 ## Source ownership
 
-- The trigger is the `qol dev` dashboard (ctrl+r, or Enter on the Tray row), which POSTs `/api/dev/recompile-self` (`tools/cli/src/dev_console/reload.rs`, `tools/cli/src/dev_server.rs`). Find the endpoint by searching for `recompile-self`; dashboard keys are not stable documentation.
+- The trigger is the `qol dev` dashboard, which POSTs `/api/dev/recompile-self` (`qol_conventions::dev_routes::RECOMPILE_SELF`, called from `tools/cli/src/dev_server.rs`). Find the endpoint by searching for `recompile-self`; the dashboard's keys HUD names the key, and keys are not stable documentation.
 - Trace the endpoint through the recompile service, restart scheduler, plugin-manager shutdown, daemon tracker, and process replacement code.
 - Read dev-link/build-state code to determine whether plugin binaries are rebuilt or merely restarted.
 - Read the running build's response/logs to confirm which path actually executed.

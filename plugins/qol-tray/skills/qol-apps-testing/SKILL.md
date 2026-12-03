@@ -16,7 +16,7 @@ Use this skill when the user asks to:
 
 ## Defaults
 
-- When the task changes code or tests, run the relevant tests by default unless the user explicitly says not to.
+- When the task changes code or tests, run the relevant tests by default unless the user explicitly says not to. In qol-monorepo they run in CI on the pull request, never on the user's machine (`qol-workflow:qol-monorepo-rules`, "CI builds and tests").
 - Prefer repo-native validation commands first when the project defines them.
 - Prefer testing pure helpers, reducers, validators, parsers, and planners over UI shells or thin wrappers.
 - For bug fixes, write the test for the expected behavior before changing implementation when practical.
@@ -44,7 +44,7 @@ Also: read `paths/mod.rs` (or whatever owns config/data path resolution) end-to-
 
 Both routes redirect every `paths::*` call (`legacy_config_dir`, `base_data_dir`, etc.) under the override. A service whose I/O goes through `crate::paths::*` is therefore e2e-testable from `tests/<feature>_e2e.rs` without a signature change, even when the function appears to take "no path parameter". Verify the path seam in source because names and locations may move.
 
-**Recorded miss:** A profile sync survey claimed `SyncService` needed a `config_root` injection because its storage helpers take no path argument. The existing path-root override already covered the calls. Lesson: a no-arg signature is not evidence of global coupling; verify the current path seam first.
+**Recorded miss:** a survey claimed `SyncService` needed a `config_root` injection because its storage helpers take no path argument, while the path-root override already covered those calls.
 
 **Rule:** if you cannot quote `path:line` for the missing seam, you have not finished the survey. Keep searching with `rg`. Do not generalise from "this function takes no path parameter" to "this code is coupled to global paths". Architecture verdicts without `path:line` citations are inadmissible.
 
@@ -77,16 +77,7 @@ If yes to any of the above, the change ships with a test even when Step 1 said "
 
 ### Step 3 - pick the test SHAPE
 
-Re-uses the picker in "Modern Rust testing toolkit" below. Quick recap:
-
-| Assertion shape | Pick |
-| --- | --- |
-| Single invariant, wide input space | `proptest` (commit regressions/) |
-| 2-10 exact-output rows | inline `let cases = [...]` table |
-| 10+ rows, need named cases / fixtures | `rstest` |
-| Rich/structured output that evolves | `insta` snapshot |
-| End-to-end behavioural contract | integration test (TempDir + fake) |
-| Large external corpus | `tests/fixtures/*` + `include_str!` |
+Use the picker in "When to pick which" below. An end-to-end behavioural contract is an integration test (TempDir + fake provider).
 
 ### Step 4 - grade the suite, then lift to STATIC where possible
 
@@ -238,7 +229,7 @@ PR #72 failed in the merge queue on 2026-10-07 this way: `a_working_modinfo_prob
 - Never give a production deadline a shorter value under `#[cfg(test)]`; it shortens the deadline for every test that expects success too. Take the deadline as a parameter: the test that expects the timeout passes a short one, every other caller passes the production value or at least 5 s.
 - Short waits stay fine when the test expects nothing to happen (`recv_timeout(50ms).is_err()`) or expects the timeout itself; load only makes those outcomes more certain.
 
-Enforced at write time by `check-qol-arch-code.cjs` in qol-project (filter 7), on test modules, `tests.rs` files and `tests/` paths, for new violations only.
+Enforced at write time by `check-qol-arch-code.cjs` in qol-project (its short-clock filter), on test modules, `tests.rs` files and `tests/` paths, for new violations only.
 Residual: deadlines passed through helper arguments or named constants other than a `#[cfg(test)]` twin, polling loops, `sleep`-then-assert checks and `wait_timeout` calls pass the guard; review catches those.
 
 ## Property tests must exercise production parameters
@@ -283,13 +274,13 @@ When adding tests in this workspace, default to:
 3. minimal integration tests only when unavoidable
 
 Before declaring test work complete:
-- Run the narrow test slice you changed first.
+- Run the narrow test slice you changed first (in qol-monorepo, read it from the CI run of the pull request).
 - Then run the project-required verification stack if the repo skill defines one.
 - Do not claim a Rust repo is green from `cargo test` alone when clippy or repo-native build commands are part of the normal workflow.
 
 ## Modern Rust testing toolkit
 
-Use the right tool for the assertion shape, not just the old habit. The crates below are verified state-of-the-art (context7, source reputation High) and supersede ad-hoc patterns:
+Use the right tool for the assertion shape, not just the old habit. The crates below supersede ad-hoc patterns:
 
 ### `insta` for snapshot tests
 
