@@ -44,6 +44,15 @@ Keep OS implementation files under `platform/<os>/`; keep cross-platform capture
 - External process arguments are structured and validated, never shell-concatenated.
 - Missing permissions, capture APIs, codecs, or tools produce actionable errors.
 
+## Incident flows and self-heal
+
+`src/capture/flow.rs` owns the `qol_log::incident` flows that catch a frozen daemon in prod builds (see "Incidents" in `qol-arch-code`).
+
+- The `screenshot` and `recording` flows start once the frozen frame is captured. A selection expects `selector-drawn` within 3 s, which the region selector marks on its first draw of the new generation. A presented screenshot preview expects `preview-drawn` within 2 s of `present`, after the capture is done. `area-chosen` and `file-saved` are reached but never budgeted, so a slow capture, encode or disk is never a miss.
+- The `ui-thread` flow beats every 1 s from a gpui task and misses after 5 s without a beat.
+- A miss writes an incident and heals by restarting the daemon (exit 75), at most once per 10 minutes per incident. Before it exits, the heal waits up to 30 s for a screenshot whose area was chosen to save, and stops and finalizes an active recording through `stop_recording_for_daemon_exit`.
+- A new path that cancels or fails a capture calls `cancel()` on its flow, or the watchdog reports a miss for a flow that ended on purpose.
+
 ## GPUI surface rules
 
 Preview, editor, pinned, and selector surfaces share the qol-gpui surface boundary.
