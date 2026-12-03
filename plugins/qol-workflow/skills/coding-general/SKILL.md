@@ -62,7 +62,6 @@ If uncertain about any answer, ASK the user before implementing. Do not guess.
 - Max 50 lines per function - split beyond this only if it creates a genuinely reusable abstraction. The hard rule is "do one thing", not a line count.
 - No shallow files (10-30 lines) - think about where the code belongs and colocate with related logic
 - No deep files (200+ lines) unless it's a library/utility with a cohesive purpose - split by concern otherwise
-- Nesting is acceptable - for+if, match in loop, early returns are fine. Extract helpers only when it genuinely clarifies intent or creates reusable logic.
 - Avoid shallow extractions - don't create single-use helpers where inline is equally clear. Three similar lines is better than a premature abstraction.
 - Never over-split - a single-use function referenced once that just wraps 3-5 lines adds indirection without value. Inline it. Splitting should reduce complexity, not scatter it.
 - Clean interfaces - public APIs should be obvious and hard to misuse. Internal complexity is fine if the interface is clean.

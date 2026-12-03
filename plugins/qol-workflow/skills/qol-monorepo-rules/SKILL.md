@@ -17,7 +17,9 @@ commit to its `main` unless the user explicitly asks for a direct-to-main change
 or approves one when asked.
 
 qol-skills is the exception: commit skill, hook, and plugin edits direct to
-`main` in its main clone, with no worktree and no pull request.
+`main` in its main clone, with no worktree and no pull request, and push them
+without asking, since the marketplace cache only picks up a pushed commit
+(`marketplace-publishing`).
 
 Issues and ADRs remain opt-in. Mechanics: `qol-workflow:git-trees`.
 
@@ -217,5 +219,6 @@ denies, its incidents and what it misses: `references/guards.md`.
 ## No pushing to main unless asked
 
 Pushing a qol-monorepo worktree branch to open or update its pull request is
-part of the delivery and needs no separate ask. Push to `main` only when
-explicitly told.
+part of the delivery and needs no separate ask. Push qol-monorepo `main` only
+when explicitly told. qol-skills `main` is the exception above: its direct
+commits are pushed without asking.

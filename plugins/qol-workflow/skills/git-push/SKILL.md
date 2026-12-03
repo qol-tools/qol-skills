@@ -46,15 +46,11 @@ start over.
 
 Squash only unpushed commits. Once a commit is on the remote, it stays.
 
-## Never push without an explicit ask
+## When to push
 
-Never run `git push` or another remote-affecting git command unless the user explicitly asked for a push in the current turn. A request to commit is not a request to push.
+In qol-tools repositories and qol-skills, `qol-workflow:qol-monorepo-rules` owns when to push: a branch is pushed to open or update its pull request without asking, qol-skills direct-to-main commits are pushed without asking, and qol-monorepo `main` is pushed only when the user explicitly asks.
 
-Pushing a branch to open or update its pull request needs no separate ask (`qol-workflow:qol-monorepo-rules`, "Never ask whether to push or open a pull request"); a push to `main` always does.
-
-An explicit combined request such as "commit and push" authorizes both operations in the same turn. Keep them as separate commands and verify the commit before pushing; do not require another user round trip between them.
-
-This applies to every repository in the qol-tools workspace.
+In a repository whose own rules say never to push without an explicit ask, never run `git push` or another remote-affecting git command unless the user explicitly asked for a push in the current turn. A request to commit is not a request to push there, and an explicit combined request such as "commit and push" authorizes both operations in the same turn. Keep them as separate commands and verify the commit before pushing; do not require another user round trip between them.
 
 ## Mandatory Rule
 
@@ -70,7 +66,7 @@ driver with a manual lockfile conflict resolution.
 
 ## Match the checkout to the branch
 
-- Direct-to-`main` work happens only on an explicit ask, belongs in the main clone, and may be pushed from there when requested.
+- Direct-to-`main` work belongs in the main clone and is pushed from there. In qol-monorepo it happens only on an explicit ask; in qol-skills it is the default route.
 - Feature branches belong in worktrees. Follow `git-trees` for creation and delivery.
 - Never push a worktree branch directly to `main`. Deliver it through the documented squash route in the main clone.
 - If a main clone is unexpectedly on a feature branch, follow the `git-trees` recovery flow instead of normalizing the mistake.
