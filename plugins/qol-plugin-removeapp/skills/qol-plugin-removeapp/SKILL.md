@@ -9,8 +9,7 @@ Remove App uninstalls an application and its leftovers. It is a destructive plug
 
 ## Contract sources
 
-- `plugin.toml` owns actions, exported launcher shortcuts, declared capabilities, platform availability, and release artifacts.
-- `Cargo.toml` owns target-scoped dependencies.
+Contract files follow `qol-project:qol-shared-libs`, section "Plugin contract ownership". Remove App has no `qol-runtime.toml`: its settings name no runtime action, query or stream.
 
 Installed-app inventory comes from the shared apps library, not from a plugin-local scanner.
 
@@ -18,7 +17,9 @@ Installed-app inventory comes from the shared apps library, not from a plugin-lo
 
 | Path | Responsibility |
 |---|---|
+| `src/main.rs`, `src/lib.rs` | Thin process boundary and module composition. |
 | `src/cli/` | Headless command surface and doctor registration. |
+| `src/config/` | Typed settings read from `qol-config.toml`. |
 | `src/core/` | Removal domain: leftover kinds, plan, outcome, disposal, and the identity snapshot. |
 | `src/core/classify.rs` | Attribution of a leftover to an owning bundle id and the resulting disposal. |
 | `src/core/guards.rs` | Package-manager facts: manager, scope, status, index, and the guards derived from them. |
@@ -35,7 +36,7 @@ Three independent mechanisms keep removal safe. Weakening any one of them is a c
 
 **Package-manager guards.** An app installed through a package manager must be uninstalled through that manager. The package index answers who owns the app and at what scope; the guards derived from it gate what the plan may touch directly. Deleting a managed app's files behind its manager's back leaves the manager believing the app is still installed.
 
-**Identity recheck.** The plan captures an identity snapshot per path - existence, file kind, length, modification time, device and inode, file name, canonical parent, and whether any ancestor is a symlink - and re-verifies it immediately before disposal. If anything moved, changed, or was replaced between planning and confirmation, that path is no longer the thing the user approved. This is the time-of-check-to-time-of-use guard; a plan is not a licence to delete later.
+**Identity recheck.** The plan captures an identity snapshot per path (`IdentitySnapshot` in `src/core/mod.rs`: existence, file kind, length, modification time, device and inode, file name, canonical parent, and whether any ancestor is a symlink) and re-verifies it immediately before disposal. If anything moved, changed, or was replaced between planning and confirmation, that path is no longer the thing the user approved. This is the time-of-check-to-time-of-use guard; a plan is not a licence to delete later.
 
 Protected apps and running apps are separate concerns from all three: protection excludes an app entirely, and a running app is quit and awaited before its files are touched.
 
@@ -49,7 +50,7 @@ Protected apps and running apps are separate concerns from all three: protection
 
 **Change the UI:** keep it keyboard-first, and keep the confirmation surface honest about total size and what will be removed.
 
-**Settings:** `qol-config.toml` declares only `[window] title_bar = true`, the "System title bar" switch, read when the window opens. Opening it again after the window manager closed it builds a new window, since only Escape quits the process.
+**Settings:** `qol-config.toml` holds how the window looks, such as the "System title bar" switch, read when the window opens. Opening it again after the window manager closed it builds a new window, since only Escape quits the process.
 
 ## Invariants
 
@@ -59,8 +60,8 @@ Protected apps and running apps are separate concerns from all three: protection
 - Protected apps are never planned for removal.
 - A running app is quit and awaited before removal proceeds.
 - Per-path failures are collected and reported; one failure does not abort the outcome or hide what was already removed.
-- Doctor is read-only and never plans or performs a removal.
+- Doctor is read-only (`qol-project:qol-arch-code`, section "Headless CLI contract") and never plans or performs a removal.
 
 ## Verification
 
-Run format, build, Clippy with warnings denied, and tests, plus `cargo run -q -p qol -- check`. Compile every manifest-declared target. Attribution, guards, and identity-snapshot logic must be covered against temporary fixtures rather than real applications. When a test recreates a path to prove the recheck rejects it, force a genuinely distinct inode - a filesystem that reuses inodes after remove-and-recreate will otherwise make the recheck look like it passed.
+The checks in `qol-project:qol-arch-code`, section "Verification matrix", and `qol check` run in CI for every target `plugin.toml` declares (`qol-workflow:qol-monorepo-rules`, section "CI builds and tests"). Attribution, guards, and identity-snapshot logic must be covered against temporary fixtures rather than real applications. When a test recreates a path to prove the recheck rejects it, force a genuinely distinct inode - a filesystem that reuses inodes after remove-and-recreate will otherwise make the recheck look like it passed.
