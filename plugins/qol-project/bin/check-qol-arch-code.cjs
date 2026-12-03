@@ -58,6 +58,7 @@ const quotes = require('./qol-quote-guard.cjs');
 const heals = require('./qol-heal-guard.cjs');
 const motion = require('./qol-motion-guard.cjs');
 const framePeriods = require('./qol-frame-period-guard.cjs');
+const ignoredResults = require('./qol-ignored-result-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
 const serde = require('./rust-serde.cjs');
 const toml = require('./toml-lite.cjs');
@@ -1649,6 +1650,17 @@ comes from qol_frame_pacing; vendor/gpui and libs/frame-pacing own the numbers.`
     },
 ];
 
+const IGNORED_RESULT_RULE = {
+    guard: ignoredResults,
+    title: 'ignored result violation',
+    lead: 'This edit counts calls whose result it drops as successes:',
+    fix: `The loop awaits a call and throws its value away, then returns how many items
+it looped over, so a call that failed by returning undefined, false or an error
+value is reported as done. Keep the result and count only the calls that
+succeeded, or report the ones that failed.`,
+    reference: 'Enforcement: ignored result guard',
+};
+
 function blockAddedCode(filePath, rule, violations) {
     lintMode.report(process.stderr, `qol-arch-code ${rule.title} in ${filePath}.
 
@@ -1761,6 +1773,13 @@ function evaluate(payload) {
     const brokenQuotes = findBrokenQuotes(tool, input, filePath);
     if (brokenQuotes.length > 0 && !consumeBypass(cwd, filePath, basename)) {
         blockQuotes(filePath, brokenQuotes);
+        return 2;
+    }
+
+    const scriptContent = filePath.endsWith('.rs') ? '' : extractNewContent(tool, { ...input, file_path: filePath });
+    const ignoredResultViolations = scriptContent ? ignoredResults.newViolations(filePath, readBaseline(filePath), scriptContent) : [];
+    if (ignoredResultViolations.length > 0 && !consumeBypass(cwd, filePath, basename)) {
+        blockAddedCode(filePath, IGNORED_RESULT_RULE, ignoredResultViolations);
         return 2;
     }
 

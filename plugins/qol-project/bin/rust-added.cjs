@@ -40,4 +40,4 @@ function formatViolations(violations) {
     return violations.map(violation => `  line ${violation.line}: ${violation.text}`).join('\n');
 }
 
-module.exports = { lineAt, repoPath, addedViolations, treeViolations, formatViolations };
+module.exports = { lineAt, repoPath, fresh, addedViolations, treeViolations, formatViolations };
