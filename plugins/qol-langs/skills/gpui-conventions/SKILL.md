@@ -5,154 +5,46 @@ description: Use when writing gpui UI code in this workspace. Verified workspace
 
 # GPUI Knowledge Base
 
-Bespoke documentation for gpui, built through hands-on exploration.
+Workspace patterns and gotchas for the GPUI selected by Cargo, built through
+hands-on exploration. For the generic API, read the selected gpui source and
+its docs. Two workspace owners come first:
+
+- Windows open through the `qol-gpui` kit (`Surface`, the ghost layer, toasts),
+  never through `cx.open_window` or `Bounds::centered(None, ..)` in a plugin:
+  `qol-project:qol-plugin-gpui-surfaces`, enforced by qol-arch-code's
+  active-monitor guard.
+- Every colour, size, spacing, text style, hover and shadow comes from the kit
+  and the theme, never `rgb(0x..)`, rem helpers such as `.gap_2()` or
+  `.text_size`: `qol-project:qol-gpui-theme`, enforced by the design guard.
 
 ## Resources
 
 - [gpui.rs](https://www.gpui.rs/) - Official site
 - [docs.rs/gpui](https://docs.rs/gpui) - API docs
-- [Zed gpui crate](https://github.com/zed-industries/zed/tree/main/crates/gpui) - Source of truth
-- [WindowOptions docs](https://docs.rs/gpui/latest/gpui/struct.WindowOptions.html)
+- [Zed gpui crate](https://github.com/zed-industries/zed/tree/main/crates/gpui) - upstream source
+- The workspace builds a patched copy: `[patch]` in the root `Cargo.toml` names it, and that copy is what to source-check.
 
 ## Project Setup
 
 Copy the GPUI dependency declarations from the nearest maintained workspace
 consumer, preferably `libs/gpui/Cargo.toml`. `Cargo.toml` and `Cargo.lock`
-own the selected versions; do not pin a second copy in this skill.
+own the selected versions; do not pin a second copy in this skill. The Linux
+system packages GPUI needs are the ones CI installs in
+`.github/actions/rust-setup/action.yml`.
 
-Requires: Rust stable, macOS or Linux.
+## Lists, focus and resizing
 
-### Linux Dependencies (Ubuntu/Debian)
-
-```bash
-sudo apt install gcc g++ libasound2-dev libfontconfig-dev libwayland-dev \
-    libx11-xcb-dev libxkbcommon-x11-dev libssl-dev libzstd-dev libvulkan1 \
-    libgit2-dev make cmake clang mold libstdc++-14-dev
-```
-
-## Minimal Window
-
-```rust
-use gpui::*;
-
-actions!(launcher, [Quit]);
-
-struct MyView;
-
-impl Render for MyView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .bg(rgb(0x1e1e2e))
-            .child("Hello gpui")
-    }
-}
-
-fn main() {
-    Application::new().run(|cx: &mut App| {
-        cx.bind_keys([KeyBinding::new("escape", Quit, None)]);
-        cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
-
-        let bounds = Bounds::centered(None, size(px(600.), px(42.)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: None,
-            focus: true,
-            ..Default::default()
-        };
-
-        cx.open_window(options, |_, cx| cx.new(|_| MyView)).unwrap();
-        cx.activate(true);
-    });
-}
-```
-
-## Core Concepts
-
-### App (cx)
-
-Top-level application context in `run()` callback. Used to:
-
-- Create views: `cx.new(|_| MyView)`
-- Open windows: `cx.open_window(options, |window, cx| { ... })`
-- Bind keys: `cx.bind_keys([...])`
-- Register actions: `cx.on_action(|action, cx| { ... })`
-
-### Context<T>
-
-View-specific context passed to `render()`. Used for state updates and notifications.
-
-### Window
-
-Passed to `render()`. Used for window operations like `window.resize()`.
-
-### Render trait
-
-Views implement this to draw UI:
-
-```rust
-impl Render for MyView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().child("content")
-    }
-}
-```
-
-## Styling (Tailwind-like)
-
-Chain methods on elements:
-
-```rust
-div()
-    .flex()              // display: flex
-    .flex_col()          // flex-direction: column
-    .gap_2()             // gap: 0.5rem (2 * 0.25rem)
-    .p_4()               // padding: 1rem
-    .px_2()              // padding-x: 0.5rem
-    .bg(rgb(0x1e1e2e))   // background color
-    .text_color(white()) // text color
-    .rounded_md()        // border-radius
-    .shadow_lg()         // box-shadow
-    .w(px(600.))         // width: 600px
-    .h(px(42.))          // height: 42px
-    .size_full()         // width: 100%, height: 100%
-```
-
-## Text Input
-
-Use `qol_gpui::text_edit::{TextField, TextFieldElement}` (see Shared plugin
-surfaces below). The workspace has no component-library dependency.
-
-## List Rendering
-
-Lists are gpui-native: a `div().id(..).overflow_y_scroll()` container with
-plugin-owned rows and selection. Keep the keyboard selection in view with
-`qol_gpui::scroll_list::SelectionScroll` (used by launcher and cli-sessions).
-Keyboard navigation is an `on_key_down` handler on the focused view; see
-Low-Level Patterns.
-
-## Focus Management
-
-GPUI uses `FocusHandle` to track focus. The view owns its handle, implements
-`Focusable`, and calls `.track_focus(&self.focus_handle)` on its root element;
-see Low-Level Patterns.
-
-## Window Resize
-
-Resize the window based on content (e.g., search results).
-
-```rust
-fn update_window_height(&self, item_count: usize, window: &mut Window) {
-    let item_height = 24.0;
-    let input_height = 40.0;
-    let max_height = 400.0;
-    
-    let content_height = input_height + (item_count as f32 * item_height);
-    let new_height = content_height.min(max_height);
-    
-    window.resize(size(px(300.0), px(new_height)));
-}
-```
+- Lists are gpui-native: a `div().id(..).overflow_y_scroll()` container with
+  view-owned rows and selection. Keep the keyboard selection in view with
+  `qol_gpui::scroll_list::SelectionScroll`; the scroll cue and bar are
+  `kit.scroll_cue` (`qol-project:qol-gpui-theme`, component register).
+  Keyboard navigation is an `on_key_down` handler on the focused view.
+- A view that takes focus owns its `FocusHandle`, implements `Focusable`, and
+  calls `.track_focus(&self.focus_handle)` on its root element (Low-Level
+  Patterns below).
+- A panel resizes itself only through the surface kit, never a bare
+  `window.resize`: `qol-project:qol-plugin-gpui-surfaces`, the paragraph on
+  sizes the panel did not ask for.
 
 ## State Updates
 
@@ -168,60 +60,13 @@ self.results.update(cx, |results, cx| {
 
 ## Testing
 
-### Setup
+Enable GPUI's `test-support` feature at the version the workspace selects;
+`Cargo.toml` and `Cargo.lock` own versions. Builds and tests run in CI
+(`qol-workflow:qol-monorepo-rules`, "CI builds and tests").
 
-Enable GPUI's test-support feature using the version selected by the workspace,
-and copy the property-test dependency declaration from a maintained workspace
-consumer. `Cargo.toml` and `Cargo.lock` own versions.
-
-### Property-Based Testing (Primary Approach)
-
-We use property-based testing to automatically generate hundreds of test cases. Define properties that must always hold,
-and proptest generates random inputs to verify them.
-
-```rust
-use proptest::prelude::*;
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(200))]
-
-    #[test]
-    fn prop_filter_matches_contain_query(
-        query in "[a-zA-Z0-9]{0,20}",
-        items in prop::collection::vec("[a-zA-Z0-9]{1,30}", 0..50)
-    ) {
-        let mut delegate = FilterDelegate::new(items);
-        delegate.filter(&query);
-
-        for item in &delegate.matches {
-            prop_assert!(item.to_lowercase().contains(&query.to_lowercase()));
-        }
-    }
-
-    #[test]
-    fn prop_nav_selection_always_in_bounds(
-        item_count in 1usize..100,
-        moves in prop::collection::vec(prop::bool::ANY, 0..200)
-    ) {
-        let mut state = ListNavState::new(item_count);
-        for go_down in moves {
-            if go_down { state.move_down(); } else { state.move_up(); }
-            prop_assert!(state.selected <= state.max_index);
-        }
-    }
-}
-```
-
-**Properties we test:**
-
-- Filter results always contain the query
-- Filter results are a subset of original items
-- Empty query returns all items
-- Case insensitivity (upper/lower queries match same items)
-- Navigation selection stays within bounds after any move sequence
-- Reversibility (N downs + N ups = original position)
-- Window height caps at maximum
-- Combined filter + nav stays in filtered bounds
+Test shape (property tests first, tables for exact outputs, no smoke tests) is
+`qol-tray:qol-apps-testing`. Keep GPUI logic testable without GPUI: filters,
+navigation state and height caps are pure functions with property tests.
 
 ### Headless UI Testing (Minimal)
 
@@ -256,13 +101,8 @@ fn test_keystrokes_captured(cx: &mut TestAppContext) {
 }
 ```
 
-### Running Tests
-
-```bash
-cargo test                           # All tests
-cargo test prop_                     # Only property tests
-cargo test --test integration_tests  # Integration test file
-```
+Test code may open windows directly; the active-monitor guard reads production
+code under `src/` only.
 
 ## Shared plugin surfaces
 
@@ -346,7 +186,7 @@ paths, and a previous one had to be removed after it broke a running desktop.
 Verify these paths through the runtime tracer (`qol trace`) instead: it reads the
 real `_NET_WM_WINDOW_OPACITY`, map state, and ghost role of every popup window
 without mutating session state. Pure geometry (placement, monitor math) stays in
-ordinary unit tests like `tests/placement.rs`.
+ordinary unit tests like `libs/gpui/tests/placement.rs`.
 
 ## Gotchas (learned the hard way)
 
@@ -397,19 +237,18 @@ observed and rendered viewport to match the target size, render the root at
 that bounds epoch, and observe an `on_next_frame` marker covering that render
 before restoring native opacity. Keep requesting frames while waiting for
 those states; keep the wait bounded and fail closed. A post-reveal repaint is
-useful but is not readiness evidence. Verify `SURFACE_REVEAL
-phase=frame-ready` reports `layout_confirmed=true viewport_ready=true
-fresh_frame=true content_rendered=true` and matching `expected`, `observed`,
-and `rendered` sizes before `phase=revealed shown=true`. Exercise cold,
-retained, and cross-plugin resize paths only in the compositor-backed Mint VM,
-never by driving the developer's desktop. Whenever the selected GPUI revision
-changes, source-check its X11 `ConfigureNotify` path and repeat the
-compositor-backed verification before trusting reveal behavior.
+useful but is not readiness evidence. The `SURFACE_REVEAL` evidence that
+proves a reveal, and where to run it, is `qol-project:qol-plugin-gpui-surfaces`,
+"Verifying". Whenever the selected GPUI revision changes, source-check its X11
+`ConfigureNotify` path and repeat that verification before trusting reveal
+behavior.
 
 ### Multi-monitor is broken on Linux
 
-gpui reports one merged virtual screen (e.g. 4480x1440 for dual monitors). Use `xrandr --current` to get real
-per-monitor geometry, then `xdotool getactivewindow getwindowgeometry --shell` to find which monitor has focus.
+gpui reports one merged virtual screen for several monitors. Never read gpui's
+displays for placement: take the monitor from `qol_gpui::monitor`
+(`MonitorTracker`), as the active-monitor invariant in
+`qol-project:qol-plugin-gpui-surfaces` says.
 
 ### Blur fires immediately on PopUp windows
 
@@ -496,15 +335,10 @@ the `Path`.
 
 ### Borderless Popup Window
 
-```rust
-WindowOptions {
-    titlebar: None,
-    window_decorations: Some(WindowDecorations::Client),
-    kind: WindowKind::PopUp,
-    focus: true,
-    ..Default::default()
-}
-```
+Popup window options and native chrome belong to the kit (`qol_gpui::popup_window`,
+`SurfaceKind`); a plugin never builds them. A `WindowKind::PopUp` cannot take
+keys on Linux, which is why interactive surfaces are `Normal` there
+(`qol-project:qol-plugin-gpui-surfaces`, invariants).
 
 ### Focusable Trait
 
@@ -521,11 +355,7 @@ impl Focusable for MyView {
 ### Manual Focus
 
 ```rust
-cx.open_window(options, |window, cx| {
-    let view = cx.new(|cx| MyView::new(cx));
-    window.focus(&view.focus_handle(cx));  // 1 arg only
-    view
-})
+window.focus(&view.focus_handle(cx));  // 1 arg only
 ```
 
 ### Key Handling on Elements
