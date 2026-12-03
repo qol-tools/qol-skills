@@ -7,6 +7,15 @@ description: Use when you debug whether a qol-tray or plugin change reached the 
 
 Use the host's canonical dev recompile action for an ordered host restart. Do not manually kill supervised plugin processes unless source inspection proves the host restart path cannot perform the required cleanup.
 
+A SessionStart hook injects the block below in qol-* trees; `~/.claude/.qol-tray-recompile-reminder-off` silences it.
+
+<!-- inject:start -->
+[qol-tray-dev-recompile] Before blaming or clearing stale code after a qol-tray dev recompile:
+- `POST /api/dev/recompile-self` builds only qol-tray and qol-tray-doctor. The `qol dev` dashboard's full recompile also posts `/api/dev/reload`, which rebuilds the stale dev-linked plugins; a tray-only recompile does not.
+- The restart kills every plugin daemon and respawns it from the binary on disk: the worktree `target/` for a dev link, the installed copy otherwise. A failed or skipped plugin build respawns the old binary.
+- A respawn is not a rebuild: check `/proc/<pid>/exe` and the plugin's build fingerprint before calling a daemon fresh. Never pkill plugin processes; restart through the dashboard or the endpoint.
+<!-- inject:end -->
+
 ## Source ownership
 
 - The trigger is the `qol dev` dashboard, which POSTs `/api/dev/recompile-self` (`qol_conventions::dev_routes::RECOMPILE_SELF`, called from `tools/cli/src/dev_server.rs`). Find the endpoint by searching for `recompile-self`; the dashboard's keys HUD names the key, and keys are not stable documentation.

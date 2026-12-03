@@ -1,18 +1,14 @@
 #!/usr/bin/env node
-/*
- * SessionStart hook: inject the qol-tray dev-recompile context so the agent
- * never gets confused about whether daemons are stale, whether qol-tray is
- * the freshly-built binary, or whether to run pkill manually.
- *
- * Output is consumed by Claude Code as additionalContext via the documented
- * hookSpecificOutput JSON format.
- */
-
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
+const BLOCK = /<!-- inject:start -->\s*([\s\S]*?)\s*<!-- inject:end -->/;
+const FLAG = '.qol-tray-recompile-reminder-off';
+const SKILL = path.join(__dirname, '..', 'skills', 'qol-tray-dev-recompile', 'SKILL.md');
 
 function sessionCwd() {
     try {
@@ -22,22 +18,27 @@ function sessionCwd() {
     }
 }
 
-if (!QOL_PATH_COMPONENT.test(sessionCwd())) process.exit(0);
+function silenced(env = process.env, home = os.homedir()) {
+    const dirs = [env.CLAUDE_CONFIG_DIR, path.join(home, '.claude')].filter(Boolean);
+    return dirs.some((dir) => fs.existsSync(path.join(dir, FLAG)));
+}
 
-const CONTEXT = `qol-tray dev-restart cheat sheet (load before any qol-tray daemon analysis):
-- Recompile is triggered from the qol dev dashboard (ctrl+r, or Enter on the Tray row), which POSTs /api/dev/recompile-self. No in-app Recompile button exists.
-- One recompile = full teardown: kill_all_plugin_processes -> stop_plugin_daemons (daemon_lifecycle begin_stop/finish_stops) -> manager.plugins.clear -> daemon_tracker registry::clear_all -> kill_orphan_daemons (skips pids registered under the runtime dir's detached/, such as CLI Sessions park runners) -> exec_restart(staged qol-tray binary).
-- Net effect: every plugin daemon (plugin-lights, plugin-alt-tab, plugin-launcher, ...) dies, qol-tray execs the freshly-built binary in place, and daemons get respawned fresh.
-- DO NOT speculate about stale daemons or run pkill -f plugin-* if the user said they recompiled. The recompile already handled it.
-- Recompile does NOT touch plugin config files, the dongle, sync state, or rebuild plugin binaries; only the qol-tray binary is rebuilt.
-- Full skill: qol-tray:qol-tray-dev-recompile.`;
+function reminderText(skillPath = SKILL) {
+    try {
+        return BLOCK.exec(fs.readFileSync(skillPath, 'utf8'))?.[1] ?? '';
+    } catch {
+        return '';
+    }
+}
 
-const out = {
-    hookSpecificOutput: {
-        hookEventName: 'SessionStart',
-        additionalContext: CONTEXT,
-    },
-};
+function main() {
+    if (!QOL_PATH_COMPONENT.test(sessionCwd()) || silenced()) return;
+    const context = reminderText();
+    if (!context) return;
+    const out = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } };
+    process.stdout.write(`${JSON.stringify(out)}\n`);
+}
 
-process.stdout.write(JSON.stringify(out) + '\n');
-process.exit(0);
+module.exports = { reminderText, silenced, BLOCK, FLAG };
+
+if (require.main === module) main();
