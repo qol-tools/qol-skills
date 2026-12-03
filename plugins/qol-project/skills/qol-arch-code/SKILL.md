@@ -100,7 +100,8 @@ Every crate's `src/` root is a composition layer. Keep public facades and requir
 Rules for every Rust crate:
 
 - A module with children uses `name/mod.rs`. Do not combine `name.rs` with a sibling `name/` directory.
-- Within one `platform/` directory, use either flat OS modules or directory-backed OS modules uniformly. Never mix the two forms. When one OS adapter grows a second file, every sibling in that directory converts to the directory form in the same commit, even the ones that stay a single small file.
+- Within one `platform/` directory, use either flat OS modules or directory-backed OS modules uniformly. Never mix the two forms. The `fallback` or `unsupported` adapter counts as an OS module. When one OS adapter grows a second file, every sibling in that directory converts to the directory form in the same commit, even the ones that stay a single small file.
+- A module that some but not all OS adapters of one `platform/` directory share, gated `#[cfg(any(...))]` on those OSes, sits in that `platform/` directory beside them under a name that says what it does. Code that every OS uses belongs in the capability, outside `platform/`.
 - Do not create catch-all `common/`, `helper(s)/`, or `util(s)/` source directories. Name the capability or architecture boundary that owns the code.
 - Make ownership refactors path-only first. Repair module wiring and stable facade re-exports, verify behavior, and review semantic changes separately.
 - Before moving code, derive the inventory from the source tree and module declarations. Do not copy a file list or count into a skill as maintained truth.
