@@ -718,7 +718,7 @@ This skill ships with a Claude Code PreToolUse hook (`bin/check-qol-arch-code.cj
 
 - Rust implementation modules directly under a plugin's `src/` root. Only `main.rs`, `lib.rs`, and optional `cli.rs` live there.
 - `name.rs` + `name/` module hybrids in any Rust crate. Modules with children use `name/mod.rs`.
-- Mixed flat and directory-backed OS module forms within one `platform/` directory.
+- Mixed flat and directory-backed OS module forms within one `platform/` directory, `fallback` and `unsupported` included.
 - Files under catch-all Rust source directories named `common`, `helper(s)`, or `util(s)`.
 - Rust implementation modules at the qol-tray source root; only `main.rs` and `lib.rs` are accepted.
 - `compile_error!(...)` anywhere.

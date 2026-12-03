@@ -296,6 +296,39 @@ test('blocks mixed flat and directory OS module forms', () => {
     assert.match(r.stderr, /cannot mix flat OS modules/);
 });
 
+test('counts fallback and unsupported adapters in the platform module form', () => {
+    const cases = [
+        ['src/platform/fallback.rs', 'linux', 'dir'],
+        ['src/platform/unsupported.rs', 'windows', 'dir'],
+        ['src/platform/fallback.rs', 'unix', 'dir'],
+        ['src/platform/fallback/mod.rs', 'linux.rs', 'file'],
+        ['src/platform/linux/mod.rs', 'fallback.rs', 'file'],
+    ];
+    for (const [target, sibling, kind] of cases) {
+        const fixture = fixtureCratePath(target);
+        const siblingPath = path.join(fixture.crateRoot, 'src', 'platform', sibling);
+        if (kind === 'dir') fs.mkdirSync(siblingPath, { recursive: true });
+        else fs.writeFileSync(siblingPath, 'pub struct Platform;\n');
+        const r = run({
+            tool_name: 'Write',
+            tool_input: { file_path: fixture.file, content: 'pub struct Platform;\n' },
+        });
+        assert.equal(r.exitCode, 2, `${target} beside ${sibling}`);
+        assert.match(r.stderr, /cannot mix flat OS modules/);
+    }
+});
+
+test('allows a flat module shared by some adapters beside OS directories', () => {
+    const fixture = fixtureCratePath('src/platform/unix.rs');
+    fs.mkdirSync(path.join(fixture.crateRoot, 'src', 'platform', 'linux'), { recursive: true });
+    fs.mkdirSync(path.join(fixture.crateRoot, 'src', 'platform', 'fallback'), { recursive: true });
+    const r = run({
+        tool_name: 'Write',
+        tool_input: { file_path: fixture.file, content: 'pub fn shared() {}\n' },
+    });
+    assert.equal(r.exitCode, 0, r.stderr);
+});
+
 test('blocks new files in catch-all plugin source directories', () => {
     const { file } = fixturePluginPath('src/utils/paths.rs');
     const r = run({

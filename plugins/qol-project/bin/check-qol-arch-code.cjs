@@ -73,6 +73,8 @@ const PLUGIN_ROOT_RUST_FILES = new Set(['main.rs', 'lib.rs', 'cli.rs']);
 const QOL_TRAY_ROOT_RUST_FILES = new Set(['main.rs', 'lib.rs']);
 const CATCH_ALL_SOURCE_DIRS = new Set(['common', 'helper', 'helpers', 'util', 'utils']);
 const OS_MODULE_NAMES = new Set(rustCfg.TARGETS);
+const PLATFORM_ADAPTER_NAMES = new Set([...rustCfg.TARGETS, 'fallback', 'unsupported']);
+const PLATFORM_DIRECTORY_NAMES = new Set([...PLATFORM_ADAPTER_NAMES, 'unix']);
 const TARGET_OS_NAMES = rustCfg.TARGETS;
 const WEB_ASSET_EXTENSIONS = new Set([
     '.css',
@@ -194,16 +196,16 @@ function findMixedPlatformShape(filePath, sourceRoot) {
     const platformDir = path.join(sourceRoot, ...parts.slice(0, platformIndex + 1));
     const child = parts[platformIndex + 1];
     const flatName = path.extname(child) === '.rs' ? path.basename(child, '.rs') : null;
-    const shape = flatName && OS_MODULE_NAMES.has(flatName)
+    const shape = flatName && PLATFORM_ADAPTER_NAMES.has(flatName)
         ? 'flat'
-        : OS_MODULE_NAMES.has(child)
+        : PLATFORM_DIRECTORY_NAMES.has(child) && parts.length > platformIndex + 2
             ? 'directory'
             : null;
     if (!shape) return null;
 
-    const conflicts = [...OS_MODULE_NAMES]
-        .map(name => shape === 'flat' ? path.join(platformDir, name) : path.join(platformDir, `${name}.rs`))
-        .filter(candidate => isDirectory(candidate) || fs.existsSync(candidate));
+    const conflicts = shape === 'flat'
+        ? [...PLATFORM_DIRECTORY_NAMES].map(name => path.join(platformDir, name)).filter(isDirectory)
+        : [...PLATFORM_ADAPTER_NAMES].map(name => path.join(platformDir, `${name}.rs`)).filter(candidate => fs.existsSync(candidate));
     if (conflicts.length === 0) return null;
     return { kind: 'mixed-platform-shape', conflicts, platformDir };
 }
