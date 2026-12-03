@@ -9,18 +9,14 @@ QoL Voice transcribes speech and routes completed turns to live terminal session
 
 ## Contract sources
 
-- `plugin.toml` owns actions, daemon metadata, declared capabilities, config scoping, platform availability, and release artifacts.
-- `qol-config.toml` owns settings sections, fields, and defaults.
-- `qol-runtime.toml` owns the runnable action contract.
-- `Cargo.toml` owns target-scoped native and model dependencies.
-
-Config scoping is part of the manifest contract: settings that describe this machine's hardware or its routing target are device-scoped rather than synced, so a synced profile cannot point one machine at another machine's microphone or terminal. Read the declared scopes before adding a field.
+Contract files follow `qol-project:qol-shared-libs`, section "Plugin contract ownership". Config scoping (`[config.scope]` in `plugin.toml`) is part of the manifest contract: settings that describe this machine's hardware or its routing target are device-scoped rather than synced, so a synced profile cannot point one machine at another machine's microphone or terminal. Read the declared scopes before adding a field.
 
 ## Source ownership
 
 | Path | Responsibility |
 |---|---|
 | `src/cli/` | Headless command surface and doctor registration. |
+| `src/config/` | Typed config loading. |
 | `src/audio/` | Audio format, encoding, and frame types. |
 | `src/listen/` | Capture, device probing, utterance segmentation, and drop accounting. |
 | `src/transcribe/` | Engine-neutral provider registry, descriptors, capabilities, and the session trait. |
@@ -63,15 +59,15 @@ Local and remote providers are not interchangeable in privacy terms. A remote pr
 - Observations are validated against session and sequence before they touch state.
 - Providers are selected through the registry by capability, never named directly by consumers.
 - Audio leaves the machine only through an explicitly configured remote provider.
-- Device- and routing-scoped settings stay device-scoped so a synced profile cannot retarget another machine; `recognition.provider` and `recognition.websocket_endpoint` are among them, so a synced profile cannot send dictation audio elsewhere, and a websocket endpoint outside this machine must be `wss://` (`ws://` is accepted for 127.0.0.1, ::1 and localhost only).
+- Device- and routing-scoped settings stay device-scoped so a synced profile cannot retarget another machine; the recognition provider and websocket endpoint are among them, so a synced profile cannot send dictation audio elsewhere, and a websocket endpoint outside this machine must be `wss://` (`ws://` is accepted for loopback only; `require_secure_off_loopback` in `src/transcribe/websocket/mod.rs`).
 - Failures are typed and actionable - a missing microphone, an unavailable model, and an unreachable service are distinguishable.
 - Doctor is read-only: it reports capability and probes only what is configured, and never captures or transmits audio.
-- CLI Sessions owns terminal dashboard and attention policy; neither plugin becomes the other's runtime broker.
+- CLI Sessions owns the terminal dashboard and attention policy (`qol-plugin-cli-sessions:qol-plugin-cli-sessions`); neither plugin becomes the other's runtime broker.
 
 ## Verification
 
-Run format, build, Clippy with warnings denied, and tests, plus `cargo run -q -p qol -- check`. Turn, routing, and provider-selection logic must be covered without a microphone or a network. Claims about capture, transcription accuracy, or delivery into a live session need evidence from a real run on a declared target, which per the workspace rule means a guest environment rather than the host.
+The checks in `qol-project:qol-arch-code`, section "Verification matrix", and `qol check` run in CI (`qol-workflow:qol-monorepo-rules`, section "CI builds and tests"). Turn, routing, and provider-selection logic must be covered without a microphone or a network. Claims about capture, transcription accuracy, or delivery into a live session need evidence from a real run on a declared target: the live test of the pull request's CI build, or a guest (`qol-workflow:qol-monorepo-rules`, section "Runtime behavior verifies on a CI build").
 
 ## Always-on mic plan
 
-The directed-speech gate and fast delivery for an always-on mic are planned in `docs/plans/2026-11-21-voice-directed-speech.md` in qol-monorepo, with the prototype's measurements and timestamped log. Read it before changing routing, turn policy or delivery speed for that case.
+The directed-speech gate and fast delivery for an always-on mic are planned in `docs/plans/2026-11-21-voice-directed-speech.md` in qol-monorepo, with the prototype's measurements. Read it before changing routing, turn policy or delivery speed for that case.
