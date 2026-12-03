@@ -150,7 +150,6 @@ host, the host lifecycle, the one-window rule and the fallback contract live in
 - Dev-mode binary resolution looks in the **plugin root first**, then the plugin's `target/debug/` and `target/release/`, then the workspace target dir (`src/plugins/execution_contract/mod.rs` owns the order). Do not leave stale binaries in the plugin root - they win over a fresh build.
 - In dev mode qol-tray runs `cargo build` directly; a plugin needs a `Cargo.toml`, not a Makefile.
 - Plugin reload (`/api/dev/reload`) is single-flight: a request while a build runs gets `409`. The build runs in `spawn_blocking` so it never blocks axum workers.
-- Every plugin must include a contract-validation test that parses `plugin.toml` and calls `manifest.validate()`, with `qol-plugin-api` + `toml` in `[dev-dependencies]` (the CLI Sessions plugin's `tests/manifest_structural.rs` is the shape).
 
 ## Contracts are honoured to the letter
 
@@ -174,7 +173,8 @@ or rename changes the rule without touching the hook. It checks:
 - **Dispatch**: each run or settings action reaches the plugin the way the
   tray sends it (above), and the plugin's source or path dependencies mention
   that token, as one literal or two joined. A settings action the native host
-  serves (`capabilities.gpui` plus a `qol-config.toml`) needs no token.
+  serves (any settings action of a plugin with a `qol-config.toml`;
+  `capabilities.gpui` plays no part) needs no token.
 - **Targets**: shortcuts name a run or settings action and have unique ids,
   `toggle-config` names a stored field, sections list declared actions, and
   `[config] scope` keys are top-level keys of stored fields.
