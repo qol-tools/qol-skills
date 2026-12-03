@@ -91,10 +91,10 @@ Never let an agent fall back to host mouse, keyboard, window, display, or sessio
 
 When the task is a runtime bug repro or fix verification for a qol feature (a preview that closes, a hotkey that misfires, a window that will not focus), run the loop below in an artifact-backed guest. Do not verify on the host session unless the user explicitly asks; do not claim a repro or a fix from code reading alone.
 
-1. Build debug artifacts on the host first: debug builds carry `qol_runtime::probe!` tracing; a release bundle is evidence-blind. Then `qol env up <environment> --dev-worktree <worktree>`.
+1. Build debug artifacts on the host first: only debug builds write `qol_runtime::probe!` lines to the trace file. A release bundle keeps only the in-memory flight recorder, which reaches disk only in an incident file (`qol incidents show`). Then `qol env up <environment> --dev-worktree <worktree>`.
 2. Trigger the behavior through the same route the user's gesture takes. For plugin actions that means the tray action endpoint inside the guest (`POST /api/plugins/<id>/actions/<action>` on the tray port), which dispatches to the plugin daemon exactly like a hotkey. Invoking the plugin binary directly is a different dispatch path (CLI-inline instead of daemon) and produces false repros; entry probes record which path ran; check before trusting the run.
 3. Drive input and commands through guest control only: `qol env exec` for in-guest commands (they run as the desktop user with the session display; no sudo, no runuser), `qol env drag` / `qol emu key` for pointer and keyboard. Resolve ports and identity from the case run directory (`report.json`, `qemu-command.txt`); never hardcode them.
-4. Collect evidence, not impressions: burst `qol env shot` around the interaction (the state right after a gesture is the one that matters), and read the guest probe log (`qol_conventions::TRACE_LOG_PATH`) via `qol env exec`. Decision-level probe lines beat screenshots; screenshots corroborate.
+4. Collect evidence, not impressions: burst `qol env shot` around the interaction (the state right after a gesture is the one that matters), and read the guest probe log (`qol_conventions::GUEST_TRACE_LOG_PATH`) via `qol env exec`. Decision-level probe lines beat screenshots; screenshots corroborate.
 5. A fix claim needs both directions on a fresh lane: the failure no longer occurs from a cold first run, and the adjacent designed behavior (the dismiss, the timeout, the focus return) still fires.
 6. `qol env down` when finished. Reports stay; the host stays as found.
 
