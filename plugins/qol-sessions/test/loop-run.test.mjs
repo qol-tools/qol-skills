@@ -526,7 +526,7 @@ function plainKey() {
   throw new Error("no plain key found");
 }
 
-test("the opus control runs headless in its own worktree, is gated into control/, and never changes the outcome", async () => {
+test("the control lane runs headless in its own worktree, is gated into control/, and never changes the outcome", async () => {
   const h = harness({ key: controlKey(), control: true, headless: true });
   h.gates.push(CLEAN());
   h.gateQueues.set(h.controlPath, [RED()]);

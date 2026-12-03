@@ -167,7 +167,7 @@ function renderOpen(result) {
     lines.push(`the user approves by typing (an agent never runs it): ${result.approve}`);
     return lines.join("\n");
   }
-  const lines = [`loop ${result.key} armed on ${String(result.base).slice(0, 12)} via ${result.surface}${result.control ? " (opus control on)" : ""}`];
+  const lines = [`loop ${result.key} armed on ${String(result.base).slice(0, 12)} via ${result.surface}${result.control ? " (control lane on)" : ""}`];
   for (const worktree of result.worktrees ?? []) lines.push(`  worktree ${worktree.index}: ${worktree.path} (${worktree.branch})`);
   if (result.baseline) lines.push(`baseline gate: ${result.baseline.verdict}, ${result.baseline.findings} findings`);
   return lines.join("\n");

@@ -187,7 +187,7 @@ test("pretty rendering of the typed results", () => {
   });
   assert.equal(
     armed,
-    `loop k1 armed on ${"a".repeat(12)} via headless (opus control on)\n  worktree 1: /w/loop-k1/main (loop-k1)\nbaseline gate: clean, 0 findings`,
+    `loop k1 armed on ${"a".repeat(12)} via headless (control lane on)\n  worktree 1: /w/loop-k1/main (loop-k1)\nbaseline gate: clean, 0 findings`,
   );
   const closed = renderPretty("close", {
     loop_closed: true,
