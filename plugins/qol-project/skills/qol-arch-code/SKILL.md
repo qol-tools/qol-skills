@@ -553,7 +553,7 @@ Every line a qol process writes belongs to exactly one of three categories. Each
 | Category | Write it with | Lands in | In `qol dev` |
 |---|---|---|---|
 | **Log** | `log::error!`, `log::warn!`, `log::info!`, `log::debug!` | qol-tray: its tracing subscriber, which writes stderr and the log file in `qol_log::log_dir()`. Every other process: stderr through `qol_log::init_stderr()`, which the tray relays into its daemon log for plugins. | Logs view, filterable by level and target (the module path). |
-| **Trace** | `qol_runtime::probe!` | The trace file (`qol_conventions::TRACE_LOG_PATH`), debug builds only, opened owner-only without following a symlink and left alone when another user owns it; key probes never name the key. See `qol-trace-discipline`. | Trace view, and `qol trace <target>`. |
+| **Trace** | `qol_runtime::probe!` | In debug builds, the trace file (`qol_conventions::TRACE_LOG_PATH`), opened owner-only without following a symlink and left alone when another user owns it. In every build, the process's in-memory flight recorder (`qol_log::incident`, the last 4096 steps, repeats folded), which an incident file copies out. Key probes never name the key. A probe argument is evaluated in release too, so keep it cheap. See `qol-trace-discipline`. | Trace view, and `qol trace <target>`. In a prod build, `qol incidents`. |
 | **Command output** | `println!`, `eprintln!`, or `qol_headless` `PlainTextOutput` | The terminal of the person who ran the command. | Nowhere. Commands do not run under `qol dev`. |
 
 The `qol dev` Logs view is a raw capture of the tray's stdout and stderr, with every plugin's stdout and stderr relayed into it. Anything a daemon or plugin prints lands there whether it is a log or not. That is why a daemon never prints: a print carries no level and no target, so it cannot be filtered.
@@ -585,6 +585,14 @@ Do not prefix a message with `[module]`. The target already names the module.
 - A library never prints. When library code produces something a person should read, it returns it (a `String`, a report, a `Result`) and the calling `cli` module prints it. `host_exec::run_exec` returns `Err(message)`: `qol-tray exec` prints it, and the launcher turns it into a launch error.
 - Moving a print into a `cli` module means moving the code that decides what to print, not wrapping the print in a helper called from daemon code.
 - `writeln!(std::io::stderr(), ...)` is still a print. The same location rules apply to raw `io::stdout()` and `io::stderr()` handles.
+
+### Incidents: prod evidence and self-heal
+
+The user runs prod builds, where the trace file does not exist, so prod evidence comes from `qol_log::incident`:
+
+- **Flows.** Wrap a user-visible sequence that can hang in a flow: `start_with_heal(name, heal)`, then `flow.expect(step, budget)` where the wait starts and `reached(name, step)` where it ends. One watchdog thread per process reports a step that misses its budget once. A process suspend postpones every deadline. Arm a budget only around work that cannot be slow while healthy, such as a window that must draw, never a disk write or an encode.
+- **Incident files.** A missed step, a panic (`init_stderr` installs the hook), or a plugin daemon that exits with a failure writes `<qol_log::log_dir()>/incidents/<process>--<flow>--<step>.log`. The file holds what happened, a count, first and last times, the build, and the flight recorder's steps (or the daemon's last 200 output lines). A repeat rewrites the same file, and each process keeps 20 files. `qol incidents list|show|clear` reads them.
+- **Heal.** The heal callback runs at most once per 10 minutes per incident, and the cooldown lives in the incident file. A plugin heals by `qol_log::incident::restart_process()`, which exits with `HEAL_RESTART_EXIT_CODE` (75). The tray respawns the daemon and writes no death incident for that code. Before it restarts, a heal finishes or saves the user's work in flight.
 
 ### Enforcement
 
