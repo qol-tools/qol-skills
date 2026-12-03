@@ -26,7 +26,7 @@ and toasts remain plugin-owned.
 | Written when chosen | `settings_panel/commit/` | `Settle` holds a change that waits before it is written, and `commit::words` holds every hint, verb and answer that says a change is written, kept or thrown away (see "Settings are written when chosen") |
 | Choose, list and item cards | `settings_panel/view/` | Select and multi-select rows push a choice card (`choose_card.rs`); list rows push a list card and its item cards (`list_card.rs`) |
 | Entries cards | `settings_panel/view/` | An `object_array` or option-less `string_array` pushes an entries card. With `reorder = true` the card picks entries up and carries them (`entries_carry.rs`), and `add_label` names its add row |
-| Menu | `kit.rs` | `kit.menu(width)`, `kit.menu_row(id, name, key, selected)` and `kit.menu_rule()` build every floating menu; a surface never styles its own |
+| Menu | `kit.rs` | Every floating menu is the kit menu (`qol-project:qol-gpui-theme`, component register); a surface never styles its own |
 | Focus priority | `focus_priority/` | Rank of summoned popups that hold key focus, and the cross-process claims that make a lower popup stand down (see invariants) |
 | `ScrollList` | `scroll_list.rs` | Selection + scroll-window state shared with launcher/removeapp |
 
@@ -53,7 +53,7 @@ window moves. Retained settings panels may change their declared size
 programmatically when replacing content; the shared surface layer must update
 the native size constraint with that change.
 
-A size the panel did not ask for in the last 250 ms is the user's, whether a
+A size the panel did not ask for within `REQUESTED_SIZE_SETTLE` (`surface/mod.rs`) is the user's, whether a
 frame drag or a window tool (window-actions over AX, a tiling window manager)
 set it: the panel keeps it, `SurfaceDismisser::user_sized` turns true, and a
 remembered panel reopens at it. A maximized or fullscreen size never counts. A
@@ -62,32 +62,30 @@ panel changes its own size only through `SurfaceDismisser::resize_window` or
 `SurfaceDismisser::set_min_size`; each marks the request, so a window manager
 clamp that answers it is not the user's. A bare `window.resize` on a panel
 reads as the user's. The settings panel fits its height to the page until the
-user sizes it, and never while it is maximized or fullscreen. Incident: until
-2026-10-29 only drags counted, so the page fit undid window-actions' centre,
-maximize and snaps on Settings, and centre left it off centre at its old size.
+user sizes it, and never while it is maximized or fullscreen. Incident: when
+only drags counted, the page fit undid window-actions' centre, maximize and
+snaps on Settings.
 The settings panel's minimum width is the compact page plus the rail; the
-240-wide device column adds its width to the minimum only while a page shows
-it, and the panel grows to that width when it opens such a page narrower.
-Incident: until 2026-11-04 the device column counted on every page, so the
-minimum was 856 pt, wider than half a 1512 pt laptop screen, and a half-screen
-snap left Settings 100 pt off the right edge.
+device column (`DEVICE_LIST_WIDTH`) adds its width to the minimum only while a
+page shows it, and the panel grows to that width when it opens such a page
+narrower. Incident: when the device column counted on every page, the minimum
+was wider than half a laptop screen and a half-screen snap left Settings off
+the right edge.
 
 A panel built with `WindowMemory::reopened_by_action` or
 `reopened_by_settings` comes back after a tray restart or update: before it,
 the tray (`apps/tray/src/window_reopen`) lists each remembered window that is
 open and whose owner runs, and after it, it runs that window's open action or
-settings page again, but only once the old owner is gone. It waits up to 5 s
-for owners that are still exiting and skips a window whose owner still runs,
+settings page again, but only once the old owner is gone. It waits up to
+`SURVIVOR_GRACE` for owners that are still exiting and skips a window whose owner still runs,
 such as an Explorer that a desktop file started outside the tray. Both checks
 use `qol_process::is_pid_gone`, because after an exec the previous tray image's
-daemons stay zombies of the same pid. Incident: until qol-tools/qol#465 every
+daemons stay zombies of the same pid. Incident (qol-tools/qol#465): every
 update opened a second Explorer window next to the one that was still open.
 
 `SurfaceKind::OverlayPanel` is the same window contract plus the shared overlay
-configuration, applied by the reveal path while the window is still hidden
-(`configure_overlay_window`: `_NET_WM_STATE_ABOVE`, `SKIP_TASKBAR`,
-`SKIP_PAGER`, decorations off, fixed size). Select it for a panel that must stay
-above other windows; CLI Sessions is the reference consumer. Reveal, focus
+configuration; select it for a panel that must stay above other windows (see
+the invariant "Overlay panels use `SurfaceKind::OverlayPanel`"). Reveal, focus
 reassert, collapse/expand resize and dismissal all stay on the shared path.
 
 `Surface::title_bar(bool)` picks the window frame. `Panel` defaults to the
@@ -98,9 +96,9 @@ and the floating level on macOS. With it off, a surface with a `min_size`
 resizes from its own edges. A windowed plugin lets the user choose: declare
 `[window]` with `title_bar = <default>` in `qol-config.toml`, which adds a
 "Window" section with one "System title bar" switch scoped to this machine,
-and pass the stored value to `.title_bar(...)` when the window opens.
-Explorer, Remove App and the Shot editor default it on, CLI Sessions off; the
-settings panel is always framed and the launcher and alt-tab stay popups.
+and pass the stored value to `.title_bar(...)` when the window opens; each
+plugin's `qol-config.toml` holds its default. The settings panel is always
+framed and the launcher and alt-tab stay popups.
 
 ## A frame around a monitor
 
@@ -208,16 +206,8 @@ extend `settings_panel/` instead. What the kit module guarantees:
    while the producing domain owns its meaning. Never teach `qol-gpui` about
    provider, device, session, or tool identities.
 
-   A reorder card (`reorder = true` on an `object_array` or an option-less
-   `string_array`) orders its entries from the keyboard: Enter or a click
-   picks an entry up, Up and Down carry it, Enter puts it down and Esc puts
-   it back; Ctrl+Up and Ctrl+Down carry it while Ctrl is held and put it
-   down on release. The order saves on put-down, and entries in a reorder
-   card open no edit form. `add_label` names the add row ("+ {add_label}",
-   default "+ Add"), and an `object_array` may set `row_label`, a template
-   of its item fields ("{name}"). Validation rejects a template with no item
-   field or an unknown one, and rejects `reorder` or `add_label` on any
-   other kind.
+   Reorder cards (`reorder`, `add_label`, `row_label`) are specified in
+   `docs/plugin-contract.md` (its "Entries cards" entry).
 3. All query-backed controls use the shared `SettingsRuntime`. Hosted panel
    persistence uses the tray config endpoint, while `SettingsRuntime::tray`
    sends queries and actions through the existing HTTP and action paths. If a
@@ -284,8 +274,8 @@ extend `settings_panel/` instead. What the kit module guarantees:
    ENTIRELY, silently reverting every setting to compiled defaults.
 9. Rows scroll when the contract is taller than the monitor; selection
    stays visible, so keyboard-first holds on any screen size.
-10. Colors come from `qol-theme` through the kit (`kit.grounds`,
-    `kit.palette`), so every plugin panel looks the same.
+10. Every colour and size comes from the theme through the kit, as
+    `qol-project:qol-gpui-theme` says, so every plugin panel looks the same.
 11. Section labels and descriptions come from the contract; Enter opens a
     section or card. Escape is the only back key: it closes the filter, then
     pops one card, then ascends to the rail, then dismisses the panel. Left
@@ -380,15 +370,13 @@ selects) are documented in `qol-project:qol-shared-libs`.
   a zero-opacity/input-passthrough native gate and asserts the origin. On Linux
   it then waits for GPUI to process a new native bounds event, render the target
   viewport at that layout epoch, and present a frame covering that render
-  before restoring opacity. A render callback or requested repaint without
-  the bounds/viewport proof is insufficient: X11 may still have the old
-  drawable, leaving the compositor to show the previously focused app until
-  the user moves the window. The gate needs a compositor: with no owner of
+  before restoring opacity; why a render callback is not that proof is
+  `qol-langs:gpui-conventions`, "The WM owns Normal-window placement on X11".
+  The gate needs a compositor: with no owner of
   `_NET_WM_CM_S<screen>` (a desktop without one, or a panel opened before
   the desktop's compositor starts) `Surface` opens the window shown and
   skips it, since zero opacity hides nothing and a failed gate used to remove
-  the window. The GPUI-specific implementation constraint is canonical in
-  `qol-langs:gpui-conventions`.
+  the window.
   Every live native window title must be unique because placement and focus
   helpers resolve by title; retained activations intentionally keep the same
   title and native window ID. A second live window with the same title gets a
@@ -405,8 +393,8 @@ selects) are documented in `qol-project:qol-shared-libs`.
   `configure_overlay_window` directly bypasses the reveal gate and the
   kind-aware focus reassert; CLI Sessions is the reference consumer.
 - **Window dismissals are deferred.** `SurfaceDismisser::dismiss` runs via
-  `cx.defer`; a re-entrant `WindowHandle::update` from inside that window's own
-  event dispatch fails silently. Destructive dismissals are one-shot. Retained
+  `cx.defer`, because a re-entrant `WindowHandle::update` fails silently
+  (`qol-langs:gpui-conventions`, gotchas). Destructive dismissals are one-shot. Retained
   settings dismissals stay reusable across every park/reveal cycle.
 - **A lower-ranked popup stands down while a higher one holds focus.**
   `qol_gpui::focus_priority` ranks summoned popups that hold key focus:
@@ -428,16 +416,14 @@ selects) are documented in `qol-project:qol-shared-libs`.
   focus until one runs out of retries, as the launcher and alt-tab did on
   macOS. Traces: `FOCUS_PRIORITY` (`step=claimed`, `outranked`, `released`,
   `yield`), `HOLD_YIELD`, `INPUT_HOLD_YIELD` and `FOCUS_REASSERT step=yielded`.
-- **State colors come from the theme** (`state_on`/`state_off` etc. in
-  the palette structs). No literal colors in surface code - a qol-theme
-  test enforces this.
 
 ## Verifying
 
-`cargo test -p qol-gpui` covers row, activation-decision, intent, and merge
-logic. qol-tray action-executor tests cover eligibility and fallback routing.
-Visual, focus, and singleton behavior need a live compositor. In an isolated
-guest VM (`qol-project:qol-dev-environments`), exercise this sequence:
+The `qol-gpui` tests in CI cover row, activation-decision, intent, and merge
+logic, and qol-tray action-executor tests cover eligibility and fallback
+routing. Visual, focus, and singleton behavior need a live compositor: the
+pull request's CI build through `qol pr try`, or a guest
+(`qol-project:qol-dev-environments`). Exercise this sequence:
 
 1. Open one eligible plugin and record the visible window ID.
 2. Open it again and require a `focused` activation.
@@ -458,8 +444,8 @@ focus=true`. `repaint_requested=true` says only that GPUI accepted a refresh
 request; it does not prove presentation. Command receipt and preparation
 distinguish executor starvation from construction cost. Exercise cold
 first-show, ESC/reopen, cross-plugin size changes, and multi-monitor centering
-in the isolated Mint guest; never drive the developer's desktop. A headless
-test cannot prove compositor behavior.
+in a guest; never drive the developer's desktop. A
+headless test cannot prove compositor behavior.
 
 ## gpui specifics
 

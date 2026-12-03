@@ -79,8 +79,10 @@ Apply the sessions workflow's edit-only lane contract and single central gate.
    A language parser or exact declaration comparison can support this review.
    A regex-based block count is only a heuristic; do not call it semantic proof.
 3. Run the repository's existing full gate once for the combined tree. In
-   qol-monorepo use `qol check` with the pinned base, a report, and explicit
-   `--format-owned` files. Formatting precedes the final audit/review. Follow the
+   qol-monorepo that gate is CI on the pull request ("CI builds and tests" in
+   `qol-workflow:qol-monorepo-rules`); a local `qol check` with the pinned base,
+   a report, and explicit `--format-owned` files runs only once the user
+   approved it. Formatting precedes the final audit/review. Follow the
    repository's runtime/platform verification requirements where applicable.
 4. If review or checks fail, send only the concrete defect to the owning lane.
    Preserve the original scope. Rerun affected evidence after corrections;

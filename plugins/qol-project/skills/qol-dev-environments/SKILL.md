@@ -38,6 +38,8 @@ A development guest (`qol dev`, `qol env up --dev-worktree`) runs artifacts buil
 | Reconcile interrupted fan-outs | `qol flow runs` |
 | Debug the backend below environment orchestration | `qol emu` |
 
+The panel keys are owned by `tools/cli/src/dev_console/key_bindings.rs` and shown in the keys HUD; read them there when this table and the HUD disagree.
+
 Prefer `qol dev` for normal work. Keep `qol env` and `qol flow` as thin engine veneers for agents, automation, and diagnosis, and `qol emu` as the lower-level backend surface. The `qol dev` panel must consume the same typed registry, reports, and lifecycle engine; it must not shell out merely to scrape command output.
 
 ## Operate the workflow node
@@ -50,7 +52,7 @@ Press `a` on a missing environment or its exact matching candidate to verify and
 
 On a compatible ready environment, Enter packages the active worktree's existing host-built CLI, tray, plugin binaries, and runtime files into one immutable read-only payload. It installs that payload atomically in a headless offline guest, starts the bundled `qol dev` under a user service, and verifies both the service and installed-plugin readiness. It does not compile inside the guest. Press Enter again to stop the owned batch.
 
-Enter delegates the CLI-owned artifact-backed `env up` lifecycle and consumes its structured report; unlike `r` and `a`, it does not yet own a typed `RunHandle` directly. The panel's `-` and `+` keys set flow fan-out only. Use direct `env up --count` when parallel development guests are needed.
+Enter delegates the CLI-owned artifact-backed `env up` lifecycle and consumes its structured report; unlike `r` and `a`, it does not own a typed `RunHandle` directly. The panel's `-` and `+` keys set flow fan-out only. Use direct `env up --count` when parallel development guests are needed.
 
 Use detached artifact-backed sessions from the diagnostic CLI when an agent needs one or more isolated `qol dev` instances without controlling the host desktop:
 
@@ -91,7 +93,7 @@ Never let an agent fall back to host mouse, keyboard, window, display, or sessio
 
 When the task is a runtime bug repro or fix verification for a qol feature (a preview that closes, a hotkey that misfires, a window that will not focus), run the loop below in an artifact-backed guest. Do not verify on the host session unless the user explicitly asks; do not claim a repro or a fix from code reading alone.
 
-1. Build debug artifacts on the host first: only debug builds write `qol_runtime::probe!` lines to the trace file. A release bundle keeps only the in-memory flight recorder, which reaches disk only in an incident file (`qol incidents show`). Then `qol env up <environment> --dev-worktree <worktree>`.
+1. Build debug artifacts on the host first, with the user's approval (above): only a debug build writes `qol_runtime::probe!` lines to the trace file, while a release build keeps them in the flight recorder that reaches disk only in an incident file (`qol-project:qol-arch-code`, "Output: log, trace, command output" and its "Incidents"). Then `qol env up <environment> --dev-worktree <worktree>`.
 2. Trigger the behavior through the same route the user's gesture takes. For plugin actions that means the tray action endpoint inside the guest (`POST /api/plugins/<id>/actions/<action>` on the tray port), which dispatches to the plugin daemon exactly like a hotkey. Invoking the plugin binary directly is a different dispatch path (CLI-inline instead of daemon) and produces false repros; entry probes record which path ran; check before trusting the run.
 3. Drive input and commands through guest control only: `qol env exec` for in-guest commands (they run as the desktop user with the session display; no sudo, no runuser), `qol env drag` / `qol emu key` for pointer and keyboard. Resolve ports and identity from the case run directory (`report.json`, `qemu-command.txt`); never hardcode them.
 4. Collect evidence, not impressions: burst `qol env shot` around the interaction (the state right after a gesture is the one that matters), and read the guest probe log (`qol_conventions::GUEST_TRACE_LOG_PATH`) via `qol env exec`. Decision-level probe lines beat screenshots; screenshots corroborate.
@@ -184,7 +186,7 @@ Keep `qol dev` presentation thin. Add reusable orchestration below it first, the
 
 Keep environment identity backend-neutral. Put QEMU flags and image mechanics below the environment boundary. Require an explicit flow adapter capability before automating an environment; keep environments without one available for manual sessions.
 
-After changing `tools/cli`, run `qol setup` before trusting the installed `qol` command.
+After changing `tools/cli`, the installed `qol` is stale until rebuilt: `qol-project:qol-cli`, "Rules".
 
 ## Validate behavior in layers
 

@@ -6,8 +6,6 @@ description: >
 
 # qol-arch-cross-platform: Cross-Platform Symbol Hygiene
 
-> Cross-platform warnings are errors: code that compiles green on Linux breaks macOS/Windows under `-D warnings` because `dead_code`, `unused_imports`, and `unused_mut` differ per backend. CI runs `RUSTFLAGS=-D warnings` on every target; this gate is not optional. Full symbol-hygiene patterns and triggers follow.
-
 ## Why this skill exists
 
 The `qol-arch-code` skill compartmentalizes platform-specific *bodies* into `platform/{linux,macos,windows}.rs`. That solves the easy half of the problem.
@@ -18,7 +16,7 @@ The *hard* half is symbols that look cross-platform but in practice are consumed
 - **`unused_imports`**: `use` statements that pull in symbols only referenced from a cfg-gated function body.
 - **`unused_mut`**: function parameters or local bindings that are only mutated in one platform's branch.
 
-The qol-tools commit history is full of these. The `d797294` refactor moved sixteen `dead_code` errors out of macOS-side `qol-tray` builds by relocating a `BindingMatcher` table from the shared `capture/mod.rs` into the linux-only `capture/platform/linux/matcher.rs`. The `33df35d` follow-up flipped a constants module from `pub` to `pub(crate)` to make the linter quiet on a different OS. These are not "lint nits": they are full red CI builds that block release.
+CI runs with `-D warnings` on every OS, so each of these is a red build that blocks release, not a lint nit. Incident: commit `d797294` cleared sixteen macOS `dead_code` errors in `qol-tray` by moving a `BindingMatcher` table from the shared `capture/mod.rs` into `capture/platform/linux/matcher.rs`.
 
 This class of bug is **invisible to single-file static analysis** when looking only at the symbol. You need either (a) cross-module symbol-flow analysis or (b) actually compiling on each platform. The deterministic catch lives in `qol-arch-cicd`'s matrix build. This skill catches the *patterns that produce them* at edit time, before they reach CI.
 
@@ -62,7 +60,7 @@ The hook blocks a `use` behind a `#[cfg(..)]` that decides on `target_os` outsid
 
 ### 4. Trait method parity: every OS impl must have every method
 
-If `WindowOps::move_to_monitor` exists in `platform/mod.rs`'s trait, then `linux.rs`, `macos.rs`, and `windows.rs` must all `impl WindowOps` with `move_to_monitor`. Stub the unsupported OSes with a typed `Err` return: never `unimplemented!()`, never delete the method from the trait "because only Linux needs it". The trait *is* the contract. Stubs honor the contract.
+If `WindowOps::move_to_monitor` exists in `platform/mod.rs`'s trait, then `linux.rs`, `macos.rs`, and `windows.rs` must all `impl WindowOps` with `move_to_monitor`. Never gate the method on one OS or delete it from the trait "because only Linux needs it": the trait *is* the contract. Stub the unsupported OSes as "Stubs for unsupported OSes" in `qol-arch-code` says (a typed `Err`, never `unimplemented!()`).
 
 ### 5. No adapter-exclusive helpers in the shared parent
 
@@ -118,8 +116,8 @@ stub that returns a neutral value (`false`, `None`, `0`, an empty collection,
 and no error: on that OS the feature is silently absent. `set_input_region_by_title`
 returned `false` on macOS while Linux shaped the launcher's input region, so
 the empty area under the panel swallowed clicks and the launcher never
-dismissed. Since June 2026, ten fix commits replaced such a stub after it
-shipped, all on macOS or Linux, most in `libs/gpui/src/popup_window`.
+dismissed. Fix commits have replaced many such stubs on macOS and Linux
+after they shipped, most in `libs/gpui/src/popup_window`.
 
 A stub is right when that OS has no such concept (override-redirect, a dock
 window type, a journal unit, hidraw on macOS). Otherwise implement it, or
@@ -150,7 +148,7 @@ When you discover a symbol in a shared module is causing dead_code on another pl
 3. **If consumers span platforms but only some are gated**, the symbol is genuinely cross-platform, but the OS that doesn't have a consumer needs one (perhaps a stub call). Add it.
 4. **Move the symbol.** Cut from the shared file, paste into `platform/<os>.rs` (or a sibling `platform/<os>/<feature>.rs` if the symbol is large enough to warrant). Update its visibility: `pub` → `pub(crate)` or `pub(super)` as tight as possible.
 5. **Update `use` statements** in consumers.
-6. **Verify.** `RUSTFLAGS="-D warnings" cargo clippy --all-targets --all-features --keep-going` on the host you're on. Then trust CI for the other OSes (or run `qol check` plus a manual `cargo clippy --target <triple>` for each cross-compile toolchain installed locally; see `qol-arch-cicd`).
+6. **Verify.** Run `qac lint` on the changed files, push, and read clippy for every OS from CI ("CI builds and tests" in `qol-workflow:qol-monorepo-rules`; a local build needs the user's approval).
 
 Concrete example (the `d797294` pattern):
 
@@ -220,7 +218,7 @@ pub(crate) fn helper_only_used_on_some_paths() { ... }   // ok inside platform/
 fn macos_stub(mut buf: Vec<u8>) { ... }                  // ok inside platform/
 ```
 
-In test files and test-only items, cfg gates are unrestricted; cross-platform tests legitimately need them. Both come from the test filter that every qol-project checker shares ("Enforcement: PreToolUse hook" in `qol-arch-code`): a `tests/` or `examples/` folder, a `*_tests.rs` file, a module its parent declares only for tests, and any item behind `#[cfg(test)]`, `#[cfg(all(test, ..))]` or a test marker. An item behind `#[cfg(any(windows, test))]` still builds on Windows, so it is checked.
+In test files and test-only items, cfg gates are unrestricted; cross-platform tests legitimately need them. What counts as test code is the test filter every qol-project checker shares ("Enforcement: PreToolUse hook" in `qol-arch-code`).
 
 ## Bypass
 

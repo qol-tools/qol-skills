@@ -1,6 +1,6 @@
 ---
 name: qol-gpui-theme
-description: "Use when designing, building, reviewing or restyling any native gpui surface in qol - settings panel, launcher, alt-tab, cli-sessions, remove-app, qol-shot, toasts, gamepad diagram. Defines Bone and Amber V3: grounds for light, dark and unfocused, the eleven text styles, keys and drawn icons, the spacing/height/radius/depth/motion ladders, one definition per state, the kit parts every window is built from, and the guard tests that fail the build on a mismatch. Companion to qol-plugin-gpui-surfaces, which owns wiring and placement rather than looks."
+description: "Use when designing, building, reviewing or restyling any native gpui surface in qol - settings panel, launcher, alt-tab, cli-sessions, remove-app, qol-shot, toasts, gamepad diagram. Defines Bone and Amber V3: grounds for light, dark and unfocused, the text styles, keys and drawn icons, the spacing/height/radius/depth/motion ladders, one definition per state, the kit parts every window is built from, and the guard tests that fail the build on a mismatch. Companion to qol-plugin-gpui-surfaces, which owns wiring and placement rather than looks."
 ---
 
 # Bone and Amber (V3)
@@ -13,14 +13,10 @@ Visual reference deck, every surface and every state drawn at real size:
 `reference/bone-and-amber-deck.html` beside this file, also published at
 https://claude.ai/code/artifact/0eeae966-f0e2-4a88-9c2f-2bcf7280f622
 
-The plan for closing the gap between this spec and the code, with what five recon
-lanes found in the tree, is `reference/v2-migration-plan.html`, published at
-https://claude.ai/code/artifact/ef0b287c-2827-4de6-97a0-7dda581f0513
-
 The deck is the picture. This file is the contract. When they disagree, this file
 wins and the deck gets redrawn.
 
-## The five laws
+## The laws
 
 1. **Square windows, rounded controls.** A surface has no corner radius. Everything
    inside it does. A rounded window on a desktop reads as a web page.
@@ -83,24 +79,23 @@ three states: light, dark, and unfocused (a token swap over either theme).
 
 ### Amber is the default accent, not a constant
 
-The product ships six accent presets per theme and the user picks one, so the
-`--acc` values above are the **default preset**, not a fixed colour. Every
+The product ships a set of accent presets per theme (`*_ACCENT_PRESETS` in
+`libs/theme/src/lib.rs`) and the user picks one, so the `--acc` values above
+are the **default preset**, not a fixed colour. Every
 accent-derived token is a function of whatever accent is active: `--acc-ink`,
 `--acc-bg`, `--accsoft`, `--acchalo` and the focus ring. Nothing else in the
 system is accent-derived; the semantic hues, the washes and the hairlines stay
-put whichever accent is chosen, which is what keeps state readable in all six.
+put whichever accent is chosen, which is what keeps state readable in every preset.
 
-Two consequences. A preset is only shippable if its derived tokens still clear
-the contrast floors, so the floors are enforced per preset rather than once for
-amber. And the preset keys are slots rather than colour names: the key `amber`
-carries a different hue and label in each theme, which is how the light theme
-ended up rendering the default accent as the blue `Harbour` (`#2f74a0`) while
-its actual amber sits under the key `violet`, labelled `Brass`. That is a bug
-against this spec, not a design choice.
+A preset is only shippable if its derived tokens still clear the contrast
+floors, so the floors are enforced per preset rather than once for amber. The
+default preset is the key `amber` (`PROD_ACCENT_KEY`) and is amber in both
+themes.
 
 Gamepad diagram only, four face-button hues that are never the accent:
 `--pad-a #2f7350 / #5cbf8e`, `--pad-b #b5504a / #e08d82`,
-`--pad-x #3a639b / #7fb0e8`, `--pad-y #a8760f / #e0ac3f`.
+`--pad-x #3a639b / #7fb0e8`, `--pad-y #a8760f / #e0ac3f` (not in code yet; see
+"Relationship to qol-theme and kit.rs").
 
 ### Unfocused window
 
@@ -140,8 +135,8 @@ quiet, and a hidden panel reopens live.
 - **Height** `--h-el 28` inline element, `--h-ctl 36` control, `--h-rule 48` rule row,
   `--h-row 52` setting row, `--h-bar 40` hint bar, `--h-band 64` title band
   (sub-band 52). List entries are 32 / 40 / 48 depending on density.
-- **Type** is eleven text styles, `qol_theme::TextStyle`, each a face, size,
-  weight and line height. Text is set with `.text(TextStyle::…)` and nothing
+- **Type** is the text styles of `qol_theme::TextStyle` (`libs/theme/src/text.rs`,
+  `TextStyle::ALL`), each a face, size, weight and line height. Text is set with `.text(TextStyle::…)` and nothing
   else; every style ends on one line with an ellipsis, and `.wraps()` or
   `.line_clamp(n)` are the only ways out.
 
@@ -149,6 +144,7 @@ quiet, and a hidden panel reopens live.
   |---|---|---|---|---|---|
   | Masthead | display | 34 | 600 | 1.0 | rail section head |
   | Heading | display | 20 | 600 | 1.15 | window and group heading, crumb trail |
+  | Title | ui | 20 | 600 | 1.25 | notification card title |
   | Colophon | display | 11.5 | 600 | 1.2 | the line under a heading, accent ink |
   | Name | ui | 15 | 500 | 1.25 | setting label, rail item |
   | ListName | ui | 13.5 | 500 | 1.25 | list entry, toast and notice title, button |
@@ -170,8 +166,10 @@ quiet, and a hidden panel reopens live.
 - **Motion** `qol_theme::Motion`: `QUICK` 140, `SETTLE` 180, `TRAVEL` 260 and
   `FADE` 1000 ms on two curves (`Settle` ease-out quint, `Travel` ease-in-out),
   and `MOTION_LOOP` 1200 ms for everything that repeats. Timing:
-  `STAY_BRIEF` 4 s, `STAY_LONG` 8 s, `STAY_UNTIL_CLOSED`, `WAIT_BEFORE_BUSY`
-  300 ms, `SETTLE_INPUT` 140 ms.
+  `STAY_BRIEF` 4 s, `STAY_LONG` 8 s, `STAY_ERROR` 10 s, a message's stay from
+  the user's setting through `message_stay` (default `STAY_MESSAGE`, bounded by
+  `STAY_MESSAGE_LEAST` and `STAY_MESSAGE_MOST`), `WAIT_BEFORE_BUSY` 300 ms,
+  `SETTLE_INPUT` 140 ms.
 - **Animations setting** (core > General > Animations: Follow system, Always on,
   Off; `animations` in `theme.json`) governs every motion, Busy included.
   `qol_gpui::motion::moving()` resolves it, asking the per-OS
@@ -191,7 +189,7 @@ and both were shipped bugs.
 | Current | the band ground through `kit.highlight(row, selected)`: the accent mixed `RAIL_FILL_MIX` (45%) over `accent_fill_base`, hovered as the band hover ground | every list, menu, card and rail in every window, Alt Tab's selected card included | a filled band edge to edge, square, no bar; the accent turns to ink |
 | Needs attention | the attention ground + a warning status dot | row, notice, toast | a warm ground and a dot, nothing on the edge |
 | Invalid | the invalid ground + a danger status dot | row, notice, toast, the Remove App bar | a red-tinted ground and a dot, nothing on the edge |
-| Focused | `kit.focus_ring(ground)`: `FOCUS_RING_EDGE` 1.5 px of the ground's `mark` inside a `FOCUS_RING_HALO` 4 px halo of the ground's `halo` | field, key capture, combo, card, pad button | amber on the pane, ink on the band, same part |
+| Focused | `kit.focus_ring(ground, ..)`: `FOCUS_RING_EDGE` 1.5 px of the ground's `mark` inside a `FOCUS_RING_HALO` 4 px halo of the ground's `halo` | field, key capture, combo, card, pad button | amber on the pane, ink on the band, same part |
 | Hover | the ground's `lift` through `kit.pointable(element, lift)` | row, rule, list entry, button | a lift, never the only signal |
 | Disabled | `OPACITY_DISABLED` 0.4 | any row | everything fades together |
 | Resting | `OPACITY_REST` 0.6 | a section or card that is not current, a resting chevron | dimmed, never hidden |
@@ -235,7 +233,7 @@ Every ground resolves the same eight roles: `ink`, `soft`, `faint`, `well`,
 | menu | `system.surface_raised` | `system.text_secondary` | `system.accent` |
 | attention | `mix(system.surface_elevated, system.warning, washes.wash_attention.alpha_milli)` | `system.text_secondary` | `system.warning` |
 | invalid | `mix(system.surface_elevated, system.danger, washes.wash_invalid.alpha_milli)` | `system.text_secondary` | `system.danger` |
-| band | `mix(system.accent_fill_base, system.accent, RAIL_FILL_MIX)`, the existing `fill_current` | `floored_mix(bg, ink, 820, 4.5)` | `ink` |
+| band | `mix(system.accent_fill_base, system.accent, RAIL_FILL_MIX)` | `floored_mix(bg, ink, 820, 4.5)` | `ink` |
 | band hover | `band.lift` | `floored_mix(bg, ink, 820, 4.5)` | `ink` |
 
 A surface ground (pane, rail, menu, attention, invalid) resolves `ink` as
@@ -254,13 +252,13 @@ against `bg` reaches `floor`, or `ink` when none does. The floor only moves
 `soft` and `faint` where the locked 820 and 660 fall short: dark green and dark
 cyan at rest, and dark amber, green and cyan on hover. Violet, blue, magenta and
 every light preset keep the locked values exactly. Ink and soft clear 4.5:1 and
-faint clears 3:1 on every ground, in all twelve accent presets, at rest and on
-hover.
+faint clears 3:1 on every ground, in every accent preset of both themes, at
+rest and on hover.
 
 Components read roles from the ground they sit on, so the same switch paints
 itself correctly on the pane and on the band. The code home is `Grounds` in
 `libs/theme/src/lib.rs`, carried on the `Kit` as `kit.grounds`; every ground also
-carries `halo` for the focus ring. The per-window palettes are gone: every
+carries `halo` for the focus ring. No window has a palette of its own: every
 window reads grounds, `kit.washes`, and the semantic hues (`success`, `info`,
 `warning`, `warning_ink`, `danger`, `danger_ink`, `accent_ink`). Only Alt Tab's
 `PickerSurfacePalette` stays, because it carries the user's own card colour and
@@ -280,7 +278,7 @@ which one and fill in the words; they never style one by hand.
 | Chip | `kit.chip(Chip, ground)` | `Chip::Key` / `KeyText` at `KEY_CHIP_HEIGHT` 20 (mono Key, faint, `Alpha::Edge` ink edge); `Count` / `Status` / `Tag` at `CHIP_HEIGHT` 22 on the ground's well, Detail in soft |
 | Empty | `kit.empty(title, detail)` | centred ListName over Detail |
 | Hint | `kit.hint(Key, label)`, `kit.hint_bar()` | a key chip and its label; every hint takes a `qol_gpui::Key` |
-| Focus | `kit.focus_ring(ground)` | see Focused above |
+| Focus | `kit.focus_ring(ground, ..)` | see Focused above |
 | Busy | `qol_gpui::Busy` | eight drawn dots turning in `MOTION_LOOP`, shown only after `WAIT_BEFORE_BUSY` |
 | Live | `kit.live_dot(id, tone, halo, live)` | the 7 px status dot pulsing in `MOTION_LOOP` |
 | Scroll cue | `kit.scroll_cue(id, ScrollSource, ground)` | fade, chevron and bar at every edge with more; windowed lists keep one row between the chosen row and a faded edge. Every `.overflow_y_scroll()` tracks a `SelectionScroll` handle and follows the chosen row with `SelectionScroll::follow`, and a full-height column of rows is a scroller: rows past the window scroll, never squeeze or run under the hint bar. `ScrollSource::Handle { handle, children }` reads a `ScrollHandle`; `ScrollSource::window(first, shown, total, seek)` reads a windowed list and moves it through `seek`. The bar is 3 px at rest and `SPACE_INSET` 8 px while the pointer is within `SPACE_PAD` of the right edge or holds the thumb, growing in `Motion::QUICK` and shrinking in `Motion::SETTLE`; a press on the track centres the thumb there, a press on the thumb drags it from where it was held, and the wheel scrolls through the bar. It is the only scroll bar: no window draws its own, and `qol_gpui::scroll_list::scroll_handle_by` moves a `ScrollHandle` by a clamped step (owner guard entry `scroll geometry` in `qol-arch-code`) |
@@ -319,7 +317,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Page body | `components::settings_page()` | `flex_1 min_h_0 flex flex_col`, px `SPACE_PAD`, pb `SPACE_PAD`, gap `SPACE_TIGHT` |
 | Group header | `SettingsGroupHeader` | `kit.heading_title(Heading, …, current)` with its activity spinner, pt `SPACE_PAD`, pb `SPACE_SNUG`, closed by the masthead rule |
 | Rail masthead | `components::rail_caption` | h `HEIGHT_BAND`, px `SPACE_CELL`, `kit.heading_title(Masthead, …, focused)` |
-| Crumb trail | `components::settings_crumb_trail` | the Heading style, separator `/` at px `SPACE_TIGHT` |
+| Crumb trail | `qol_gpui::crumb_trail::CrumbTrail` in `kit.crumb_row()` | see "The masthead, the colophon and the trail", point 5 |
 | Setting row | `SettingsRow::setting` | h `HEIGHT_SETTING_ROW`, px `SPACE_INSET`, py `SPACE_TIGHT`, gap `SPACE_CELL`; `.separated(true)` draws the top hairline; `.opens(true)` ends it in the open part (see "Rows that open"); every row takes `.on_click(..)`, or `.readout()` when the keyboard cannot select it either |
 | Open part | `SettingsRow::opens(true)`, `settings_block_header(.., opens, ..)` | the 8 x 14 arrow drawn by `pictures::chevron`, last in the row, `SPACE_CELL` after the value; only these two draw it |
 | Launch part | `SettingsRow::launches(Some(Launch::file(name, app)))`, `Launch::link()` | last in the row, h `HEIGHT_INLINE`, gap `SPACE_INSET`, no well of its own: the file tag (its extension upper-cased, `Key` style, on a `KEY_CHIP_HEIGHT` chip, px `SPACE_SNUG`, rounded `RADIUS_TIGHT`, on the row ground's `well`) and the open part, the same 8 x 14 arrow `SettingsRow::opens` draws; only `SettingsRow::launches` draws it, and `settings_launch_description` draws a file row's description (see "Rows that launch") |
@@ -328,8 +326,8 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Label group | `components::settings_label_group(label, Option<description>, row, kit)` | `flex_1 min_w_0 flex flex_col`, gap `SPACE_STACK`; `settings_label` + optional `settings_description` |
 | Value group | `settings_value_group()` | gap `SPACE_INSET` |
 | Toggle | `SettingsToggle` | 40 x 24 track (`HEIGHT_INLINE - 4`), knob inset `SPACE_STACK` |
-| Choice value | `SettingsChoiceValue` with `ChoiceArt` | every select row, single or multi, and the display mode row: word `TEXT_BODY` truncated at `CHOICE_WORD_MAX_WIDTH` 180, art box `CHOICE_PICTURE_WIDTH` x `CHOICE_PICTURE_HEIGHT` 56 x 35 drawn by `pictures::fitted_image`, or by `pictures::stacked_image` for two chosen pictures, gap `SPACE_CELL`; no fill, border or chip. Its arrow is the row's open part |
-| Text field | `SettingsTextField`, and `SettingsTextField::live(field, row, palette)` for the field being typed into | h `HEIGHT_CONTROL`, px `SPACE_CELL`, rounded `RADIUS_CONTROL`, min `TEXT_FIELD_MIN_WIDTH` 220, max `FIELD_MAX_WIDTH` 320; the live field is focused, grows with its text between the two widths and draws its caret, and every key reaches it through `text_edit::apply_edit_key`, which answers `EditKey::Changed`, `Handled` or `Ignored` |
+| Choice value | `settings_tag` plus `SettingsWell` holding a `ChoiceArt` (`components/choice_value.rs`) | every select row, single or multi, and the display mode row: the value as a tag and the chosen picture in a `WELL_WIDTH` x `WELL_HEIGHT` well, drawn by `pictures::fitted_image`, or by `pictures::stacked_image` for two chosen pictures; no fill, border or chip. Its arrow is the row's open part (see "Choice values") |
+| Text field | `SettingsTextField`, and `SettingsTextField::live(field, row, kit)` for the field being typed into | h `HEIGHT_CONTROL`, px `SPACE_CELL`, rounded `RADIUS_CONTROL`, min `TEXT_FIELD_MIN_WIDTH` 220, max `FIELD_MAX_WIDTH` 320; the live field is focused, grows with its text between the two widths and draws its caret, and every key reaches it through `text_edit::apply_edit_key`, which answers `EditKey::Changed`, `Handled` or `Ignored` |
 | Key combination | `SettingsKeyCombination` | h `HEIGHT_INLINE`, px `SPACE_INSET`, rounded `RADIUS_CONTROL` |
 | Modifier chip | `SettingsModifierChip` | `kit.chip(Chip::KeyText)` on its row ground: on is a `well` fill with `ink` text, off has no fill and `faint` text; the border is `ink` at the cursor, `soft` when on, else `edge` |
 | Mono label | `components::settings_mono_label(text, row, kit)` | `flex_1 min_w_0`, truncated, the Code style, `soft` on the pane and `ink` on the band |
@@ -342,14 +340,14 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Cards, band bar, filter field | `components::settings_card`, `floating_card`, `settings_band_bar`, `settings_filter_field`, `settings_filter_overlay`, `rail_scrim_layer`, `rail_item_label`, `settings_swatch`, `settings_accent_dot`, `settings_error_line`, `settings_arrow` | recipes, so the views compose and never style |
 | Slider | `number_slider::NumberSlider::compact(SliderField, interact, row, kit)` with `compact_track(..)` in `interact` | the one slider: a number field with a bolt thumb that drags, types and steps; a row slider and a list item's slider draw it too (`view/card_slider.rs`). Design guard rule `slider` |
 | Buttons | `Kit::button_ghost` | px `SPACE_CELL`, py `SPACE_SNUG` |
-| Device list | `SettingsDeviceEntry` with `DeviceLight`, `settings_device_kind`, `DEVICE_LIST_WIDTH` | a column `DEVICE_LIST_WIDTH` 240 wide on the rail ground beside the page body, py `SPACE_INSET`, inner corners `RADIUS_CARD - LINE` while the plugin rail is open; a kind is the Label style in rail `faint`, h `DEVICE_KIND_HEIGHT` 32, pb `SPACE_TIGHT`; an entry is h `HEIGHT_RULE_ROW`, px `SPACE_PAD`, gap `SPACE_CELL`: a 48 x 30 `pictures::fitted_image`, ListName over a Detail status in `soft` led by a status dot (`success` when live, `faint` when away, none when fixed); the chosen entry is `paint_rail_selection`, the band while the list has focus and `band_rest_fill` once the body has it; an away entry rests at `OPACITY_REST` |
+| Device list | `SettingsDeviceEntry` with `DeviceLight`, `settings_device_kind`, `DEVICE_LIST_WIDTH` | a column `DEVICE_LIST_WIDTH` wide on the rail ground beside the page body, py `SPACE_INSET`, inner corners `RADIUS_CARD - LINE` while the plugin rail is open; a kind is the Label style in rail `faint`, h `DEVICE_KIND_HEIGHT`, pb `SPACE_TIGHT`; an entry is h `HEIGHT_RULE_ROW`, px `SPACE_PAD`, gap `SPACE_CELL`: a `pictures::fitted_image`, ListName over a Detail status in `soft` led by a status dot (`success` when live, `faint` when away, none when fixed); the chosen entry is `paint_rail_selection`, the band while the list has focus and `band_rest_fill` once the body has it; an away entry rests at `OPACITY_REST` |
 | Row ground | `components::RowGround` | pane at rest, band when the row is selected with the body focused, band hover through `group_hover(SETTINGS_ROW_GROUP)` |
-| Settings tile | `components::SettingsTile` with `TileArt`, `tile_layout`, `settings_tile_rows` and `TILE_HEIGHT` | `TILE_HEIGHT` 116, px `SPACE_SNUG`, gap `layout.gap`, rounded `RADIUS_CARD`; art 112 x 70 at three per row, 104 x 65 at four and 88 x 55 at five; grid gap `SPACE_CELL` at three and four per row and `SPACE_INSET` at five; name `TEXT_CAPTION`, `TEXT_MICRO` at five per row; tick 16 x 12 at top `SPACE_CELL`, right `SPACE_INSET`; `settings_tile_rows` pads the first row by `SPACE_INSET`; `tile_arts` gives each option its valid picture, else `letters_for` letters, else `letters:?`; `choose_step` moves the highlight and stops at every edge; `choose_hints` is `↵ choose` with `←→ move`, or `←→↑↓ move` once the tiles wrap |
+| Settings tile | `components::SettingsTile` with `TileArt`, `tile_layout`, `settings_tile_rows` and `TILE_HEIGHT` | `TILE_HEIGHT`, px `SPACE_SNUG`, gap `layout.gap`, rounded `RADIUS_CARD`; art size, gap and name style per row count from `tile_layout`, grid gap from `tile_grid_gap`; tick at top `SPACE_CELL`, right `SPACE_INSET`; `settings_tile_rows` pads the first row by `SPACE_INSET`; `tile_arts` gives each option its valid picture, else `letters_for` letters, else `letters:?`; `choose_step` moves the highlight and stops at every edge; `choose_hints` is `↵ choose` with `←→ move`, or `←→↑↓ move` once the tiles wrap |
 | Hint bar | `components::SettingsHintBar` with `SettingsHint` and `HintTone` | `kit().hint_bar()` with the left hints, a spacer and the right hints, and nothing else: it never carries a question; `hint_tone_color` gives `success` for `Save` and `danger` for `Discard`, each key chip edged in its hue at `Alpha::Veil`; `SettingsHint::busy(label)` draws `settings_action_spinner` at 12 px where the keycap would be, then its label; each key chip is a button that sends its key through `Kit::hint_press` |
 | Question card | `components::SettingsQuestion` with `SettingsAnswer` and `QuestionKey` | a card one level deeper: `SettingsGroupHeader` with the question's title and colophon, then one `SettingsRow::setting` per answer, a label group over its detail and its verb as a tag at the row end; a `Save` answer's label is `success`, a `Discard` answer's `danger` and its row `destroys`; the running answer swaps its detail for its busy detail and its tag for `settings_action_spinner` at 12 px, and no other row takes a click; `hints()` gives `↵ <verb>`, `↑↓ move` and `esc back`, or the busy hint alone |
 | Tile spinner | `components::settings_tile_spinner` | 44 px (`TILE_SPINNER_SIZE`) in `grounds.pane.faint` |
 | Tick | `pictures::tick` | the locked 16 x 12 markup: a 6 x 11 box with 2 px right and bottom borders turned 45 degrees about its centre; drawn in a tile in `grounds.pane.mark` at rest and `grounds.band.ink` when highlighted |
-| Deck | `deck::render` with `DeckFrame`, `deck::resting`, `deck::edge_alpha` and `deck::rail_opacity` | front card rests at `9d+1`; sliver `i` at left `9i`, 12 wide, inset `7(d-i)`; sliver edge `status_muted` at `max(0.08, 0.5 x 0.62^(d-1-i))`; rail `max(0.12, 0.5 x 0.65^(d-1))`, 0.5 at depth 0 and 1; mark `HEIGHT_INLINE` at `top(y - 14 - inset)`; `DeckFrame.on_sliver` takes a click on sliver `i`, and every card, sliver and drawer calls `.occlude()` |
+| Deck | `deck::render` with `DeckFrame`, `deck::resting`, `deck::edge_alpha` and `deck::rail_opacity` | the front card's rest, each sliver's place and edge, and the rail's dimming are `deck::resting`, `deck::edge_alpha` and `deck::rail_opacity` (`libs/gpui/src/deck.rs`, held by its tests); the sliver mark is `HEIGHT_INLINE` tall, centred on the row that opened the next card; `DeckFrame.on_sliver` takes a click on sliver `i`, and every card, sliver and drawer calls `.occlude()` |
 
 Rules for settings scope:
 
@@ -358,9 +356,8 @@ Rules for settings scope:
   the `p5` halves). Every spacing is `px(SPACE_*)`.
 - **R2** No local spacing constant (a `const` whose name contains PAD, GAP, INSET,
   GUTTER or MARGIN and holds a number). Reference `SPACE_*` directly. Widths and
-  sizes (`TOGGLE_TRACK_WIDTH`, `FIELD_MIN_WIDTH`, `PANEL_*_WIDTH`,
-  `CRUMB_MAX_WIDTH`, `RAIL_CARD_OVERLAP`, `SWATCH_SIZE`) are
-  geometry, not spacing, and stay.
+  sizes (`TOGGLE_TRACK_WIDTH`, `TEXT_FIELD_MIN_WIDTH`, `PANEL_*_WIDTH`,
+  `CRUMB_MAX_WIDTH`, `RAIL_CARD_OVERLAP`) are geometry, not spacing, and stay.
 - **R3** One recipe per component. Recipes live in `settings_panel/components/`
   (settings-only) or `kit.rs` (shared by every surface). Other settings-scope files
   compose recipes; they do not call `text_size`, `text_color`, `font_weight`,
@@ -382,19 +379,22 @@ Rules for settings scope:
   Nothing else in settings scope calls `window.focus`. A custom body publishes
   its `FocusHandle` on `CustomPanelView` and paints its selection from
   `is_focused`, which is the reconciled truth of the same decision.
+  Incident: a core tool reopened from the launcher lost its selection to a
+  second focus path.
 - **R7** One progress cue. `qol_gpui::Busy` (eight drawn dots turning in
   `MOTION_LOOP`, shown only once `WAIT_BEFORE_BUSY` has passed) is the only
   motion for work that has not finished, with or without a caption. Text never pretends to be motion: a running phrase
   never ends in an ellipsis. In settings scope spinners are built only through
-  `components::settings_query_spinner` (waiting on a plugin query,
-  `status_muted`), `components::settings_action_spinner` (an action the user
-  started, `state_on`) and `components::settings_busy_message` (a whole body
-  loading, same frame as `settings_message`). A value cell waiting on a query
+  `components::settings_query_spinner` (waiting on a plugin query),
+  `components::settings_action_spinner` (an action the user started) and
+  `components::settings_busy_message` (a whole body loading, same frame as
+  `settings_message`). A value cell waiting on a query
   shows the spinner alone, status rows included. A status value that is null
   shows an en dash, not loading. A toast for an operation still running is
   marked `Toast::live()` and sits on the menu ground. An answer that starts
   work spins on its own row of the question card, and the hint bar shows its
-  busy hint, such as `SettingsHint::busy("saving")`.
+  busy hint, such as `SettingsHint::busy("saving")`. Incident: the PointZerver
+  pairing code row spelled loading in text forever while every other row spun.
 
 - **R8** Every heading in a settings surface is the masthead, and its colophon
   says what that group is for. See "The masthead, the colophon and the trail"
@@ -402,14 +402,14 @@ Rules for settings scope:
 
 ### The masthead, the colophon and the trail
 
-Locked 2026-09-12 after twelve canvas rounds. Do not redesign any line of this
+Locked 2026-09-12 after a run of canvas rounds. Do not redesign any line of this
 without the user asking for it by name.
 
 1. **One masthead, three sizes.** The rail section head, the page heading and
    every group head are the same component: a lowercase name in the display
    face (`qol_theme::font_display()`, Saira SemiCondensed SemiBold) over a
-   colophon in accent ink. The rail sits at `TEXT_MASTHEAD`, a group at
-   `TEXT_DISPLAY`. Nothing else may draw a heading.
+   colophon in accent ink. The rail sits in the Masthead style, a group in the
+   Heading style. Nothing else may draw a heading.
 2. **The colophon says what the thing is for.** Never a count, never "N
    settings", never "N fields". A count in a colophon has been rejected by the
    user more than once: it is a defect, not a fallback. Page and group
@@ -424,9 +424,9 @@ without the user asking for it by name.
    `card_description`. The add card uses "a new {item_label}.", an entry card
    "a {item_label}." (`an` before a vowel), and a nested string list uses the
    `lists` `card_description` with `{entry}` replaced by the entry's crumb. At
-   most 36 characters (`CARD_DESCRIPTION_MAX`).
+   most `CARD_DESCRIPTION_MAX` characters (`libs/config/src/contract/`).
 3. **The cursor is what amber marks.** `SettingsGroupHeader` is quiet by
-   default, name and colophon both `status_muted`, and a caller earns the ink
+   default, name and colophon both in the pane's `faint`, and a caller earns the ink
    name and the accent colophon by declaring the cursor with `.current(true)`:
    the body holds focus and this group holds the selection. Both halves are
    required, so no page accents a head while the cursor is in the rail, and a
@@ -439,7 +439,7 @@ without the user asking for it by name.
    item's fill drops from the band to `qol_theme::band_rest_fill`
    (`paint_rail_selection`). The rail
    section the selection is not in also drops to `RAIL_SECTION_OPACITY`
-   (0.55), which is what makes the live section read as the live one.
+   (`OPACITY_REST`), which is what makes the live section read as the live one.
 4. **A masthead closes with a hairline, and nothing else in the body has
    one.** Every masthead ends in `components::masthead_rule`, a 1px
    `washes.hairline`: the full width of a group head `SPACE_SNUG` under its
@@ -447,30 +447,28 @@ without the user asking for it by name.
    `HEIGHT_BAND` still holds its text. Nothing else: rows are not
    underlined, no group is boxed, separation everywhere else is whitespace.
    The crumb band keeps its bottom hairline, which is window chrome, not a
-   body rule. Row hairlines were tried on 2026-09-12 and rejected by the
-   user; do not bring them back. The masthead rule was asked for by name the
-   same day.
+   body rule. Row hairlines were tried and rejected by the user; do not
+   bring them back. The masthead rule was asked for by name.
 
-5. **The trail is lowercase names with slashes.** `settings_crumb_trail` at
-   `TEXT_CAPTION` in the display face: earlier crumbs `status_muted` and
-   truncated at `CRUMB_MAX_WIDTH`, the last crumb `section_text`, separators
-   `/` at `SPACE_TIGHT` padding and `status_muted` at alpha `0x70`. The band
-   holding it is `HEIGHT_SETTING_ROW` tall, not `HEIGHT_BAND`, and it carries
-   the trail and nothing else: no count chip, no subtitle, no rule under it.
-6. **No card carries a coloured edge.** Law 6 removed the front card's amber
-   edge on 2026-09-25: the front card is lifted by its shadow alone and the band
-   marks the row. Behind it, sliver `i` at depth `d` has a grey edge at alpha
-   `max(0.08, 0.5 x 0.62^(d-1-i))`, the steep fade, and every sliver keeps a
-   28 px grey mark at `0.9` of its edge alpha, centred on the row that opened
-   the next card.
+5. **The trail is lowercase names with slashes.** `qol_gpui::crumb_trail::CrumbTrail`
+   in the Heading style: earlier crumbs in the pane's `faint` and truncated at
+   `CRUMB_MAX_WIDTH`, the last crumb in `ink`, separators `/` at
+   `SPACE_TIGHT` padding in `faint` at `Alpha::Veil`. A trail too wide for its
+   band folds the crumbs after the first into one mark. The band holding it is
+   `HEIGHT_SETTING_ROW` tall, not `HEIGHT_BAND`, and it carries the trail and
+   nothing else: no count chip, no subtitle, no rule under it.
+6. **No card carries a coloured edge** (law 6). The front card is lifted by its
+   shadow alone and the band marks the row. Behind it, each sliver has a grey
+   edge that fades steeply with depth (`deck::edge_alpha`), and every sliver
+   keeps a `HEIGHT_INLINE` grey mark at `0.9` of its edge alpha, centred on the
+   row that opened the next card.
 7. **The page card slides over the rail.** Opening a source from the keyboard
-   slides the card left by `RAIL_CARD_OVERLAP` (98) while the rail dims under
+   slides the card left by `RAIL_CARD_OVERLAP` while the rail dims under
    `kit::rail_scrim`. A mouse click on a rail item, or on the card while the rail
    holds keys, keeps the rail in view: no slide, no dim, no scrim, until the rail
    takes keys again.
-   At depth `d` the rail opacity is `deck::rail_opacity(d)`,
-   `max(0.12, 0.5 x 0.65^(d-1))`: 0.5 is the depth 1 value and every deeper
-   card takes about a third off it.
+   At depth `d` the rail opacity is `deck::rail_opacity(d)`: half at depth 1,
+   and every deeper card takes about a third off it.
    Dim plus scrim is the cue; do not add a fake blur. Recheck backdrop-blur
    support in the workspace-selected GPUI source before replacing this treatment
    with native blur.
@@ -482,7 +480,7 @@ without the user asking for it by name.
    without that slide is a wiring bug. A transition animates only while it is
    in flight (`transition_in_flight` against its tracker): once it has run,
    every render draws the settled state, so a card that comes back when a page
-   above it closes never replays its slide or its amber edge. Closing is a
+   above it closes never replays its slide. Closing is a
    drawer: the page being closed stays mounted and slides off to the right
    through `deck::drawer` while the page underneath is rendered at the same
    time (`render_level` picks which level the body builds from), and the stack
@@ -492,8 +490,7 @@ Settings scope is `libs/gpui/src/settings_panel/**`,
 `libs/gpui/src/gamepad/**`, `libs/gpui/src/kit.rs`,
 `hint_bar.rs`, `deck.rs`, and `apps/tray/src/settings_surface/**`.
 
-The guard tests live in `libs/theme/tests/theme.rs`, and every debt list is
-empty: a window that picks its own size, weight, key name, symbol, corner,
+The guard tests live in `libs/theme/tests/theme.rs`: a window that picks its own size, weight, key name, symbol, corner,
 colour, shadow, alpha, time or chip does not build.
 
 - Ladders: `gpui_surfaces_do_not_use_rem_spacing_helpers`,
@@ -539,13 +536,12 @@ colour, shadow, alpha, time or chip does not build.
   confirmed.
 - **Primary** is `--accsolid` on `--onsolid`, one per window. Ink, not amber.
 - **Elevation** is `--float`, and only something that actually floats casts it.
-  In code that is `kit::float_shadow`, two casts at alpha `0x0d` 1px down over
-  a 2px blur and alpha `0x14` 8px down over a 20px blur. It was heavier and the
-  user called the glow excessive on 2026-09-12; keep it a hint of lift.
+  In code that is `kit::float_shadow`, drawn from `SHADOW_FLOAT`. It was
+  heavier and the user called the glow excessive; keep it a hint of lift.
 - **A control never sizes itself to its content.** A menu chip, its menu and a
   text field sit between a default width and a maximum and truncate what does
-  not fit. A choice value truncates its word at 180 and keeps its art and arrow
-  at fixed sizes. A long value can never squeeze the label that names it.
+  not fit. A choice value keeps its picture and arrow at fixed sizes. A long
+  value can never squeeze the label that names it.
 - **The panel re-reads the theme every frame.** `Render` takes both the palette
   and the `Kit` fresh, so changing the accent repaints the open surface at
   once. A cached `Kit` is how half a panel kept the old accent.
@@ -564,8 +560,7 @@ colour, shadow, alpha, time or chip does not build.
 
 ## Asking on a card
 
-Picked 2026-11-24 over the one-line question in the hint bar, which was too
-easy to miss. A settings surface asks a question only as a `SettingsQuestion`
+Picked over a one-line question in the hint bar, which was too easy to miss. A settings surface asks a question only as a `SettingsQuestion`
 card pushed one level deeper with the usual slide: the trail gains the
 question's title, the answers are rows, and the hint bar keeps listing keys.
 qac's `footer-question` rule fails a question written into `CustomHints` or
@@ -601,16 +596,14 @@ the installed version, with the cursor on Keep.
 
 ## Picture choices
 
-Locked 2026-09-13 on the pictures page. All 28 selects open a card of picture
-tiles, and the markup is identical to the locked `pics.mjs` output. The core
-tools' five selects (Action, App reference, Browser reference, Plugin and the
-hotkey's Action) open the same card at depth 2 of the tools deck.
+Locked on the pictures page. Every select opens a card of picture tiles, and
+the markup is identical to the locked `pics.mjs` output. The core tools'
+selects open the same card at depth 2 of the tools deck.
 
 - The tile is 116 px tall with radius 9: an inset `hairline_strong` ring at
   rest, the band fill when highlighted with no ring.
-- The art box is 112 x 70, or 104 x 65 at four per row and 88 x 55 at five.
-- The name is 13.5 px (12.5 at five per row) in `soft`, or `ink` when
-  highlighted, clamped to two lines. The detail after " · " is 11.5 px in
+- The art box and name style per row count come from `tile_layout`.
+- The name is in `soft`, or `ink` when highlighted, clamped to two lines. The detail after " · " is 11.5 px in
   `faint`, or the band's `soft` when highlighted, truncated.
 - The tick sits top right at 12 px, in the accent at rest and `ink` on the
   band.
@@ -618,10 +611,8 @@ hotkey's Action) open the same card at depth 2 of the tools deck.
   name in `faint`.
 - Up to 6 options show 3 tiles per row, up to 8 show 4, and more show 5. Two
   rows are visible, then the card scrolls, and arrows move.
-- The layout snaps to the ladder: the grid gap is `SPACE_CELL` at three and
-  four per row and `SPACE_INSET` at five, the gap between art and words is
-  `SPACE_INSET`, `SPACE_SNUG` at five per row, and the name and detail lines
-  have no gap.
+- The layout snaps to the ladder (`tile_layout`, `tile_grid_gap`), and the
+  name and detail lines have no gap.
 
 The band marks the highlight, and the tick marks the saved value. The tick is
 left out while adding, for a field the saved entry did not have, and for a
@@ -659,13 +650,7 @@ list or entry array drawn as a card) gets it from
   chip word (`review`, `backups`) but whose action goes deeper opens too: the
   Profiles row model sets `opens` from `Action::opens_a_level`, and opening
   actions are named `Open…` so the guard sees them.
-- Opening rows: page rows and search hits on a page, select and multi-select
-  rows, placement, display layout, QR code, gamepad and text list rows, lists
-  with items or a finder, entry arrays, list card items, entries (not the add
-  row and not while reordering), the Resolution and refresh row while modes are
-  available, the Shortcuts and Hotkeys rows and their select fields, Linked
-  devices peers and link requests, Plugins sources, and the Profile,
-  Backups, conflict review and sync attention rows.
+- An entry row does not open while its card is reordering.
 - An add row reads ↵ `add` and draws no arrow; it starts something rather than
   going into it.
 - A row that opens something outside qol (a file in its default app, a web
@@ -674,32 +659,26 @@ list or entry array drawn as a card) gets it from
   never `Open…`, because the guard reads `Open…` as going deeper (the
   Profiles backup files are `LaunchBackup`, the GitHub sign-in row is
   `VisitGitHub`).
-- At rest the arrow is `faint` at 40 percent on the pane and wakes to full on
-  hover, stepping `CHOICE_CHEVRON_HOVER_STEP` right; on the band it is band
-  `faint`.
+- At rest the arrow is `faint` at `CHOICE_CHEVRON_REST_OPACITY` on the pane
+  and wakes to full on hover, stepping `CHOICE_CHEVRON_HOVER_STEP` right; on
+  the band it is band `faint`.
 - Enforced by the design guard rule `opening` (`qac lint`): a settings file
   that names ↵ `open` must give the row it opens `.opens(..)`, in the file
   itself when it builds `SettingsRow`s, else in a file beside it; and nothing
   outside the components calls `pictures::chevron`.
 
-Incident (2026-11-02): Notifications > Position, the Hotkeys entries and
-Linked devices > a linked computer all hinted ↵ open with no arrow, because
-the arrow belonged to `SettingsChoiceValue` and each page drew it by hand or
-not at all.
+Incident (2026-11-02): three pages hinted ↵ open with no arrow, because the
+arrow belonged to the value and each page drew it by hand or not at all.
 
 ### Row endings
 
-Picked 2026-11-11 in round 17, "Row endings, one meaning", variation 3 "A
-chevron means it opens". A settings row ends in a switch, a value, the arrow,
-or its action word. The arrow is the only mark, and it has one meaning: ↵
+Picked in round 17, "Row endings, one meaning", variation 3 "A chevron means
+it opens", then changed at the user's request so a row that acts names its
+action. A settings row ends in a switch, a value, the arrow, or its action word. The arrow is the only mark, and it has one meaning: ↵
 opens something, a page, a list or another app. A row that acts right here
 (scan, pair, install, remove, check now) ends in its action word,
 `settings_action_word(id, verb, busy, row, kit)`: the verb the hint bar names
 for ↵, drawn as a tag, with the spinner beside it while the action runs.
-Changed 2026-11-20 at the user's request ("where is the action button label
-that guides the user to communicate what clicking here does?"): round 17 had
-acting rows end in nothing, so only rows with a fact showed anything at their
-right end.
 
 - No run mark, no copy mark, no leave arrow, no red cross. A row that destroys
   keeps its red label (`settings_destroy_label_group`) and the red edge while
@@ -736,29 +715,22 @@ right end.
   components, the panel's editable value cell and the display layout card, no
   file in the settings scope calls `settings_value_text`.
 
-Incident (2026-11-11): the Notifications page showed "Other apps right now",
-a row that only reported a state, selected, with a copy mark and ↵ `copy`.
-The user asked "why copy?" and then: "I am confused by the glyphs on the right
-end because they represent different concepts and actions". Rows ended in a
-switch, a value, the arrow, the run mark, the leave arrow, the copy mark or a
-red cross.
+Incident (2026-11-11): a row that only reported a state ended in a copy mark,
+and the user said "I am confused by the glyphs on the right end because they
+represent different concepts and actions".
 
 ### Rows that launch
 
-Picked 2026-11-02 in round 195, "Opens outside, with its file tag", variation
-3 (the app named in the description). A row whose ↵ opens something outside
-qol ends in the launch part. Since round 17 (2026-11-11) the launch part ends
-in the arrow, not the open-outside mark: the arrow means ↵ opens something,
-in qol or outside it. The row says `SettingsRow::launches(Some(launch))` and
+Picked in round 195, "Opens outside, with its file tag", variation 3 (the app
+named in the description). A row whose ↵ opens something outside qol ends in
+the launch part, and the launch part ends in the arrow: the arrow means ↵
+opens something, in qol or outside it. The row says `SettingsRow::launches(Some(launch))` and
 the kit draws the file tag chip, when the launch has one, then the arrow.
 
 - A file: `Launch::file(file_name, app)`. The tag is the extension
   upper-cased (`JSON`); `app` is the name of the app the system opens it
-  with, from `qol_apps::desktop_integration::default_app_name(path)` (Linux
-  reads `xdg-mime` and the default desktop entry's name, even when that entry
-  does not list the MIME type; macOS asks Launch Services through
-  `osascript`; Windows reads the file association's friendly app name), or
-  `None` when the system cannot tell. Look the app up off the UI thread, once
+  with, from `qol_apps::desktop_integration::default_app_name(path)` (one
+  backend per OS), or `None` when the system cannot tell. Look the app up off the UI thread, once
   per extension: the Profiles backups route adds `opens_with` to each backup
   it lists.
 - A file row's description is `settings_launch_description(launch, detail)`:
@@ -770,111 +742,77 @@ the kit draws the file tag chip, when the launch has one, then the arrow.
   names the address.
 - The tag and the file name are `soft` on the pane and band `ink` on the
   band; the arrow follows "Rows that open".
-- Launching rows: Profiles backup files and the GitHub sign-in row.
 - Enforced by the design guard rule `launching` (`qac lint`): a settings file
   that names a `Launch…` or `Visit…` action must give the row `.launches(..)`,
   in the file itself when it builds `SettingsRow`s, else in a file beside it.
 
 ### Action marks
 
-Picked 2026-11-08 in round 203, "One mark per action, everywhere in qol". Every
-row, card, menu and window in qol says what ↵ does with one mark at its right
-end, and a mark means one thing in every window. Nothing on a row is a button:
-the row button (`settings_action_affordance`) is retired, and a row whose ↵
-does something right here ends in the run mark instead.
-
-| Action | Mark | `ActionMark` |
-|---|---|---|
-| Goes into a page in qol | › | `Page` |
-| Leaves qol (another app, a web page) | box with an arrow leaving its corner | `Leave` |
-| Does it now, right here | ↵ | `Run` |
-| Destroys something | red ×, name in red, red hairline on the highlight, never a red fill; ↵ asks once in the hint bar | `Destroy` |
-| Adds one | + | `Add` |
-| More it can do (opens the kit menu) | ⋯ | `More` |
-| Working on it (replaces the row's mark while it works) | the 8-dot spinner | `Busy` |
-| The one in use (the saved choice only) | tick | `Chosen` |
-| Closes or dismisses | × in ink | `Close` |
-
-A switch, a value well and a word are controls, not marks: they come before
-the mark, and the mark is always the last part. A row that only shows a value
-has no mark and no highlight. A pick row may show a small picture of the
-current choice beside its word, then the ›.
+Picked in round 203, "One mark per action, everywhere in qol": a mark means one
+thing in every window, and nothing on a row is a button. A settings row ends as
+"Row endings" says; the other marks belong to launcher, screenshot, menu and
+window actions.
 
 - `qol_gpui::action_mark::ActionMark` is the vocabulary: `ActionMark::ALL`,
-  each mark's name, and `drawn_by()`, the drawing calls that make its mark.
-- Only the shared kit (`libs/gpui/`, its tests included) draws a mark. A plugin or the tray
-  that needs one asks the kit for a part, so a new mark joins the pool instead
-  of a local copy.
+  each mark's `name()`, its one `meaning()`, and `drawn_by()`, the drawing calls
+  that make it. Read the meanings there; never restate them per window.
+- Only the shared kit (`libs/gpui/`, its tests included) draws a mark. A plugin
+  or the tray that needs one asks the kit for a part, so a new mark joins the
+  pool instead of a local copy.
 - Enforced by the owner guard entry `action marks` in the monorepo's
   `.qac/owners.json` (`qac lint`, see "Enforcement: owner guard" in
-  `qol-arch-code`): outside `libs/gpui/` an edit may not add any path that
-  draws a mark (`Icon::Close`, `Icon::Tick`, `Icon::More`, `Icon::Enter`,
-  `Icon::Add`, `Icon::Reveal`, `pictures::chevron`, `pictures::open_outside`,
-  `pictures::tick`, `Busy::ring`, `Busy::new`), and no edit anywhere may add a
-  call to `settings_action_affordance`. The lock test in
-  `libs/gpui/tests/owners.rs` fails when the entry's paths differ from what
-  `ActionMark::ALL` draws with, so the rule is derived from the vocabulary.
+  `qol-arch-code`): outside `libs/gpui/` an edit may not add a call that draws
+  a mark. The lock test in `libs/gpui/tests/owners.rs` fails when the entry's
+  paths differ from what `ActionMark::ALL` draws with, so the rule is derived
+  from the vocabulary.
 
-Incident (2026-11-08): a survey found 47 button rows on the core pages and in
-Update Manager, five spinner styles, four hint words for the ›, the ↗ meaning
-four different things, the tick meaning four, × drawn three ways, and red used
-only on five Linked devices words.
+Incident (2026-11-08): a survey of the core pages found button rows, several
+spinner styles, one mark meaning four things and × drawn three ways.
 
 ### Choice values
 
-Locked 2026-09-14 as design G1, snapshotted in
+Locked as designs G1, H2, H6 and J1 (snapshots in
 `~/.claude/projects/-media-kmrh47-WD-SN850X-Git-qol-monorepo/design-locks/settings-select-row-g1/`
-with `png/RowsG1.png` as the reference. A select row whose value opens a
-picture card never draws a chip, because a boxed value with an arrow reads as
-a dropdown.
+and `.../settings-last-dropdowns/`), with the row's right end since set by "Row
+endings". A select row whose value opens a picture card never draws a chip,
+because a boxed value with an arrow reads as a dropdown.
 
-- `SettingsChoiceValue` shows the value word and the chosen option's art in a
-  56 x 35 box, `SPACE_CELL` apart, and the row ends in the 8 x 14 open part.
-  The word is `TEXT_BODY` and truncates at 180; the box and the arrow never
-  change size.
+- The row states the chosen value as a tag and, when the value ships a picture,
+  shows it in a `SettingsWell` before the open part. The well and the arrow
+  never change size.
 - The art is the option's tile art from its card: its valid picture, else its
   letters.
-- `pictures::fitted_image` draws a picture whole. Its stroke bounds are
-  scaled to fit the box and centred, nothing is cropped or clipped, and lines
-  at the default width render 1 px. A colour choice fills the box at radius 6.
-  Letters sit on a 56 x 35 tile of the line colour at 20 percent inside a
-  1 px ring at 80 percent, in 16 px SemiBold.
-- At rest the word is `faint` and the arrow is `faint` at 40 percent. The art
-  rests: explicit stroke colours take the line colour (`soft`), explicit fills
-  become the line colour at 12 percent, and the art sits at 70 percent,
-  desaturated. Mask contents keep their colours. A colour choice is exempt: a
-  `swatch` keeps its own colour at full strength at rest, neither faded nor
-  desaturated, because the colour is the value.
-- The pointer wakes a pane row: the word turns `soft`, the art shows its own
-  colours at full strength and the arrow is full. On the band the art stays
-  awake with `ink` as its line colour, and the arrow is band `faint`.
-- A multi-select row is a choice value too. Its word lists the chosen names,
+- `pictures::fitted_image` draws a picture whole. Its stroke bounds are scaled
+  to fit the box and centred, nothing is cropped or clipped, and lines at the
+  default width render 1 px.
+- At rest on the pane the art rests: strokes take the line colour (`soft`),
+  fills fade, and the art sits dimmed and desaturated. Mask contents keep their
+  colours. A colour choice is exempt: a `swatch` keeps its own colour at full
+  strength at rest, because the colour is the value.
+- The pointer wakes a pane row: the art shows its own colours at full strength
+  and the arrow is full. On the band the art stays awake with `ink` as its line
+  colour, and the arrow is band `faint`.
+- A multi-select row is a choice value too. Its value lists the chosen names,
   the part of each label before ` · `, joined by `, `, or reads `none`. With
-  nothing chosen the art is the `empty` tile: a 56 x 35 ring at radius 6 in the
-  line colour at 80 percent, dashed 3 on 3, with no wash. One chosen option
-  shows its own art. Two or more stack the first two: the second one's art is
-  fitted into 44 x 27.5 at (12, 0) at 50 percent, the box is cut away under a
-  44 x 27.5 rounded rect (radius 4.5) at (0, 7.5) so the row ground shows
-  through, and the first one's art is fitted into that rect in front. Letters
-  in the stack sit on a 44 x 27.5 tile at radius 4.5 in 12 px SemiBold. Locked
-  2026-09-14 as H2 and H6, snapshotted in
-  `~/.claude/projects/-media-kmrh47-WD-SN850X-Git-qol-monorepo/design-locks/settings-last-dropdowns/`.
+  nothing chosen the art is the `empty` tile, a dashed ring with no wash. One
+  chosen option shows its own art. Two or more stack the first two, the second
+  behind and faded, the box cut away under the first so the row ground shows
+  through (`ChoiceArt::Stack`, `pictures::stacked_image`).
 - ↵ on a multi-select opens the same picture card as a select. A tick marks
   every chosen tile, ↵ or a click ticks or unticks the highlighted tile and
   saves at once, and the card stays open until esc. The ↵ hint reads `tick` or
   `untick` for the highlighted tile, and the highlight opens on the first
   chosen tile.
 - The Resolution and refresh row of the display Arrangement card is a choice
-  value. Its word is the staged or current mode, such as `2560x1440 · 165 Hz`
-  (`2560x1440` without a refresh rate), and its art is
-  `display-mode:<width>x<height>`: a screen in the mode's own shape, scaled to
-  fit 76 x 44 in the 96 x 60 art space, radius 4, centred, with a 6 high stand
-  and a 16 wide foot. ↵ opens a picture card of the selected display's modes
-  under the sub header `Size and refresh for this display.`, ticked on the
-  staged mode, else the current one; choosing a tile stages that mode and
-  returns to the Arrangement card. Locked 2026-09-14 as J1.
-- No select opens a floating menu, and `SettingsSelectValue` is gone. A select
-  pushes a choice card, and a list item's actions open in its item card.
+  value. Its value is the staged or current mode, such as `2560x1440 · 165 Hz`
+  (no refresh rate when there is none), and its art is
+  `display-mode:<width>x<height>`: a screen in the mode's own shape on a stand.
+  ↵ opens a picture card of the selected display's modes under the sub header
+  `Size and refresh for this display.`, ticked on the staged mode, else the
+  current one; choosing a tile stages that mode and returns to the Arrangement
+  card.
+- No select opens a floating menu. A select pushes a choice card, and a list
+  item's actions open in its item card.
 
 ## Relationship to qol-theme and kit.rs
 
@@ -893,20 +831,14 @@ plus IBM Plex Mono served from `libs/gpui/assets/fonts`.
 `accent_swatch(mode, accent_key)` describe a theme for the theme and accent
 pictures without building a live surface.
 
-Known deltas from V2, each one a decision waiting to be made rather than a bug to
-fix silently:
+`SystemPalette` carries the solids and `WashPalette` the translucent tokens,
+built as `CssRgba` pairs whose `packed()` yields the `0xRRGGBBAA` word gpui
+wants. The accent-derived washes follow whichever accent is active.
 
-- **Dark surfaces are cool, V2 is warm.** `DARK_REFERENCE.night_900` is `0x14181f`,
-  a blue-grey; V2 asks for `#16171a`.
-- **The dark accent differs.** `orange_400` is `0xffb454`; V2 asks for `#e0ac3f`.
-- **Light is already close.** `night_900` `0xfaf7f0` against V2's `#fffefb`.
-- **The gamepad face hues have no home yet.** `SystemPalette` carries the
-  solids and `WashPalette` carries the translucent tokens, built as `CssRgba`
-  pairs whose `packed()` yields the `0xRRGGBBAA` word gpui wants. The
-  accent-derived washes follow whichever accent is active.
-
-Closing any of these is a deliberate piece of work with a visible result, so it is
-proposed, not slipped into an unrelated change.
+Where the code differs from this file, the delta is a decision waiting to be
+made, not a bug to fix silently, and closing it is proposed, not slipped into
+an unrelated change. The open one: the gamepad face hues have no home in the
+theme, and the diagram draws its face buttons in the semantic hues.
 
 ## Building a surface
 
@@ -949,36 +881,15 @@ proposed, not slipped into an unrelated change.
 
 ## Changing the theme
 
-The theme is versioned. This is V3. V2 was agreed 2026-08-21, after an audit that found
-the focus ring defined six times and invisible in all six, a height class that set
-a different height than its name, a state that existed only in the light theme, and
-twenty distinct type sizes across two rival scales.
-
-V2.1, agreed 2026-09-05: the spacing ladder was added and the settings register was
-unified - page body, label group, message, count chip, keycap, hint bar and
-dropdown insets each have one recipe shared by plugin panels and the core tools.
-V2.1 also names the single focus owner for settings surfaces (R6), after a core
-tool reopened from the launcher lost its selection to a second focus path.
-V2.1 also adds R7, one progress cue, after the PointZerver pairing code row
-spelled loading in text forever while every other row spun.
-
-V2.2, agreed 2026-09-13: grounds, cards at any depth, the save question and
-picture choices, locked on the canvas at
+The theme is versioned. This is V3, agreed on the "Theme, now and after" canvas:
+keys named once and drawn icons, the text styles, square windows, no coloured
+side lines (law 6), the kit parts every window is built from, one motion
+ladder, one Busy and one live dot, one hover, the depth ladder, the web page
+generated from the same tokens, unfocused grounds, and a scroll cue in every
+list, each held by a guard test with no recorded exceptions. The earlier
+settings locks (grounds, cards at any depth, the save question, picture choices
+and choice values) are on the canvas at
 https://claude.ai/code/artifact/215304ee-6161-4de9-a6d1-c38f377d3b81.
-
-V2.3, agreed 2026-09-14: a select row that opens a picture card shows its word, the chosen picture fitted whole and an arrow, quiet at rest and awake on the highlight and under the pointer, locked on the canvas at https://claude.ai/code/artifact/215304ee-6161-4de9-a6d1-c38f377d3b81 as design G1.
-
-V2.4, agreed 2026-09-14: every select row is a choice value, multi-selects and display modes included: a dashed empty tile when nothing is chosen, two stacked pictures when several are, a card with a tick on every chosen tile, and display modes drawn as screens in their own shape, locked on the canvas at https://claude.ai/code/artifact/215304ee-6161-4de9-a6d1-c38f377d3b81 as H2, H6, J1 and the multi-select card.
-
-V2.5, agreed 2026-09-14: a colour choice keeps its own colour at rest instead of greying out with the other pictures, asked for by the user after V2.4 shipped.
-
-V3, agreed 2026-09-25 on the "Theme, now and after" canvas (sixteen boards): keys
-named once and drawn icons, eleven text styles, square windows, no coloured side
-lines (law 6), the kit parts every window is built from (window, heading,
-highlight, notice, chip, empty), one motion ladder, one Busy and one live dot,
-one hover, the depth ladder, the web page generated from the same tokens,
-unfocused grounds, and a scroll cue in every list, each held by a guard test
-with no recorded exceptions.
 
 A change to any token, ladder or state definition is a new version: update this
 file first, then the deck, then the code, in that order. A change that lands in one

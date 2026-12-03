@@ -54,7 +54,7 @@ Portable is the default and the founding promise. qol may borrow host resources 
 
 Resident is explicit opt-in for a trusted personal host. It permits durable host policy that remains useful while qol-tray is not running. Every Resident mutation must snapshot prior state before applying, claim only the state qol introduced, remain visible and reversible, and restore the snapshot when residency is disabled or qol is uninstalled.
 
-Resident is selected separately on each host. The residency choice is a per-device entry inside the synced profile at `profile/<active>/core/residency/residency.json`, keyed by a machine-derived device id (`machine-id` on Linux, `IOPlatformUUID` on macOS); a missing entry means Portable. The mutation journal stays host-local and never syncs. A synced profile may describe desired capabilities, but it must not silently convert another machine from Portable to Resident: a foreign box has no entry under its own device id, so only an explicit local toggle (`qol-tray resident-policy residency --resident`) on that device can create one.
+Resident is selected separately on each host. The residency choice is a per-device entry inside the synced profile at `profile/<active>/core/residency/residency.json`, keyed by a machine-derived device id (`machine-id` on Linux, `IOPlatformUUID` on macOS; `libs/host-fixes/src/residency/`); a missing entry means Portable. The mutation journal stays host-local and never syncs. A synced profile may describe desired capabilities, but it must not silently convert another machine from Portable to Resident: a foreign box has no entry under its own device id, so only an explicit local toggle (`qol-tray resident-policy residency --resident`) on that device can create one.
 
 ### Architecture contract
 
@@ -118,6 +118,6 @@ When evaluating a proposal:
 
 ## Related skills
 
-- `qol-tools` (org-level layout, dependency model)
-- `qol-arch-code` / `qol-arch-cross-platform` / `qol-arch-cicd` (how this mission shapes Rust strategy patterns, symbol hygiene, and CI workflow contracts)
-- `qol-tray-core` (host application implementation)
+- `qol-project:qol-tools` (org-level layout, dependency model)
+- `qol-project:qol-arch-code` / `qol-project:qol-arch-cross-platform` / `qol-project:qol-arch-cicd` (how this mission shapes Rust strategy patterns, symbol hygiene, and CI workflow contracts)
+- `qol-tray:qol-tray-core` (host application implementation)

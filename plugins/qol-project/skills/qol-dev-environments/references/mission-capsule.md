@@ -23,7 +23,7 @@ Build clean-OS testing as an integrated `qol dev` product surface, not a collect
 - Make parallelism bounded by explicit resource admission.
 - Preserve enough evidence for another human or agent to continue without rediscovery.
 
-These promises describe the automated guest-runtime path. The outer `qol dev` session still builds and packages development artifacts as the host user, so the application as a whole is not a hostile-source or global agent-security boundary.
+These promises describe the automated guest-runtime path only; what is and is not a security boundary is in SKILL.md, "Respect the desktop runtime boundary".
 
 ## Concept split
 

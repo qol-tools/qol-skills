@@ -22,7 +22,7 @@ Locate the root with `git rev-parse --show-toplevel`; never hardcode machine pat
 - `apps/` - user-facing binaries (the tray host).
 - `libs/` - shared crates, consumed as workspace path deps; no publish step.
 - `plugins/` - one directory per plugin binary, each with its `plugin.toml` manifest.
-- `tools/` - developer tooling (the `qol` CLI).
+- `tools/` - developer tooling, such as the `qol` CLI.
 - `docs/` - specs, plans, status notes.
 
 ## Dependency model
@@ -33,22 +33,19 @@ Plugins remain separate executables loaded by the host at runtime; they are neve
 
 ## Branch and commit policy
 
-- `qol-workflow:git-trees` is the canonical contribution-flow skill. It owns the worktree-only rule, the worktree-and-PR default route, and final squash delivery invariant.
-- **The main clone stays on `main`.** Feature branches live in worktrees, never in the main clone.
-- **Worktree commits are scratch history.** Before a worktree branch reaches `main`, land it as one polished conventional commit unless the user explicitly asks for multiple delivered commits.
-- **Every qol-monorepo change lands through a PR.** Never commit direct to its `main` unless the user explicitly asks or approves it; the merge queue squashes each PR. qol-skills commits direct to `main`, no PR.
-- **Clean up after landing.** Remove the worktree and delete local/remote feature branches.
-- **Conventional commits.** `feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`. One-liners. No fluff, no co-authors in the message.
-- **Atomic delivered commits.** The commit that lands on `main` is one coherent delivery.
-- **No pushing `main` without being asked.** A worktree branch is pushed to open or update its pull request without asking, per `qol-workflow:qol-monorepo-rules`.
-- **Releases follow `qol-tray-release-flow`.** The host and every plugin under `plugins/*` with a `plugin.toml` are release units with `<id>-v*` tags.
+Each rule has one owner; read it there:
+
+- Worktrees, the main clone staying on `main`, completion as a commit, final squash delivery and cleanup after landing: `qol-workflow:git-trees`.
+- Every qol-monorepo change through a pull request, the qol-skills direct-to-`main` exception, pushing, and when `main` may be pushed: `qol-workflow:qol-monorepo-rules`.
+- Commit subjects, pull request titles, atomic commits and no attribution lines: `qol-workflow:commit`.
+- Releases: `qol-tray:qol-tray-release-flow`. The host and every plugin under `plugins/*` with a `plugin.toml` are release units with `<id>-v*` tags.
 
 ## Install + dev flows
 
 - The `qol` CLI owns setup, build, install, and dev workflows; command facts come from `qol --help` (see the `qol-cli` skill).
 - `qol dev` starts qol-tray as a child with dev features (dev-link overrides, self-recompile endpoints, log controls, worktree scanning).
 - Plugin install is via the in-app plugin store, which resolves each plugin's latest `<id>-v*` GitHub release asset, with a cargo-build fallback.
-- Dev-linking: `POST /api/dev/links` with a path to a plugin source directory. Dev builds resolve the dev-link over the installed plugin.
+- Dev-linking: `POST` to the tray's dev links route (`qol_conventions::dev_routes::LINKS` under the API prefix) with a path to a plugin source directory. Dev builds resolve the dev-link over the installed plugin.
 
 ## Docs and skills: where things live
 
@@ -87,14 +84,11 @@ Plugins remain separate executables loaded by the host at runtime; they are neve
 
 ## Key conventions to remember
 
-- **No comments in code** unless a comment explains a non-obvious WHY (see `coding-general`). Rare.
-- **No emojis in code or commits** unless explicitly requested.
-- **Verify before reporting done.** `qol-workflow:qol-monorepo-rules` owns the build/test/fmt/clippy rule; follow it there and show real command output instead of assuming a result.
-- **No automatic pushing to `main`.** Push `main` only when asked; a pull request branch needs no ask.
+- **Code style** (comments, emojis, function size, deep modules): `qol-workflow:coding-general`.
+- **Named constants, not magic numbers.** Named color tokens, not inline hex (`qol-project:qol-gpui-theme` owns the token taxonomy).
+- **Verify before reporting done.** `qol-workflow:qol-monorepo-rules`, sections "CI builds and tests" and "Runtime behavior verifies on a CI build", own how a change is checked; report the real result, never an assumption.
 - **Keyboard-first UI.** Every interaction must work via keyboard before mouse is considered.
-- **Deep modules over shallow.** Hide complexity behind clean APIs; max ~50 lines per function as guidance.
-- **Property-based tests preferred** for state machines and invariants. Example-based is fine for simpler logic.
-- **Named constants, not magic numbers.** Named color tokens, not inline hex. (See `qol-gpui-theme` for the token taxonomy.)
+- **Property-based tests preferred** for state machines and invariants; example-based is fine for simpler logic (`qol-tray:qol-apps-testing`).
 
 ## Use invariants, not state snapshots
 
@@ -110,7 +104,7 @@ Any prose written into the qol-tools world (SKILL.md, README, commit body, PR de
 | `plugin-alt-tab, plugin-launcher, plugin-lights, ...` | "each release unit under `plugins/*`" |
 | `qol-config + qol-plugin-api + qol-runtime` | "workspace members under `libs/`" |
 | `the 3 file migrations: v3.15->v3.16, v3.16->v3.17, v3.17->v3.18` | "every migration registered in `PreFlightRegistry::current()`" |
-| a plugin's source directory, named as a literal path | "the `plugins/*` directory whose manifest declares `id = \"plugin-lights\"`" - manifests own plugin identity, directory names do not |
+| a plugin's source directory, named as a literal path | "the `plugins/*` directory whose manifest declares `id = \"qol-lights\"`" - manifests own plugin identity, directory names do not |
 | `` `OLDEST_SUPPORTED = 3.15.0` `` | "below `OLDEST_SUPPORTED` (slides per release)" |
 | ``active branch is `world-canvas-overhaul` `` | omit, or point at `docs/plans/` for live state |
 | `as of qol-config 1.3.0` | omit, or "the API selected by the workspace" |

@@ -19,18 +19,12 @@ The monorepo removed the multi-workflow drift class (one checkout, workspace dep
 
 ### 1. Platform coverage derives from `plugin.toml` `platforms`
 
-Release builds resolve their matrix from the plugin's declared `platforms` (`.github/scripts/plugin_matrix.py`), and CI's affected-crate planning reads the same field.
-
-| Plugin platform | Runner |
-|---|---|
-| `linux` | `ubuntu-latest` |
-| `macos` | `macos-latest` |
-| `windows` | `windows-latest` |
+Release builds resolve their matrix from the plugin's declared `platforms` (`.github/scripts/plugin_matrix.py`, whose `RUNNERS` table maps each platform to its runners and targets), and CI's affected-crate planning reads the same field.
 
 No matrix-padding for OSes the plugin doesn't claim - macOS runners cost ~10x Linux, and red builds on platforms a plugin never meant to support train the reader to ignore red.
 Never hardcode a runner list for plugin builds; if a plugin's platform set changes, `plugin.toml` is the only place that changes.
 
-A plugin claims an OS for CI alone with `test_platforms` under `[build]` in `plugin.toml`, such as Explorer's `test_platforms = ["macos", "windows"]`.
+A plugin claims an OS for CI alone with `test_platforms` under `[build]` in `plugin.toml`, such as `test_platforms = ["macos", "windows"]`.
 CI's affected-crate planning (`.github/scripts/affected_crates.py`) then builds, lints and tests the plugin on those OSes too, so code that would break there is caught before the plugin ships there.
 Release builds, live-test builds and the tray still read only `[plugin] platforms`, and manifest validation refuses an unknown OS name in `test_platforms`.
 
@@ -46,7 +40,7 @@ Two consequences make that failure expensive rather than merely late - the rewri
 
 Do not mistake `cargo metadata --locked --no-deps` for a freshness check.
 `--no-deps` skips dependency resolution and exits 0 against a stale lockfile; only a full resolve (`cargo metadata --locked`) or a `--locked` build detects it.
-That exact blind spot let a stale lockfile reach `main` and fail 25 `Versioning` jobs while `CI` stayed green.
+Incident: that blind spot let a stale lockfile reach `main` and fail the `Versioning` jobs while `CI` stayed green.
 
 ### 3. Conditional dependencies belong in `Cargo.toml`, not source
 
@@ -63,7 +57,7 @@ x11rb = "0.13"     # only used by the Linux backend, but Cargo pulls it on macOS
 ```
 
 A platform-specific crate in plain `[dependencies]` compiles everywhere until it doesn't, adds build time on every OS, and defeats the point of the platform matrix.
-Known platform-specific crates: `x11rb`, `xkbcommon`, `objc2`, `core-foundation`, `cocoa`, `windows`, `windows-sys`, `wayland-*`.
+The hook knows the platform-specific crates from `PLATFORM_CRATES` in `bin/check-qol-arch-cicd.cjs` (plus every `wayland-*` crate). The `<os>.rs` files of a `platform/` folder (`qol-arch-code`) use those crates unconditionally.
 
 ### 4. Workflows are workspace-shaped
 
@@ -92,16 +86,9 @@ its assumptions with the workflow and workspace layout in the checked-out
 monorepo and require fixtures for every enforced shape. Never re-enable a
 layout-sensitive check merely because the script exists.
 
-## Developer-side parity: `qol check`
+## Developer-side parity
 
-There is no `ci-local` equivalent in the `qol` CLI and none is being added. The local parity gate is `qol check`, which covers `cargo fmt --all --check`, clippy over the affected crates with `-D warnings`, cargo tests, the qol-tray UI tests, and the `.github/scripts` release tests.
-
-The only checks the retired `ci-local` target ran that `qol check` does not are the cross-target clippy runs. Run those manually when the toolchains are installed locally:
-
-```bash
-cargo clippy --target x86_64-pc-windows-gnu --all-targets --all-features -- -D warnings
-cargo clippy --target x86_64-apple-darwin --all-targets --all-features -- -D warnings
-```
+CI on the pull request is the parity gate: in qol-monorepo builds, tests and clippy run there, never on the user's machine ("CI builds and tests" in `qol-workflow:qol-monorepo-rules`). There is no `ci-local` equivalent in the `qol` CLI and none is being added. When the user approves a local build, `qol check` runs the affected workspace checks (`qol check help`), and a cross-target clippy (`cargo clippy --target <triple> --all-targets --all-features -- -D warnings`) covers an OS whose toolchain is installed locally.
 
 ## Build-script dependency boundaries
 

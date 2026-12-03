@@ -120,9 +120,8 @@ verified the absence of host graphical-session variables. Treat that as defense 
 depth, not same-user OS isolation. Require the aggregate report to record the cleared
 environment, the lack of an OS security boundary around the host worker, headless guest
 display, offline networking, disabled workspace mount, and read-only payload identity.
-This contract covers Enter's guest runtime, but not the host compilation and bundle
-preparation that precede it, and does not make all of `qol dev` an agent-security
-boundary.
+This contract covers Enter's guest runtime only (SKILL.md, "Respect the desktop runtime
+boundary").
 
 Select the already-built CLI, tray, plugin artifacts, and required runtime files on the
 host and copy only those artifacts into an immutable per-run staging directory. Package
@@ -139,10 +138,6 @@ it atomically, then start the bundled `qol dev` under an owned user service. Rep
 session ready only after the service is active and its installed-plugin API contains the
 bundle's declared plugins. Do not add a compiler toolchain or rebuild fallback inside
 the guest.
-
-Host compilation runs as the current user and may execute build scripts or procedural
-macros. Do not claim hostile-source isolation. Add a separate-user, container, or build
-VM boundary before accepting adversarial source or build dependencies.
 
 ## Teardown and recovery
 

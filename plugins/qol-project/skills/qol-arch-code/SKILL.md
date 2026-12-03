@@ -1,6 +1,6 @@
 ---
 name: qol-arch-code
-description: Use when designing or refactoring Rust plugins/libs that need clean source ownership, cross-platform support, capability-specific backend splits, native GPUI placement, or headless-first CLI/plugin contracts. Defines plugin source-root hygiene, the src/ui/ presentation boundary, Rust module directory form, strategy-pattern compartmentalization (platform/ subfolders, trait + per-OS impls), capability-local backend boundaries, headless binary layering, mandatory help/doctor commands, what a plugin doctor command must report, and plugin doctor output contracts. Triggers on plugin directory structure, loose files under src/, module file-plus-folder hybrids, native GPUI placement, platform-specific code, multi-OS support, OS-named files, Linux X11/Wayland/compositor splits, headless CLI design, plugin runtime action design, doctor commands, output categories (log via `log::`, trace via `qol_runtime::probe!`, command output in `cli` modules; `println!`/`eprintln!`/`dbg!` outside them), or any time you see #[cfg(target_os)] sprawl. For symbol/import hygiene that prevents dead_code warnings under `-D warnings`, see `qol-arch-cross-platform`. For CI/release workflow contracts that enforce cross-platform builds, see `qol-arch-cicd`.
+description: Use when designing or refactoring Rust plugins/libs that need clean source ownership, cross-platform support, capability-specific backend splits, native GPUI placement, headless-first CLI/plugin contracts, output categories or incidents. Defines plugin source-root hygiene, the src/ui/ presentation boundary, Rust module directory form and module layers, strategy-pattern compartmentalization (platform/ subfolders, trait + per-OS impls), capability-local backend boundaries, mandatory help/doctor commands and the doctor output contract, log/trace/command output, incident files and heals, and the qac guards. Triggers on plugin directory structure, loose files under src/, module file-plus-folder hybrids, platform-specific code, multi-OS support, OS-named files, Linux X11/Wayland/compositor splits, headless CLI design, plugin runtime actions, doctor commands, `log::`, `qol_runtime::probe!`, `println!`/`eprintln!`/`dbg!`, `qol incidents`, `qac lint`, or #[cfg(target_os)] sprawl.
 ---
 
 # qol-arch-code: Plugin and Cross-Platform Code Layout
@@ -107,16 +107,14 @@ Rules for every Rust crate:
 
 ## Plugin-specific directory hygiene
 
-The plugin `src/` root is a composition layer, not a dumping ground. Rust files directly under it are limited to `main.rs`, `lib.rs`, and optional `cli.rs`. Put implementation code under the capability, adapter, or presentation boundary that owns it.
-
-Rules:
+The plugin source root rule is in "Rust module and directory hygiene" above. On top of it:
 
 - `src/ui/` is compiled Rust presentation: GPUI windows, views, panels, toasts, and presentation state. There is no plugin-root web UI.
 - Keep feature-specific OS code in `src/<capability>/platform/`. Use `src/platform/` only for an OS service genuinely shared by multiple capabilities.
 - Keep dependency direction inward: entrypoint/adapter -> capability -> platform facade. Presentation may consume capability state; domain code must not depend on GPUI or qol-tray action ids.
 - Preserve stable public paths with facade re-exports when callers depend on them.
 
-Before changing a grown plugin, inventory direct `src/*.rs` files, native UI roots, platform directories, and every `name.rs` + `name/` hybrid. Classify each file by ownership before moving it. The canonical monorepo reference is `docs/plugin-layout.md`.
+Before changing a grown plugin, follow "Refactoring an existing plugin" below. The canonical monorepo reference is `docs/plugin-layout.md`.
 
 ## Headless CLI contract
 
@@ -428,8 +426,7 @@ stub to the others before adding the consumer.
 Cover **every unlisted target** as well, with the complement cfg. The
 linux/macos/windows-only facade compiles nowhere else: on FreeBSD, NetBSD, or
 any other target the `Backend`/`Platform` re-export is undefined and the whole
-crate fails to build. The house convention (qol-platform, qol-process, qol-fs,
-qol-tray paths, window-actions, alt-tab capture) is a named `fallback` (or
+crate fails to build. The house convention is a named `fallback` (or
 `unsupported`) module re-exported under the complement cfg, returning the same
 typed errors as the macOS and Windows stubs:
 
@@ -453,10 +450,12 @@ pub(crate) use windows::Platform;
 pub(crate) use fallback::Platform;
 ```
 
-Verify the complement by checking the exotic target locally (`rustup target add
+CI does not build an exotic target. A check of one (`rustup target add
 x86_64-unknown-freebsd`, then `cargo check`/`clippy --all-targets` for that
-target): the exotic-target build also exercises the stub paths in dependency
-crates, so it catches interface drift the three-OS matrix never sees.
+target) also exercises the stub paths in dependency crates, so it catches
+interface drift the three-OS matrix never sees; it is a local build, so run it
+only once the user approved it ("CI builds and tests" in
+`qol-workflow:qol-monorepo-rules`).
 
 Provide a stub impl that returns a typed error at runtime:
 
@@ -530,21 +529,7 @@ unless the boundary is drawn deliberately.
 
 ## Platform-specific dependencies
 
-Conditional dependencies belong in `Cargo.toml`, not the source tree:
-
-```toml
-[target.'cfg(target_os = "linux")'.dependencies]
-x11rb = "0.13"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.5"
-core-foundation = "0.10"
-
-[target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.58", features = ["Win32_UI_WindowsAndMessaging"] }
-```
-
-The `<os>.rs` source files use these unconditionally; the cfg gate at the manifest level guarantees they're only compiled when relevant.
+Conditional dependencies belong in `[target.'cfg(target_os = ...)'.dependencies]` tables of `Cargo.toml`, not in the source tree; `qol-arch-cicd`, rule 3, owns that rule and its hook. The `<os>.rs` source files then use those crates unconditionally.
 
 ## Output: log, trace, command output
 
@@ -553,7 +538,7 @@ Every line a qol process writes belongs to exactly one of three categories. Each
 | Category | Write it with | Lands in | In `qol dev` |
 |---|---|---|---|
 | **Log** | `log::error!`, `log::warn!`, `log::info!`, `log::debug!` | qol-tray: its tracing subscriber, which writes stderr and the log file in `qol_log::log_dir()`. Every other process: stderr through `qol_log::init_stderr()`, which the tray relays into its daemon log for plugins. | Logs view, filterable by level and target (the module path). |
-| **Trace** | `qol_runtime::probe!` | In debug builds, the trace file (`qol_config::trace_log_path()`), opened owner-only without following a symlink and left alone when another user owns it. In every build, the process's in-memory flight recorder (`qol_log::incident`, the last 4096 steps, repeats folded), which an incident file copies out. Key probes never name the key. A probe argument is evaluated in release too, so keep it cheap. See `qol-trace-discipline`. | Trace view, and `qol trace <target>`. In a prod build, `qol incidents`. |
+| **Trace** | `qol_runtime::probe!` | In debug builds, the trace file (`qol_config::trace_log_path()`), opened owner-only without following a symlink and left alone when another user owns it. In every build, the process's in-memory flight recorder (`qol_log::incident`, a ring of the most recent steps sized by `CAPACITY` in `libs/log/src/incident/recorder.rs`, repeats folded), which an incident file copies out. Key probes never name the key. A probe argument is evaluated in release too, so keep it cheap. See `qol-trace-discipline`. | Trace view, and `qol trace <target>`. In a prod build, `qol incidents`. |
 | **Command output** | `println!`, `eprintln!`, or `qol_headless` `PlainTextOutput` | The terminal of the person who ran the command. | Nowhere. Commands do not run under `qol dev`. |
 
 The `qol dev` Logs view is a raw capture of the tray's stdout and stderr, with every plugin's stdout and stderr relayed into it. Anything a daemon or plugin prints lands there whether it is a log or not. That is why a daemon never prints: a print carries no level and no target, so it cannot be filtered.
@@ -581,7 +566,7 @@ Do not prefix a message with `[module]`. The target already names the module.
 
 ### Rules
 
-- Every process except qol-tray's host binary calls `qol_log::init_stderr()` as the first statement of `main`. Without it every `log::` call in that process is dropped, because `log` discards records until a logger is installed. Two kinds of bin cannot depend on qol-log and are exempt: a bin whose package is in qol-log's normal dependency closure (it would make a cycle), and a bin whose package `.config/hakari.toml` lists under `[final-excludes] workspace-members` (qol-log depends on workspace-hack).
+- Every process except qol-tray's host binary calls `qol_log::init_stderr()` as the first statement of `main`. Without it every `log::` call in that process is dropped, because `log` discards records until a logger is installed. The bins that cannot depend on qol-log are exempt; "Process entry points start the logger" below lists them.
 - A library never prints. When library code produces something a person should read, it returns it (a `String`, a report, a `Result`) and the calling `cli` module prints it. `host_exec::run_exec` returns `Err(message)`: `qol-tray exec` prints it, and the launcher turns it into a launch error.
 - Moving a print into a `cli` module means moving the code that decides what to print, not wrapping the print in a helper called from daemon code.
 - `writeln!(std::io::stderr(), ...)` is still a print. The same location rules apply to raw `io::stdout()` and `io::stderr()` handles.
@@ -591,14 +576,14 @@ Do not prefix a message with `[module]`. The target already names the module.
 The user runs prod builds, where the trace file does not exist, so prod evidence comes from `qol_log::incident`:
 
 - **Flows.** Wrap a user-visible sequence that can hang in a flow: `start_with_heal(name, heal)`, then `flow.expect(step, budget)` where the wait starts and `reached(name, step)` where it ends. One watchdog thread per process reports a step that misses its budget once. A process suspend postpones every deadline. Arm a budget only around work that cannot be slow while healthy, such as a window that must draw, never a disk write or an encode.
-- **Incident files.** A missed step, a panic (`init_stderr` installs the hook), or a plugin daemon that exits with a failure writes `<qol_log::log_dir()>/incidents/<process>--<flow>--<step>.log`. The file holds what happened, a count, first and last times, the build, and the flight recorder's steps (or the daemon's last 200 output lines). A repeat rewrites the same file, and each process keeps 20 files. `qol incidents list|show|clear` reads them.
-- **Heal.** The heal callback runs at most once per 10 minutes per incident, and the cooldown lives in the incident file. A plugin heals by `qol_log::incident::restart_process()`, which exits with `HEAL_RESTART_EXIT_CODE` (75). The tray respawns the daemon and writes no death incident for that code. Before it restarts, a heal finishes or saves the user's work in flight.
+- **Incident files.** A missed step, a panic (`init_stderr` installs the hook), or a plugin daemon that exits with a failure writes `<qol_log::log_dir()>/incidents/<process>--<flow>--<step>.log`. The file holds what happened, a count, first and last times, the build, and the flight recorder's steps (or the daemon's last output lines). A repeat rewrites the same file, and each process keeps at most `KEEP_PER_PROCESS` files (`libs/log/src/incident/report.rs`). `qol incidents` reads them; `qol incidents help` has the verbs.
+- **Heal.** The heal callback runs at most once per `HEAL_COOLDOWN_MS` per incident, and the cooldown lives in the incident file. A plugin heals by `qol_log::incident::restart_process()`, which exits with `HEAL_RESTART_EXIT_CODE`. The tray respawns the daemon and writes no death incident for that code. Before it restarts, a heal finishes or saves the user's work in flight.
 
 ### Enforcement
 
-- **Compiler.** `[workspace.lints.clippy]` in the root `Cargo.toml` sets `print_stdout`, `print_stderr` and `dbg_macro` to `deny`, and every crate opts in with `[lints] workspace = true`. A crate with its own `[lints.clippy]` table (qol-tray, voice, watch, migrations, terminal-sessions) cannot inherit, so it repeats the three lints. CI runs clippy with `-D warnings` on Linux and macOS for every affected crate, so a stray print fails the PR. Windows-only files are not linted in CI; the hook covers them.
+- **Compiler.** `[workspace.lints.clippy]` in the root `Cargo.toml` sets `print_stdout`, `print_stderr` and `dbg_macro` to `deny`, and every crate opts in with `[lints] workspace = true`. A crate with its own `[lints.clippy]` table cannot inherit, so it repeats the three lints. CI runs clippy with `-D warnings` for every affected crate on each OS it builds for, so a stray print fails the PR.
 - **Edit time, the fastest check.** The `qol-logging` PreToolUse hook rejects an edit before it lands when it adds a print, a raw stdout or stderr handle, or a print allow outside the places above, or a `dbg!` anywhere outside tests. It answers in milliseconds, so an agent never waits for clippy to hear it. There is no bypass: the allowed places are the escape hatch.
-- **Shell edits too.** An agent once added `eprintln!` debug probes to `libs/peers` through a `python3` heredoc in Bash, which the edit-time check never saw. The same hook now also runs on Bash. Before the command, it refuses one whose text carries a print into a qol `.rs` file through a write (heredoc, `sed -i`, `perl`, `python`, `node`, `tee`, `patch`, `git apply`, a `>` redirect). After the command, it compares every changed `.rs` file in the repo against its state before the command and tells the agent to remove any print the command added. Debug a runtime flow with `qol_runtime::probe!` or `log::debug!`, never a temporary print. Residual: the after-command check sees only the repo the command started in, and a print written into another repo slips past until clippy runs.
+- **Shell edits too.** The same hook also runs on Bash, because an agent once added `eprintln!` debug probes to `libs/peers` through a `python3` heredoc the edit-time check never saw. Before the command, it refuses one whose text carries a print into a qol `.rs` file through a write (heredoc, `sed -i`, `perl`, `python`, `node`, `tee`, `patch`, `git apply`, a `>` redirect). After the command, it compares every changed `.rs` file in the repo against its state before the command and tells the agent to remove any print the command added. Debug a runtime flow with `qol_runtime::probe!` or `log::debug!`, never a temporary print. Residual: the after-command check sees only the repo the command started in, and a print written into another repo slips past until clippy runs.
 
 ## Hard rules
 
@@ -676,7 +661,7 @@ First repair ownership without changing behavior:
 2. Classify each implementation file as app orchestration, config, native UI, a named domain capability, or a genuinely shared platform service.
 3. Move files into those ownership directories and repair module paths. Convert parent modules with children to `name/mod.rs`.
 4. Preserve stable public imports with deliberate re-exports from `lib.rs`; update internal callers to the ownership path.
-5. Format, compile, lint, and test the move-only patch before making behavior changes.
+5. Get the move-only patch formatted, compiled, linted and tested (see "Verification matrix") before making behavior changes.
 
 Then migrate cfg-sprawl to the strategy pattern:
 
@@ -686,21 +671,12 @@ Then migrate cfg-sprawl to the strategy pattern:
 4. **Move existing OS code into `<os>.rs` files.** Each implements the trait via `impl Trait for Platform`.
 5. **Stub the missing OSes.** For a Linux-only capability, add `macos.rs` and `windows.rs` with stub `Platform` structs returning typed errors.
 6. **Replace cfg gates in business code.** Import `Platform` from the platform module; call methods. Delete inline cfg blocks.
-7. **Verify.** Run `cargo fmt --check`, `cargo clippy --all-targets --all-features --keep-going -- -D warnings`, `cargo build`, `cargo test` on the host you're on. The plugin must now compile on macOS, Linux, and Windows.
+7. **Verify.** See "Verification matrix". The plugin must now compile on macOS, Linux, and Windows.
 8. **Update `plugin.toml` if needed.** If the manifest declares `platforms = ["linux"]`, decide whether that's still correct (the binary now compiles cross-platform but may be runtime-stub on other OSes, keep `platforms = ["linux"]` so the host doesn't offer it where it's non-functional).
 
 ## Verification matrix
 
-After refactor, the plugin must satisfy ALL of:
-
-```bash
-cargo fmt --check
-cargo clippy --all-targets --all-features --keep-going -- -D warnings
-cargo build
-cargo test
-```
-
-On the host you're on. CI should run the same on Linux + macOS + Windows runners (qol-cicd is the place to set up the matrix). Capability backends that cannot all run on one CI host should still have unit tests or mocks for backend selection and fallback behavior.
+After refactor, the plugin must pass formatting, clippy with `-D warnings` over all targets, the build and the tests on every OS it builds for. In qol-monorepo CI runs those on the pull request; locally run only what compiles nothing, such as `cargo fmt --check` and `qac lint` ("CI builds and tests" in `qol-workflow:qol-monorepo-rules`). The OS matrix itself is `qol-arch-cicd`'s. Capability backends that cannot all run on one CI host should still have unit tests or mocks for backend selection and fallback behavior.
 
 If any step fails, the refactor isn't done. No "it compiles on linux so we're good": the whole point is cross-platform.
 
@@ -758,7 +734,7 @@ Allowed without challenge:
 - OS-named files inside any `platform/` directory; those *are* the OS impl, cfg inside is redundant but harmless.
 - Test files, because cross-platform tests legitimately need cfg gates: files under a `tests/`, `test/`, `benches/` or `examples/` folder below the repository root, files named `test.rs`, `tests.rs`, `*_test.rs` or `*_tests.rs`, and a module file that every parent declares only for tests (`#[cfg(test)] mod fixtures;`, with or without `#[path = ..]`), directly or through a test-only parent.
 - Test-only items anywhere: a module, item, field, variant or block whose attributes include a test marker (`#[test]`, `#[tokio::test]`, `#[rstest]`, `#[test_case]`, `#[bench]`, `#[proptest]`) or a `cfg` predicate that cannot hold in a build without `cfg(test)` (`cfg(test)`, `cfg(all(test, unix))`), and a whole file that starts with such a `#![cfg(..)]`. `cfg(any(windows, test))` still builds on Windows, so its item is production code. A platform cfg on a test states which OS the test can run on; that is correct, not OS branching in business logic. The hook evaluates the compiled non-test view of the file.
-- One test filter serves every qol-project checker: this hook and the cross-platform, output, design, owner and plugin-contract guards all call `production` and `isTestFile` in `bin/rust-serde.cjs`. Before it, four filters disagreed: one stopped at the first `mod tests {`, one counted any cfg that names `test` as test-only, so `#[cfg(any(target_os = "macos", test))]` hid a platform cfg from the check above.
+- One test filter serves every qol-project checker: this hook and the cross-platform, output, design, owner and plugin-contract guards all call `production` and `isTestFile` in `bin/rust-serde.cjs`. Separate filters once disagreed, so `#[cfg(any(target_os = "macos", test))]` hid a platform cfg from the check above.
 - Comments. Platform names, `cfg!(target_os = ...)`, and `platforms.len() == 1` written in prose or commented-out code are not platform decisions.
 - Non-platform cfg predicates such as `cfg(debug_assertions)` and `cfg(feature = ...)`.
 - Platform tokens that never meet a branch: carrying a `platforms` field, or passing `target_os` through to a facade, is not a decision. The composite platform-token signals require the token and the branch/routing to appear together, not merely somewhere in the same file.
@@ -800,17 +776,16 @@ Native gpui surfaces (`libs/gpui/src`, `apps/tray/src`, `plugins/*/src`):
 - A row that opens shows it (rule `opening`, "Rows that open" in `qol-gpui-theme`): a settings file outside the components that names ↵ `open` (`Key::ENTER, "open"`, `.verb("open")`, `Some("open")`, `=> "open"`, `.enter(.., "open")`) or an opening action (`Action::Open…`, `Enter::Open…`, `RowAction::Open…`, whatever the row's verb reads) must call `.opens(` itself when it builds `SettingsRow`s, else a file beside it must; and only the components call `pictures::chevron`. Residual: it checks a file, not each row, so a second opening row in a file that already calls `.opens(` passes, and an action that opens a level without an `Open` name is not seen.
 - A row that launches shows it (rule `launching`, "Rows that launch" in `qol-gpui-theme`): a settings file outside the components that names a `Launch…` or `Visit…` action (`Action::`, `Enter::`, `RowAction::`) must call `.launches(` itself when it builds `SettingsRow`s, else a file beside it must. The app name comes from `qol_apps::desktop_integration::default_app_name`, one backend per OS behind the platform strategy, never a `cfg` branch in the caller. Residual: it checks a file, not each row, and an action that opens another app without a `Launch` or `Visit` name is not seen.
 - The arrow is the only mark a settings row ends in (rule `ending`, "Row endings" in `qol-gpui-theme`): no file in the settings scope, the components included, names `Icon::Enter`, `Icon::Copy`, `Icon::Reveal`, `pictures::open_outside`, `settings_action_mark` or `settings_copy_mark`. A row that acts right here ends in its action word, `settings_action_word(id, verb, busy, row, kit)`, with the spinner beside it while it runs; a core settings page that names a `RowAction::` or `Action::` variant and never calls it fails rule `settings-page`. Residual: it matches those names, so a new mark drawn under another name is not seen.
-- One slider (rule `slider`): a slider is `NumberSlider::compact(SliderField { .. }, |field| field.child(compact_track(..)), row, kit)` from `qol_gpui::settings_panel::number_slider`, and a look it lacks becomes a `SliderField` option there. Outside `libs/gpui/src/settings_panel/number_slider/`, a function that turns a pointer into a fraction of a track fails: it subtracts a left edge (`.left()`, `origin.x`) and divides by a width, or reads `.x` alone from `canvas::to_normalized`; a function that also reads a second axis (`.top()`, `origin.y`, a height) is a canvas map and passes. A file that calls `compact_track`, `slider_track` or `slider_drag_track` and never names `SliderField` fails too, which is how the Displays brightness row and the list-card sliders kept the shared drag under a bar and percent of their own until qol-tools/qol#650. Dry run on 2026-11-30: on main it flagged those two and explorer's size slider and nothing else in 3251 files, and replayed over 1758 commits since August it flagged the three commits that added them. qol-tools/qol#650 moved all three onto the shared slider (explorer's size slider through `SliderField::stops`, which shows the stop name and its place, such as `roomy 3/5`), and since then the rule judges the whole file: any edit that leaves a hand slider in the file is denied, and `qac lint` reports every one with or without `--base`. Residual: a slider moved only by keys is not seen, and a function that maps a pointer to a column index is flagged.
+- One slider (rule `slider`): a slider is `NumberSlider::compact(SliderField { .. }, |field| field.child(compact_track(..)), row, kit)` from `qol_gpui::settings_panel::number_slider`, and a look it lacks becomes a `SliderField` option there. Outside `libs/gpui/src/settings_panel/number_slider/`, a function that turns a pointer into a fraction of a track fails: it subtracts a left edge (`.left()`, `origin.x`) and divides by a width, or reads `.x` alone from `canvas::to_normalized`; a function that also reads a second axis (`.top()`, `origin.y`, a height) is a canvas map and passes. A file that calls `compact_track`, `slider_track` or `slider_drag_track` and never names `SliderField` fails too: that is how two sliders once kept the shared drag under a bar and percent of their own. A slider with named stops uses `SliderField::stops`. The rule judges the whole file: any edit that leaves a hand slider in the file is denied, and `qac lint` reports every one with or without `--base`. Residual: a slider moved only by keys is not seen, and a function that maps a pointer to a column index is flagged.
 
-The settings page shape, derived from the core tool pages (Hotkeys, Shortcuts and
-Updates all have it; the pre-redesign Linked computers page had none of it). A file
+The settings page shape, derived from the core tool pages. A file
 under `apps/tray/src/settings_surface/` that implements `CustomSettingsBreadcrumbs`
 must:
 
 - lay its rows out in `settings_list()`, windowed by `visible_range` and closed by `kit.scroll_cue(id, ScrollSource::window(..), ground)`;
 - size that window to the page, never a fixed row count: put `ListHeight::recorder(cx.weak_entity())` in the list and call `ScrollList::fit_to(&height, rows, SETTINGS_LIST_GAP, row_height)` in `render`, giving headers `SettingsGroupHeader::height_with_detail()` (theme guard `every_settings_page_list_fills_the_page_height`; a fixed 9-row Hotkeys page left a tall window empty);
 - group rows under `SettingsGroupHeader::new(title, Some(colophon), kit)`;
-- put values on the right in `settings_value_group()` (`settings_value_text`), and end each row in its action mark, never a button (`settings_action_affordance` is retired; see "Action marks" in `qol-gpui-theme`);
+- put values on the right in `settings_value_group()` (`settings_value_text`), and end each row the way "Row endings" in `qol-gpui-theme` says, never in a button (`settings_action_affordance` is retired);
 - name its keys in `settings_hints` with `SettingsHint::new(Key::…, label)`;
 - route keys through `intent(..)` and `escape_step(..)` rather than raw key names;
 - open every deeper level as a page card: once `settings_breadcrumbs` can name a crumb, the same file draws that level with `deck::render(kit, card, DeckFrame { .. })` over its page, as Shortcuts and Hotkeys do, and never swaps the page's own rows for the level's rows.
@@ -820,9 +795,8 @@ Only violations the edit introduces are reported, counted per rule, so an unrela
 edit to a file with existing debt passes and a second copy of that debt does not.
 Test files (the shared test filter in "Enforcement: PreToolUse hook"), `*.test.js`,
 `generated-*` files and `vendor/` are skipped, and the rules that read the whole file
-read it without its test-only items. Test code never hides the code after it: the
-guard once stopped at an out-of-line `#[cfg(test)] mod tests;` declaration, which
-left the Linked devices row model unread.
+read it without its test-only items. Test code never hides the code after it,
+such as an out-of-line `#[cfg(test)] mod tests;` declaration.
 
 To audit a tree, run the guard directly. It exits 1 if any file is flagged:
 
@@ -838,8 +812,7 @@ Implementation: Node.js (`bin/check-qol-arch-code.cjs`): Claude Code requires No
 ### Enforcement: settings row pointer
 
 Every settings row answers the mouse the way it answers the keyboard.
-On 2026-11-29 the Brightness row of the Display settings card took no click and its slider only on a 4 px line, and the card held changes behind an Apply row no other settings page has.
-The row was drawn by `SettingsRow` with no `.on_click(..)`, and nothing at edit time looked for the missing call.
+Incident (2026-11-29): the Brightness row of the Display settings card was a `SettingsRow` with no `.on_click(..)`, so it took no click, and nothing at edit time looked for the missing call.
 
 `bin/settings-rows.cjs` (rule `row-pointer`, run by `bin/check-qol-arch-code.cjs`) reads production code under `libs/gpui/src/settings_panel/` and `apps/tray/src/settings_surface/` through the shared test filter, and skips `libs/gpui/src/settings_panel/components/row.rs`, which defines the type.
 Each `SettingsRow::<constructor>(` call must end up with `.on_click(..)`, or `.readout()` for a row the keyboard cannot select either.
@@ -885,8 +858,6 @@ A thrown-away result is a fact about the code as it stands, so it is a rule abou
 Test code (test files and `#[cfg(test)]` items) is not checked, and text inside a string or a comment never matches.
 There is no bypass: handle the error in the same edit.
 
-The survey of 2026-11-17 found 31 sites; #563, #564 and #587 handled them before the rule landed.
-
 Residual: the match is by shape, so a bare `write(` imported through `use std::fs::write`, `tokio::fs`, `File` and `OpenOptions` writes, a closure that ignores the error (`.unwrap_or_else(|_| ())`), and a result dropped through `drop()` or a named `_x` binding all pass.
 
 #### Process entry points start the logger
@@ -902,8 +873,8 @@ The call is `qol_log::init_stderr()`, or `init_stderr()` after `use qol_log::ini
 Three kinds of bin are exempt, and the lint derives two of them from the repository when it runs, so no crate name is listed in the hook except the host:
 
 - qol-tray's host binary: the bin named `qol-tray` of the package named `qol-tray`, which installs its own tracing subscriber. The package's other bins (install, doctor, migrate, resident-policy) are checked.
-- A bin whose package is in the normal dependency closure of `libs/log`. The closure follows `[dependencies]` and `[target.*.dependencies]` paths from `libs/log/Cargo.toml` onward, resolving `workspace = true` through the root `[workspace.dependencies]`. Dev and build dependencies are not followed. Such a bin cannot depend on qol-log without a cycle; qol-config's bin is one.
-- A bin whose package `.config/hakari.toml` lists under `[final-excludes] workspace-members`. qol-log depends on workspace-hack, so a package kept off it cannot depend on qol-log; qol-build-identity and qol-plugin-registry are two.
+- A bin whose package is in the normal dependency closure of `libs/log`. The closure follows `[dependencies]` and `[target.*.dependencies]` paths from `libs/log/Cargo.toml` onward, resolving `workspace = true` through the root `[workspace.dependencies]`. Dev and build dependencies are not followed. Such a bin cannot depend on qol-log without a cycle.
+- A bin whose package `.config/hakari.toml` lists under `[final-excludes] workspace-members`. qol-log depends on workspace-hack, so a package kept off it cannot depend on qol-log.
 
 The finding does not say why a bin is exempt, so a bin that is not exempt gets the same finding as any other.
 Like the thrown-away rule it is a rule about the code as it stands: an edit to a main that still lacks the call is denied, and `qac lint` reports every site with or without `--base`.
@@ -921,7 +892,7 @@ The host owns that file: stored values beat contract defaults, and saves go thro
 - a raw config file path: `plugin_config_paths`, `plugin_config_paths_from_env`
 - the host config tree: `qol_config::config_dir`
 
-Counts are compared before and after the edit, so existing uses (the shot doctor, the monitor legacy path, the memory doctor) only block when they grow. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+Counts are compared before and after the edit, so existing uses only block when they grow; `qac lint` without `--base` lists them. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
 Residual: a path built by hand from `HOME` or `XDG_CONFIG_HOME`, or a settings window drawn outside the contract, passes this guard. The per-plugin `validate_contract_defaults_match_type` test catches a config type that drifts from the contract.
 
@@ -929,7 +900,7 @@ Residual: a path built by hand from `HOME` or `XDG_CONFIG_HOME`, or a settings w
 
 Every gpui window is placed from the runtime's monitor signal. qol-tray picks the active monitor once (`pick_active_monitor`, the newer of cursor and focus), windows open through the `qol-gpui` kit with a monitor from `MonitorTracker` (`snapshot_monitor()` or `resolve_active_monitor()`; toasts take `snapshot_cursor` corners), and only `qol_gpui::monitor` builds an `ActiveMonitor`. Saved window placement, a cursor read outside the tracker, a window's own display and gpui's primary display are not the signal.
 
-PR #96 (fe96b1504) built an `ActiveMonitor` from saved window placement (`from_gpui_bounds` in `surface/mod.rs`, now `from_bounds` in `surface/memory/mod.rs`) and ranked it above the signal, so settings opened from the launcher on the secondary monitor reopened on the monitor it was saved on.
+Incident: PR #96 built an `ActiveMonitor` from saved window placement and ranked it above the signal, so settings opened from the launcher on the secondary monitor reopened on the monitor it was saved on.
 
 `bin/check-qol-arch-code.cjs` enforces this at edit time for production Rust under a crate's `src/`, outside `vendor/` and `third_party/`. It denies an edit that adds any of:
 
@@ -938,9 +909,9 @@ PR #96 (fe96b1504) built an `ActiveMonitor` from saved window placement (`from_g
 - a window centered on the primary display: `Bounds::centered(None, ..)`
 - saved window placement picked as the monitor: a new `.remembered_monitor(` call
 
-PR #166's first draft reopened settings after an update with `settings_surface().remembered_monitor(cx)` ranked above the tracker, the PR #96 shape without building an `ActiveMonitor`, and this guard passed it. The bug was in the signal: a fresh tray stamped the cursor before focus, so focus won.
+The `.remembered_monitor(` item exists because a later draft ranked `remembered_monitor` above the tracker, the PR #96 shape without building an `ActiveMonitor`, and the guard passed it.
 
-Counts are compared before and after the edit, so existing uses (the launcher and alt-tab ghosts, the shot windows, the kit fallbacks and keepalive) only block when they grow. `qac lint` without `--base` lists them all. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+Counts are compared before and after the edit, so existing uses only block when they grow. `qac lint` without `--base` lists them all. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
 Residual: the guard sees tokens, not data flow. It misses a kit opener that ranks another value above the signal without building an `ActiveMonitor` or calling `remembered_monitor`, a cross-process open that carries no monitor (the settings POST), and the tray's own focus and cursor stamping. Placement tests in `libs/gpui/tests/placement.rs` and guest runs cover those.
 
@@ -948,7 +919,7 @@ Residual: the guard sees tokens, not data flow. It misses a kit opener that rank
 
 Per-tool behavior lives in the strategy for that tool. A `match` on the tool in shared code is a second registry that drifts from the facade, so every new harness would have to be added in two places and the second one is the one that gets forgotten.
 
-`bin/check-qol-arch-code.cjs` enforces this at edit time for Rust under `/libs/terminal-sessions/src/cli/` and `/plugins/cli-sessions/src/`. The shape is `match tool {` or `match <name>.tool {` (the regex `\bmatch\s+(?:[a-zA-Z_]\w*\.)?tool\s*\{`), so `match s.tool {`, `match session.tool {` and `match tool{` are denied, while `match status {`, `match toolbox {`, `match tool_name {` and `if tool == Tool::Pi {` pass. Exempt paths are `/builtins/` (the strategies themselves), `/tests/`, `/test/` and `/session/tool.rs` (the one tool-keyed completion policy table).
+`bin/check-qol-arch-code.cjs` enforces this at edit time for Rust under `/libs/terminal-sessions/src/cli/` and `/plugins/cli-sessions/src/`. The shape is `match tool {` or `match <name>.tool {`, so `match s.tool {`, `match session.tool {` and `match tool{` are denied, while `match status {`, `match toolbox {`, `match tool_name {` and `if tool == Tool::Pi {` pass. Exempt paths are `/builtins/` (the strategies themselves), `/tests/`, `/test/` and `/session/tool.rs` (the one tool-keyed completion policy table).
 
 It denies an edit that raises the count of such matches in a file above the count in the file's baseline, with the message "tool match violation". Move the variant behavior into `builtins/<tool>/`, a registered strategy or a `platform/<variant>/` module and consume the facade. Existing matches only block when they grow, and `qac lint` lists them all. Bypass one edit with `touch .claude/bypass-qol-arch-code`. The cli-sessions law that this guard serves is "Naming and per-tool backends" in `qol-plugin-cli-sessions`.
 
@@ -956,11 +927,11 @@ Residual: the guard sees the token shape only. A chain of `if tool == ..` compar
 
 ### Enforcement: enum match guard
 
-A `match` over an enum the workspace declares names every variant. A `_ =>` arm turns the compile error a new variant would raise into a silent default, and the same fix was made by hand three times (2b470e290 in qol-config, 54c50e060 in the CLI, 5bf356ffb in bluetooth). Write the variants the arm stands for joined with `|` instead.
+A `match` over an enum the workspace declares names every variant. A `_ =>` arm turns the compile error a new variant would raise into a silent default, and the same fix was once made by hand in three crates. Write the variants the arm stands for joined with `|` instead.
 
 `bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-enum-match-guard.cjs`. In production code it finds each `match` that has an unguarded `_ =>` arm and whose other arms name `Enum::Variant` paths of one enum (through a module path, `&`, a `name @` binding or `|` alternatives; `Self::Variant` resolves to the type of the enclosing `impl` block). It then reads that enum's declarations from the workspace: one `git grep` over the `.rs` files of the repository, tracked and untracked but not ignored, outside `vendor/` and `third_party/`, plus enums the edited file itself declares. The match is a violation when a declaration holds every variant the arms name and has variants they do not name; the message "enum match violation" lists them as `line N: \`_ =>\` stands for Enum::A, Enum::B`. An enum marked `#[non_exhaustive]` is skipped, because other crates must keep a wildcard for it.
 
-Allowed: matches on `Option`, `Result`, strings, numbers and tuples, enums declared outside the workspace (`std::io::ErrorKind`, `serde_json::Value`), an outside enum whose name a workspace enum shares but whose variants it lacks, a guarded `_ if .. =>` arm, a binding catch-all such as `other => other`, which hands the value on, and test code. The guard only reports wildcards the edit adds: per enum, a file may not hold more such matches than its baseline, so an edit to the arms of a match that already had its wildcard passes. `qac lint` without `--base` lists all of them (169 in 91 files when the guard landed), and with `--base` only the ones the change added. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+Allowed: matches on `Option`, `Result`, strings, numbers and tuples, enums declared outside the workspace (`std::io::ErrorKind`, `serde_json::Value`), an outside enum whose name a workspace enum shares but whose variants it lacks, a guarded `_ if .. =>` arm, a binding catch-all such as `other => other`, which hands the value on, and test code. The guard only reports wildcards the edit adds: per enum, a file may not hold more such matches than its baseline, so an edit to the arms of a match that already had its wildcard passes. `qac lint` without `--base` lists all of them, and with `--base` only the ones the change added. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
 Residual: the guard reads syntax, not types. A match whose arms name variants through a `use Enum::*` import, a binding catch-all that falls back instead of handing the value on, and an `if let` with an `else` pass. For the case rustc can see, a `_` that stands for exactly one variant, clippy's `match_wildcard_for_single_variants` is the type-aware check.
 
@@ -968,7 +939,7 @@ Residual: the guard reads syntax, not types. A match whose arms name variants th
 
 A file a Rust test reads through `include_str!` and checks with `CONST.contains("...")` changes together with those quotes: edit the quotes in the test first, then the file. The tests only run in CI, so a quote left behind fails minutes later instead of at the edit.
 
-PR #522 (2026-11-09, run 42692615267) rewrote lines of `libs/sessions-engine/src/switchboard/plugin/register.tsx` that three tests in its `mod.rs` quote verbatim, and all three failed on every OS.
+Incident (2026-11-09): PR #522 rewrote lines of `register.tsx` in the sessions engine that three tests in its `mod.rs` quote verbatim, and all three failed on every OS.
 
 `bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-quote-guard.cjs`. For an edited file that is not `.rs`, it reads every `.rs` file of the nearest package crate (not nested crates, `target/` or `vendor/`), finds each `const` or `static` `&str` set by `include_str!("<path>")` that resolves to the edited file, and collects its quotes: a string literal (plain, escaped or raw) passed straight to `NAME.contains(..)`, and each literal of a `for needle in [..]` array whose loop body calls `NAME.contains(needle)`. It denies an edit after which the file lacks a quote it held before, with the message "quoted line violation" naming each quote as `file:line NAME.contains("...")`. A negated `!NAME.contains(..)` is a retired text, not a quote. An edit whose old text is not in the file fails open. `qac lint` without `--base` reports every quote the file lacks; with `--base` only the ones the change removed. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
@@ -976,60 +947,22 @@ Residual: a quote built at run time (`format!`, `concat!`, a constant, a needle 
 
 ### Enforcement: owner guard
 
-A concept with one owner is named only through that owner. The repo declares its owners in `.qac/owners.json` at its root; each entry names the owner folder, what to use instead, and the exceptions. A test in the owning crate fails when the entry disagrees with the owner's own definition, so the rule is derived from the code it protects, not from a list typed into this hook. With no `.qac/owners.json`, the guard does nothing.
+A concept with one owner is named only through that owner. The repo declares its owners in `.qac/owners.json` at its root; each entry names the owner folders, what to use instead (`use`), and the exceptions (`allow`). A lock test in the owning crate (`tests/owners.rs`) fails when the entry disagrees with the owner's own definition, so the rule is derived from the code it protects, not from a list typed into this hook. With no `.qac/owners.json`, the guard does nothing.
 
-The `os` entry makes `qol_platform::Os` (owner `libs/platform/src/os/`) the only place Rust names or detects the operating system. Outside the owner the guard denies an edit that adds any of:
+Read `.qac/owners.json` for the entries and what each owns; a deny names the entry and its `use` text. The rule each entry holds is stated by the skill of its area, such as the `window chrome` entry in `qol-plugin-gpui-surfaces` and the `action marks` entry in `qol-gpui-theme`. Outside the owner folders the guard denies an edit that adds an owned item, by the kind of entry:
 
-- a string literal that is exactly an OS name or label from the entry (`"linux"`, `"Windows"`), including inside macros, raw strings and byte strings
-- the standard library's OS constant: `consts::OS` or `consts::FAMILY`, a brace or glob import of either, or `std::env::consts` imported under another name
-- a runtime OS test: `cfg!(.. target_os ..)`
-- the build-script target variable `CARGO_CFG_TARGET_OS`, in code or in a string
-
-Allowed: `#[cfg(target_os = ..)]` attributes and `cfg_if!` arms that pick code at compile time (the cross-platform rules own those), `windows_subsystem = "windows"`, comments, OS names inside a longer string (a target triple, a TOML test fixture in a raw string, the `Contents/MacOS` folder), `consts::ARCH` and `consts::EXE_SUFFIX`. An exception the entry lists by path and text, such as the `"windows"` JSON key for terminal windows in cli-sessions, passes.
-
-PR #174 (2026-10-17) added a fourth OS name list and a third "runs on this OS" check to qol-config. The platform decision rule caught the check in CI, and the fix moved the copy into `libs/config/src/platform/`, which that rule exempts as an architecture boundary. Main already held three OS lists, three OS enums and two checks, one list added by #172 the day before. The owner guard has no folder exemption: only the owner's folder may name the OS.
-
-An entry with `calls` and `entry_points` owns a set of calls instead of a set of names: outside the listed functions in the owner folders, the guard denies an edit that adds a call to any of them. The function is the innermost `fn` around the call, so a closure counts as the function it sits in, and an exception names a file and a function. A function definition, an import, a comment, a string and a longer identifier (`window_is_override_redirect`) are not calls.
-
-The `window chrome` entry makes the window chrome entry points in `libs/gpui/src/popup_window/platform/` and `libs/gpui/src/platform/` the only places that set a native window's shadow, style mask, collection or animation behavior, opacity, title bar, hide-on-deactivate, DWM attribute, extended style or X11 override-redirect. The Surface layer picks the chrome for each `SurfaceKind` and calls those entry points while the window is still hidden; `show_*` and `hide_*` only change visibility. Level, alpha, background color and mouse passthrough are how macOS shows and hides a window, so they stay out of the list. PR #210 (2026-10-19) put `setHasShadow(false)` inside the macOS show function for toasts while `disable_window_shadow` already existed, which left the toast's chrome invisible from the Surface code that owns it. Its lock test lives in `libs/gpui/tests/owners.rs`.
-
-An entry with `texts` owns a set of exact string literals, and an entry with `paths` owns a set of qualified paths such as `dirs::cache_dir`. Outside the owner folders, the guard denies an edit that adds one of the texts as a whole string literal, or one of the paths in code: a call, the path passed as a value (`or_else(dirs::data_dir)`) or a brace import (`use dirs::{cache_dir}`). A text inside a longer string, a comment and a longer identifier (`dirs::cache_dir_v2`) pass, and an exception names a file and the text or path. A path of one name, such as `is_pid_alive`, owns the name itself: it matches however the code reaches it, through any module, an import, a re-export or a wrapper of the same name.
-
-Three entries use them. `qol folders` makes `qol_config` (owner `libs/config/src/`) the only code that picks qol's folders from `dirs::config_dir`, `dirs::data_dir`, `dirs::data_local_dir` and `dirs::cache_dir`: the launcher kept its ranking in `~/.cache` and the dev CLI kept `dev-envs.toml` in `~/.config/qol`, outside the `qol-tray` folders the rest of qol uses. `display server` makes `qol_platform::linux_display_backend()` the only reader of `XDG_SESSION_TYPE` and `WAYLAND_DISPLAY`: os-themes read only the session type, so it took a Wayland session that does not set it for X11. `desktop settings` makes `qol_desktop_settings::gsettings` the only code that runs `gsettings`, which eight copies ran and parsed their own way. Their lock tests (`libs/config/tests/owners.rs`, `libs/platform/tests/owners.rs`, `libs/desktop-settings/tests/owners.rs`) check that the owner folder still uses each text or path and that each exception's file still has its text.
-
-Two more entries use paths, both scoped to production because tests probe pids and make temp files on purpose. `process liveness` makes `qol_process::is_pid_gone` (owner `libs/process/src/`) the only liveness answer outside the process crate: its paths are the one-name paths `is_pid_alive` and `is_pid_zombie`, the checks `is_pid_gone` combines. In #465 `is_pid_alive` counted a zombie as running, so every update left one zombie per plugin daemon. `temp folder` keeps `env::temp_dir` inside `qol_config` (owner `libs/config/src/`): qol's own files go under `qol_config::runtime_dir()` or `qol_config::data_subdir()`, because another local account can plant or read a fixed name in the shared temp folder, which #508 (the recording state of qol-shot) and #536 (the probe log) each moved out by hand. Their lock tests (`libs/process/tests/owners.rs`, `libs/config/tests/owners.rs`) check that the liveness paths are exactly the checks `is_pid_gone` combines, that the config crate still uses `env::temp_dir`, and that every owner function the `use` text names is still public.
-
-An entry with `prefixes` also owns every whole string literal that starts with one of them, and one with `"const_texts": true` owns the value of every `pub const NAME: &str` that its owner folders declare outside tests.
-One with `"const_numbers": true` owns the value of every `pub const NAME: <integer type> = <decimal literal>;` there, read without its `_` separators, type suffix and leading zeros (`42_700u16` is `42700`).
-The guard reads those values from the owner's files on every run, so a new constant joins the rule with no edit to the entry, and the entry's `skip` list names the values it leaves out, each with a `why`; a skipped number is written as that plain decimal, so `{"text": "1"}` drops a constant whose value is 1.
-Outside the owner folders, an owned number is refused as an integer literal in code (`42700`, `42_700u16`, either end of a range) and inside a string literal that holds it as a whole number (`"127.0.0.1:42700"`), and an `allow` item names the file and the plain decimal.
-A string that is itself an owned text, or starts with a prefix, is reported once.
-The `conventions values` entry, scoped to production, uses all three: outside `libs/conventions/src/`, a whole literal equal to a `qol_conventions` text, one starting with `/api/`, or the tray port `DEFAULT_PORT` (42700), typed or held in an address, is refused, and the fix is the constant or route builder that holds it, or a new one there.
-Its skip list holds the Cargo feature names `dev` and `sandbox`, which `#[cfg(feature = ..)]` attributes must spell out, plain words and flags that other code uses with its own meaning (`core`, `check`, `--json`), the loopback address, the launcher's plugin id, which its plugin.toml owns, and `1`, the artifact `SCHEMA_VERSION`, which other code uses as a count, index or version.
-Its lock test (`libs/conventions/tests/owners.rs`) checks that the entry sets `const_texts` and `const_numbers`, that every skipped text is still the value of a text or integer constant and has a why, and that the prefix is where every `api_routes` constant starts.
-On 2026-11-17 the tree held 105 production copies of its values in 58 files, 67 of them `"qol-tray"`, and 51 more `/api/` literals in 15 files; the tray and the CLI each defined `"/api/core/queries/updates"`.
-Residual for numbers: a number built at run time (`40_000 + 2_700`, a `format!` of parts) or written in hex, octal or binary, one inside a comment, and one with a letter or a fraction attached (`port42700`, `42700.5`) are not seen, and a constant declared by an expression, a `pub(crate)` or private constant, or a test-only constant is not owned.
-
-The `daemon launch env` entry, scoped to production, uses paths for the variables qol-tray hands a daemon it spawns: `ENV_DAEMON_SOCKET`, `ENV_DAEMON_INSTANCE`, `ENV_DAEMON_REPLACE_EXISTING`, `ENV_DAEMON_LISTENER_FD` and `ENV_DAEMON_PORT_FD`. Its owners are `libs/plugin-daemon/src/`, which reads them, `libs/conventions/src/`, which declares them, and the tray's `apps/tray/src/plugins/daemon_lifecycle/`, which sets them. A plugin asks `qol_plugin_daemon::daemon::launched_as_daemon(&args)` before it runs its daemon, and `handed_socket` and `asked_to_replace_existing` answer the rest. The exceptions are the tray's action runner, which hands an action the socket of its plugin's daemon, the settings host spawn, which strips the variables, and the pointz doctor, which names the socket variable in its report. Before the entry, 12 plugins read the variables themselves at 21 sites, qol-shot decided it was the daemon from another variable than the other eleven, and the two listener fd leaks of 2026-08-26 (f502edfa0, ea29c31bd) were fixed reader by reader. Its lock test (`libs/plugin-daemon/tests/owners.rs`) checks that the paths are exactly the `ENV_DAEMON_` constants `qol_conventions` declares, so a new variable joins the rule, and that `qol_plugin_daemon::daemon` exports every function the `use` text names.
-
-The `action marks` entry makes the shared kit (owner `libs/gpui/`, its tests included) the only code that draws the mark at the end of a row, card or menu ("Action marks" in `qol-gpui-theme`). Its `paths` are the drawing calls of every mark (`Icon::Close`, `Icon::Tick`, `Icon::More`, `Icon::Enter`, `Icon::Add`, `Icon::Reveal`, `pictures::chevron`, `pictures::open_outside`, `pictures::tick`, `Busy::ring`, `Busy::new`), and its `calls` with no `entry_points` retire `settings_action_affordance`, the row button, in every file including the owner. Its lock test in `libs/gpui/tests/owners.rs` checks that the paths are exactly the union of `ActionMark::drawn_by()` over `ActionMark::ALL`, so a new mark cannot ship without its drawing call joining the rule, and that each retired call is still defined, so the entry drops it once the last caller is gone. The round 203 survey (2026-11-08) found 47 button rows, five spinner styles, × drawn three ways and the tick meaning four things.
-
-The `scroll geometry` entry, scoped to production, makes the shared scroll code (owners `libs/gpui/src/scrollbar.rs` and `libs/gpui/src/scroll_list.rs`) the only code that reads gpui's scroll geometry.
-Its `paths` are the one-name paths `max_offset` and `bounds_for_item`, which `ScrollSource::Handle` reads to size the thumb and find the faded edges, and `ListState`'s scrollbar methods `max_offset_for_scrollbar`, `scroll_px_offset_for_scrollbar`, `set_offset_from_scrollbar`, `scrollbar_drag_started` and `scrollbar_drag_ended`.
-A window draws its bar with `kit.scroll_cue(id, ScrollSource, ground)` and moves a scrolled view with `qol_gpui::scroll_list` (`SelectionScroll`, `ScrollList`, `scroll_handle_by`), and a scroll helper another window needs goes into `scroll_list.rs`.
-#572 (2026-11-20) turned Explorer's growing scroll bar into `kit.scroll_cue` for every window, the entry keeps a new window from hand-rolling another, and #595 moved the one reader outside the owners, the launcher's flow detail pane, onto `scroll_handle_by`.
-Its lock test in `libs/gpui/tests/owners.rs` checks that the owners are exactly `scrollbar.rs` and `scroll_list.rs`, that every path is still a public method in vendor gpui's `div.rs` or `list.rs`, that the kit still defines each item the `use` text names, and that every exception has a why.
-Residual: a bar drawn from a windowed list's own first, shown and total counts reads no owned path and is not seen, a local variable named `max_offset` outside the owners is refused like the method, and `offset` and `set_offset` stay unowned because every scrolled view resets or restores its position with them.
-
-The `refresh rate` entry, scoped to production, keeps the display's refresh rate with gpui and display code (owners `vendor/gpui/`, `libs/windowing/src/display/`, the monitor plugin's folder and `libs/frame-pacing/`). Its `paths` are the one-name paths `mode_refresh_rate`, `mode_frame_period`, `dmDisplayFrequency`, `CGDisplayModeGetRefreshRate` and `vrefresh`, the calls and fields that read a refresh rate from the X server, Windows, macOS and the kernel. Anything else that needs a rate asks `qol_frame_pacing`, which paces a window at its monitor's refresh rate, or reads the display data that `libs/windowing/src/display` exposes; `refresh_hz` is that data and stays off the list. #643 (2026-11) moved X11 windows onto their monitor's refresh rate and the 30 fps activity timer and shot's 16 ms drag timer onto the frame loop, and the entry keeps a window from reading the rate itself and pacing on a number of its own. On 2026-11-29 every read on main was inside an owner.
+- **Names and labels** (the `os` entry, owner of `qol_platform::Os`): a string literal that is exactly an OS name or label from the entry (`"linux"`, `"Windows"`), including inside macros, raw strings and byte strings; the standard library's `consts::OS` or `consts::FAMILY`, a brace or glob import of either, or `std::env::consts` imported under another name; a runtime `cfg!(.. target_os ..)`; and `CARGO_CFG_TARGET_OS`, in code or in a string. Allowed: `#[cfg(target_os = ..)]` attributes and `cfg_if!` arms that pick code at compile time (the cross-platform rules own those), `windows_subsystem = "windows"`, comments, OS names inside a longer string (a target triple, a TOML test fixture in a raw string, the `Contents/MacOS` folder), `consts::ARCH` and `consts::EXE_SUFFIX`. Incident (2026-10-17): PR #174 added a fourth OS name list to qol-config inside a `platform/` folder, which the platform decision rule exempts; so the owner guard has no folder exemption, and only the owner's folder may name the OS.
+- **`calls` and `entry_points`**: a call to an owned function outside the listed entry functions in the owner folders. The function is the innermost `fn` around the call, so a closure counts as the function it sits in, and an exception names a file and a function. A function definition, an import, a comment, a string and a longer identifier (`window_is_override_redirect`) are not calls. `calls` with no `entry_points` retire a function in every file, the owner included.
+- **`texts` and `paths`**: one of the texts as a whole string literal, or one of the qualified paths (such as `dirs::cache_dir`) in code: a call, the path passed as a value (`or_else(dirs::data_dir)`) or a brace import (`use dirs::{cache_dir}`). A text inside a longer string, a comment and a longer identifier (`dirs::cache_dir_v2`) pass, and an exception names a file and the text or path. A path of one name, such as `is_pid_alive`, owns the name itself: it matches however the code reaches it, through any module, an import, a re-export or a wrapper of the same name, and a local variable of that name is refused like the method.
+- **`prefixes`, `const_texts` and `const_numbers`**: a whole string literal that starts with a prefix; the value of every `pub const NAME: &str` the owner folders declare outside tests; and the value of every `pub const NAME: <integer type> = <decimal literal>;` there, read without its `_` separators, type suffix and leading zeros (`42_700u16` is `42700`). The guard reads those values from the owner's files on every run, so a new constant joins the rule with no edit to the entry. The entry's `skip` list names the values it leaves out, each with a `why`; a skipped number is written as that plain decimal, so `{"text": "1"}` drops a constant whose value is 1. An owned number is refused as an integer literal in code (`42700`, `42_700u16`, either end of a range) and inside a string literal that holds it as a whole number (`"127.0.0.1:42700"`), and an `allow` item names the file and the plain decimal. A string that is itself an owned text, or starts with a prefix, is reported once.
 
 Unlike most guards it includes tests, because a test that types `"linux"` instead of `Os::Linux` is where a copy hides. An entry with `"scope": "production"` leaves test files and test-only items out (the shared test filter in "Enforcement: PreToolUse hook"), for a call that tests make on purpose, such as a fixture that probes a pid. Counts are compared before and after the edit, so existing uses block only when they grow; `qac lint` without `--base` lists them all. Bypass one edit with `touch .claude/bypass-qol-arch-code`; `qac lint` in CI never consumes a bypass.
 
-Residual: the guard reads tokens. It misses a name or text built on purpose (`concat!("li", "nux")`, a char array), a path reached through a glob import or a renamed module (`use dirs::*`, `use dirs as d`), an OS read from outside the program (`uname`, `/etc/os-release`), chrome set through a call the entry does not list (an X11 property such as `_MOTIF_WM_HINTS`, `msg_send!` with a selector), and any concept that has no owner entry yet. Each new owner is closed by adding its entry and its lock test.
+Residual: the guard reads tokens. It misses a name or text built on purpose (`concat!("li", "nux")`, a char array), a path reached through a glob import or a renamed module (`use dirs::*`, `use dirs as d`), an OS read from outside the program (`uname`, `/etc/os-release`), a call the entry does not list (an X11 property such as `_MOTIF_WM_HINTS`, `msg_send!` with a selector), and any concept that has no owner entry yet. Owned numbers miss a number built at run time (`40_000 + 2_700`, a `format!` of parts) or written in hex, octal or binary, one inside a comment, and one with a letter or a fraction attached (`port42700`, `42700.5`); a constant declared by an expression, a `pub(crate)` or private constant, or a test-only constant is not owned. Each new owner is closed by adding its entry and its lock test.
 
 ### Enforcement: heal guard
 
-A heal repairs host state that drifted (an autostart entry, a stuck key, an icon, an audio transport), and each one is written by hand with its own trigger, its own retry and its own sleep. The Heal contract (`qol_host_fixes::heal::Heal`, in `libs/host-fixes`) gives them one shape that starts from an event and one conformance suite.
+A heal repairs host state that drifted (an autostart entry, a stuck key, an icon, an audio transport), and a heal written by hand brings its own trigger, its own retry and its own sleep. The Heal contract (`qol_host_fixes::heal::Heal`, in `libs/host-fixes`) gives them one shape that starts from an event and one conformance suite.
 
 `bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-heal-guard.cjs`. It reads production Rust by text, since the trait lives in another crate and the guard sees only the file. It denies an edit that leaves in the file:
 
@@ -1039,7 +972,7 @@ A heal repairs host state that drifted (an autostart entry, a stuck key, an icon
 
 Allowed: the file that declares `trait Heal`, test code and test files, comments and strings, a call to a heal (`heal_icons()`), a name that only contains the word (`reheal_icons`, `healthy`, a bare `heal` or `repair`), a `fn sleep` definition and a `.sleep()` method. `vendor/` and `third_party/` are not judged. There is no blanket retry-loop rule: a loop is judged only through the sleep or timer it holds.
 
-The guard judges the whole file, not only what an edit adds: any edit that leaves a hand-rolled heal in the file is denied, and `qac lint` reports every one, also with `--base`. qol-tools/qol#658 moved or renamed all 20 on main (most `repair_*` were migrations of qol's own data and became `migrate_*` or `reconcile_*`), and a scan of main on 2026-12-01 finds none. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+The guard judges the whole file, not only what an edit adds: any edit that leaves a hand-rolled heal in the file is denied, and `qac lint` reports every one, also with `--base`. A `repair_*` that migrates qol's own data is named `migrate_*` or `reconcile_*` instead. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
 Residual: a heal named otherwise (`fix_`, `restore_`, `reconcile_`), a heal in a closure, a conformance call in a sibling test file (`tests.rs`, `tests/`) of the implementing file, a delay called through a re-exported wrapper and a generated impl pass. A `fn repair_*` that repairs qol's own data or a pure string is not a host fix and matches the text all the same.
 
@@ -1054,13 +987,13 @@ A loop that waits a fixed 16 ms and then notifies redraws on its own clock. On a
 - `for` in an `impl Trait for Type` header or a `for<'a>` bound is not a loop. A timer outside every loop (a one-shot delay) is not judged, and neither is a loop that never reaches a notify.
 - The notify must be reached on every pass. A notify inside an `if`, `else` or `match` body, or after a `continue` (also a `let ... else { continue }`), notifies only when the data changed, so that loop is a sampler, not motion. alt-tab's live preview loop waits 50 ms, captures, and notifies only when the pixels changed; it was the false positive that taught this.
 
-Allowed: 51 ms and longer, every duration the guard cannot read, a notify outside the loop that holds the timer, test code, comments and strings. `vendor/` and `third_party/` are not judged. The whole file is judged, as in "Enforcement: heal guard"; #658 moved every timer loop on main onto the frame loop or a timer to the next step. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+Allowed: 51 ms and longer, every duration the guard cannot read, a notify outside the loop that holds the timer, test code, comments and strings. `vendor/` and `third_party/` are not judged. The whole file is judged, as in "Enforcement: heal guard". Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
 Residual: a loop that reaches a notify through another file, a timer whose duration is a constant of another file, a loop written as recursion (a task that spawns itself), and a `thread::sleep` or `Timer::after` loop are not seen. An animation that skips its notify with a branch or a `continue` (while hidden, say) passes as a sampler. A helper of the file counts as notifying when any line of it notifies, so a sampler that calls an always-notifying helper on every pass still matches, and so does a debounce that waits for an event first.
 
 ### Enforcement: frame period guard
 
-A frame period typed into code is right on one display. #643 found a 30 fps activity timer and a 16 ms drag timer that no monitor's refresh rate could move. The period comes from `qol_frame_pacing`, which reads the monitor's rate.
+A frame period typed into code is right on one display, and no monitor's refresh rate can move it. The period comes from `qol_frame_pacing`, which reads the monitor's rate.
 
 `bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-frame-period-guard.cjs`. In production Rust under `libs/gpui/`, under any `src/ui/` folder and in picker code (a folder or file with `picker` in its name), it denies an edit that leaves in the file:
 
@@ -1068,15 +1001,15 @@ A frame period typed into code is right on one display. #643 found a 30 fps acti
 - `Duration::from_nanos(1_000_000_000 / N)` or `Duration::from_micros(1_000_000 / N)` where N is a literal (`60`, `1_000_000_000u64 / 60u64`)
 - a `const` or `static` named `FRAME_*` whose type is a `Duration`, an `Instant`, an integer or an atomic, or whose name ends in a time unit (`_MS`, `_US`, `_NS`, `_MILLIS`, `_MICROS`, `_NANOS`, `_SECS`, `_HZ`, `_FPS`)
 
-A period that only waits in loops that never draw is not a frame period and passes: a literal or a `const`/`static` whose every use sits inside a `loop`, `while` or `for` (its header counts) that reaches no notify, refresh or wake, by the timer loop guard's reach test. The compositor unmap poll in `libs/gpui/src/popup_window` (16 ms samples) and the macOS front retry schedule (16, 50, 100 ms ...) were the two false positives that taught this. A period used outside a loop, or one no code uses, still counts. `vendor/gpui/` and `libs/frame-pacing/` are exempt because they own the numbers; `vendor/` and `third_party/` are not judged at all. Other folders, test code and test files, comments and strings pass, and so do a divisor that is a variable (`1_000_000_000 / hz`), 15, 18, 32 and 34 ms, `from_micros(16_666)` and float seconds. The message names the fix: take the period from `qol_frame_pacing`. The whole file is judged, as in "Enforcement: heal guard", and main has none since #658. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+A period that only waits in loops that never draw is not a frame period and passes: a literal or a `const`/`static` whose every use sits inside a `loop`, `while` or `for` (its header counts) that reaches no notify, refresh or wake, by the timer loop guard's reach test. The compositor unmap poll in `libs/gpui/src/popup_window` (16 ms samples) and the macOS front retry schedule (16, 50, 100 ms ...) were the two false positives that taught this. A period used outside a loop, or one no code uses, still counts. `vendor/gpui/` and `libs/frame-pacing/` are exempt because they own the numbers; `vendor/` and `third_party/` are not judged at all. Other folders, test code and test files, comments and strings pass, and so do a divisor that is a variable (`1_000_000_000 / hz`), 15, 18, 32 and 34 ms, `from_micros(16_666)` and float seconds. The message names the fix: take the period from `qol_frame_pacing`. The whole file is judged, as in "Enforcement: heal guard". Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
-Residual: the guard reads names and numbers. A period held as a bare integer (`const POLL_MS: u64 = 16;` then `from_millis(POLL_MS)`), written as `from_millis(1000 / 60)` or float seconds, or built in another crate is not seen, a float `FRAME_*` period with no unit in its name passes, and a `FRAME_*` integer that counts frames or pixels matches the type. A `FRAME_*` constant typed `f32` or `Pixels` is geometry and passes: the launcher's `FRAME_TOP` and `FRAME_HEIGHT` were the first two hits on main and both were layout.
+Residual: the guard reads names and numbers. A period held as a bare integer (`const POLL_MS: u64 = 16;` then `from_millis(POLL_MS)`), written as `from_millis(1000 / 60)` or float seconds, or built in another crate is not seen, a float `FRAME_*` period with no unit in its name passes, and a `FRAME_*` integer that counts frames or pixels matches the type. A `FRAME_*` constant typed `f32` or `Pixels` is geometry and passes, as layout constants such as the launcher's `FRAME_TOP` are.
 
 ### Enforcement: ignored result guard
 
 A loop that awaits a call per item counts only the calls that succeeded. When it drops each result and returns the length of the collection it looped over, a call that failed by returning `undefined`, `false` or an error value is reported as done, and the user reads a count of work that never happened.
 
-PR #668 (2026-12-03) added `closeRecordedUnder` to `libs/sessions-engine/src/switchboard/plugin/register.tsx`: `for (const key of found) await recordRun($, 'done', ..)` and then `return found.length`, while `recordRun` returns `undefined` on a failed write. The close message said "Closed X and its N sub-forks" with those records still open. The PR's own claude review passed it; a local review caught it.
+Incident (2026-12-03): PR #668 closed sub-forks with `for (const key of found) await recordRun($, 'done', ..)` and then `return found.length`, while `recordRun` returns `undefined` on a failed write, so the close message counted records that were still open. Its claude review passed it.
 
 `bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-ignored-result-guard.cjs`, for `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files with comments, strings, templates and regex literals blanked. It denies an edit that adds a `for (const|let|var x of <iterable>)` loop (also `for await`) whose body holds an `await <callee>(..)` statement that drops its value, followed in the same block by `return <iterable>.length` or `.size`, when the same file reads the value of `<callee>` somewhere else (`= await callee(`, `(await callee(..)) !==`, `return callee(`, `=> callee(` and the like). That last condition separates a call that answers with a value, such as `recordRun`, from one that throws on failure, such as `fs.promises.writeFile`, whose loop may count by length. The message "ignored result violation" names the loop line, the callee and the count, and the fix is to keep each result and count only the calls that succeeded, or report the ones that failed.
 
@@ -1088,7 +1021,7 @@ Residual: the guard reads one shape. A count kept in a variable that grows on ev
 
 A plugin ships, in its `plugin.toml`, the entries that let a user reach it. The tray builds launcher entries only from manifest data: `[[shortcuts]]` with `export_to_launcher` (the default) become launcher apps, a `[launcher]` table becomes a launcher flow, and an action with `kind = "settings"` becomes "Settings > <name>". A plugin that leaves them out still installs and runs, so nothing else notices.
 
-The explorer plugin shipped `[action.open]` with no shortcut and no flow, so its Open row in qol settings was the only way to start it.
+Incident: the explorer plugin shipped `[action.open]` with no shortcut and no flow, so its Open row in qol settings was the only way to start it.
 
 `bin/check-qol-plugin-data.cjs` enforces this at edit time on a `plugin.toml` in a qol repository. It denies an edit that adds either gap:
 
@@ -1096,9 +1029,9 @@ The explorer plugin shipped `[action.open]` with no shortcut and no flow, so its
 - a `qol-config.toml` beside the manifest with no `kind = "settings"` action. The tray hosts that page itself.
 - a `[daemon] port` that another `plugin.toml` in a sibling plugin folder already declares. Whichever daemon starts second cannot bind it; before this rule only the runtime doctor check saw the collision.
 
-A plugin with nothing to set (session, removeapp, explorer) ships no `qol-config.toml` and no settings action, and shows as a row on the core Plugins page instead of a settings page. The guard accepts that; never add a placeholder `qol-config.toml` to satisfy it.
+A plugin with nothing to set ships no `qol-config.toml` and no settings action, and shows as a row on the core Plugins page instead of a settings page. The guard accepts that; never add a placeholder `qol-config.toml` to satisfy it.
 
-A gap is a fact about the manifest as it stands, so it is a rule about the code as it stands: any edit that leaves a gap is denied, and `qac lint` reports every gap with or without `--base`, so CI fails while any plugin on main has one. It was first written as a rule about added code, and the explorer manifest that prompted it kept its gap on main because every later lint compared it with a base that already had it. There is no bypass: ship the entry in the same edit, or add a plugin that must not have one to the hook's exempt set with its reason.
+A gap is a fact about the manifest as it stands, so it is a rule about the code as it stands: any edit that leaves a gap is denied, and `qac lint` reports every gap with or without `--base`, so CI fails while any plugin on main has one; as a rule about added code it once let the gap that prompted it stay on main. There is no bypass: ship the entry in the same edit, or add a plugin that must not have one to the hook's exempt set with its reason.
 
 Residual: the tray renders no plugin `[menu]` items (only its own Settings and mode toggle), so a tray menu entry is not plugin data and this guard does not ask for one. An open action under another id, or a window opened only by a runtime action, passes.
 
@@ -1113,7 +1046,7 @@ It denies a `.rs` edit in a qol repository, and `qac lint` reports a Rust file, 
 
 The values come from every `plugins/*/plugin.toml` on each run, so a new plugin is covered without a list.
 The fix is the generated crate: `qol_plugin_ids::<folder, with - as _>::{ID, UID, SOCKET_NAME, PORT}`, which `libs/plugin-ids` builds from the same manifests.
-A copy typed by hand keeps the old value when a plugin changes its id, socket or port, and nothing fails until the tray cannot find the plugin; qol-monorepo #568 moved every such copy to the crate.
+A copy typed by hand keeps the old value when a plugin changes its id, socket or port, and nothing fails until the tray cannot find the plugin.
 A plugin may type its own values in its own folder, and test code (test files and `#[cfg(test)]` items) is not checked.
 Three folders keep their copies: `libs/migrations` (frozen history: each migration names the ids as they were then), `libs/conventions` (every plugin builds against it, so it keeps the launcher window title and the reserved template id instead of depending on a crate that changes with every manifest) and `libs/plugin-ids` (the generated crate itself).
 Like a manifest gap, a typed identity is a fact about the code as it stands: an edit that leaves one in the file is denied, and `qac lint` reports every one with or without `--base`.
@@ -1123,9 +1056,9 @@ Residual: only Rust is checked, since only Rust can use the crate, so JavaScript
 ### Enforcement: setting text
 
 Every qol setting takes effect when it is chosen, so no setting asks the user to restart something or press apply.
-The Memory plugin shipped two descriptions that ended in "Restart Memory to apply.", and the Display settings card held changes behind an Apply row (see "Enforcement: settings row pointer").
+Incident: the Memory plugin shipped two descriptions that ended in "Restart Memory to apply.", and the Display settings card held changes behind an Apply row.
 
-`bin/check-qol-plugin-contract.cjs` (rule `applyStep`) reads the user-facing text of a plugin's `qol-config.toml`: the keys `label`, `title`, `description`, `placeholder`, `subtitle`, `detail`, `hint`, `tooltip`, `message`, `summary`, `note`, `button` and `name`, any key ending in `_label`, `_labels`, `_title`, `_description`, `_subtitle`, `_detail`, `_hint`, `_tooltip`, `_message`, `_text` or `_note` (so `card_description`, `row_subtitle`, `item_label` and `empty_message` are read), and every value of a `label_map`.
+`bin/check-qol-plugin-contract.cjs` (rule `applyStep`) reads the user-facing text of a plugin's `qol-config.toml`: every key `TEXT_KEY` in that file matches (text keys such as `label` and `description`, and keys with a text suffix such as `card_description`), and every value of a `label_map`.
 It denies text that:
 
 - starts a sentence, or follows `please`, `then`, `first`, `and`, `or`, `must` or `you need to`, with `restart`, `relaunch`, `reopen`, `reload`, `reboot`, `quit and reopen` or `log out and back in` and, in the same sentence, says it `applies`, `takes effect`, `goes into effect` or is picked up: "Restart Memory to apply."
@@ -1166,8 +1099,6 @@ Bypass one edit with `touch .claude/bypass-qol-arch-code`; `qac lint` in CI neve
 - **Daemon transport.** In a plugin crate, a module outside the root and the adapter layer may not name a lib module that reads an `ENV_DAEMON_*` constant, such as `qol_plugin_daemon::daemon`. Only the adapter runs or calls the daemon.
 - **Manifest values read once.** `env!` or `option_env!` of a variable that the conventions build script sets with `cargo:rustc-env`, such as `QOL_PLUGIN_ID` or `QOL_DAEMON_PORT`, appears only in the crate root, once per variable, as `pub(crate) const PLUGIN_ID: &str = env!("QOL_PLUGIN_ID");`; other modules use the const.
 
-When the rules landed (2026-11-20), qol-monorepo #556 and #601 had cleared every finding in the tree; qol-tray, the lib and tool crates and the vendored crates still held 113 upward imports and 543 crate root items, which is why those two rules cover only the crates named above.
-
 Residual: the rules read syntax, not types or resolved names.
 An import through a glob, a re-export, or a renamed module passes. So does a host function reached through a trait method, a closure or function pointer, or a method call.
 A host call whose route is built from parts passes, such as `qol_plugin_api::host_exec::post_to_daemon` with a route the caller assembles.
@@ -1187,7 +1118,7 @@ CI runs `qac lint --base=<merge base>` over the whole repo, so rules about the c
 A rule goes in one kind or the other, never both: a new rule reads `readBaseline` only when it is about added code. A missing entry, file or link is a fact about the code as it stands, never added code: comparing it with a base keeps every instance already on main.
 `#[cfg(target_os)]` on a `use` outside `platform/` is owned by qol-arch-cross-platform; qol-arch-code leaves those lines to it so one line is never two findings.
 
-Type `qac lint` as a bare prompt (the `hooks/qac-intercept.mjs` typed-verb hook answers with no model turn), run `/qac [path ...]`, or call `node scripts/qac.mjs lint --pretty`. Without `--pretty` it prints JSON; exit 0 is clean, 1 has findings, 2 is a bad verb, 3 is outside a git repository, 4 is a slip whose lane could not be forked, 5 is a gate that could not judge, 6 is a gate where only flaky judges failed.
+Type `qac lint` as a bare prompt (the `hooks/qac-intercept.mjs` typed-verb hook answers with no model turn), run `/qac [path ...]`, or call `node scripts/qac.mjs lint --pretty`. Without `--pretty` it prints JSON; exit 0 is clean and 1 has findings, and `qac help` lists every exit code.
 
 While it runs, it writes `$XDG_RUNTIME_DIR/agent-progress/qac.json` (the spool softwords uses), so the claude-statusline bar shows files done out of total and then the finding count for ten seconds. Every run writes a self-contained HTML report to `$XDG_RUNTIME_DIR/qac/<repo>.html`: a filterable list of flagged files beside a code view that highlights each violating line with its note inline, located from the hook's `line N` references or its exported `LOCATORS` patterns (`src/locate.mjs`). `--open` is opt-in everywhere, including the prompt hook and `/qac`, and opens it in the default web browser rather than the `text/html` handler, so the console only gets one summary line.
 
@@ -1219,7 +1150,7 @@ A PreToolUse hook (`hooks/qac-trust-guard.mjs`) denies an agent-run `qac trust a
 Residual: the hook reads the command text, it is not a sandbox. An agent that writes `trust.json` itself, builds the command from a variable, or runs it through another interpreter is not stopped; same-uid code can always approve.
 
 Read the verdict, not the exit code alone:
-- `findings`: a judge failed on something that was not already in the `--baseline`, or a tamper entry exists (a suppression added, a test deleted or moved out of the test globs, a file named in an `--accept` command that existed at the base and changed (`accept-edit`), a file hidden by a local exclude or by a `.gitignore` the lane added or changed (`untracked`), a protected file or file outside `--owned` changed, a file changed while the judges ran outside the judges' declared `report` paths (`mutated`; keep a `report` under an ignored path, because gate.json records the tree before the judges ran and a loop refuses a green whose worktree no longer matches it), a spec whose hash moved). Suppressions cover `#[allow(`, `#![allow(`, `#[ignore`, `{ skip: true }` and `{ todo: true }` besides the lint and test-skip markers; the scan reads every added line as text, so a `-diff` attribute or a NUL byte hides nothing. Protected by default: `.qac/**`, `**/rustfmt.toml`, `**/.rustfmt.toml`, `**/clippy.toml`, `**/.clippy.toml`, `**/.cargo/**`, `**/.claude/**`, `**/.gitattributes`. Fix the code; never the check.
+- `findings`: a judge failed on something that was not already in the `--baseline`, or a tamper entry exists (a suppression added, a test deleted or moved out of the test globs, a file named in an `--accept` command that existed at the base and changed (`accept-edit`), a file hidden by a local exclude or by a `.gitignore` the lane added or changed (`untracked`), a protected file or file outside `--owned` changed, a file changed while the judges ran outside the judges' declared `report` paths (`mutated`; keep a `report` under an ignored path, because gate.json records the tree before the judges ran and a loop refuses a green whose worktree no longer matches it), a spec whose hash moved). Suppressions cover `#[allow(`, `#![allow(`, `#[ignore`, `{ skip: true }` and `{ todo: true }` besides the lint and test-skip markers; the scan reads every added line as text, so a `-diff` attribute or a NUL byte hides nothing. The files protected by default are `ALWAYS_PROTECTED` in `src/gate/config.mjs`: the qac config and the formatter, clippy, cargo, Claude and git attribute settings. Fix the code; never the check.
 - `flaky_only`: a test judge failed and then passed on a rerun, so it proves nothing either way. Treat it as infrastructure, not as green.
 - `could_not_judge`: setup failed, a command is untrusted, a judge could not start, there is no config, or no judge runs locally (an empty `judges` list, or only `where: "ci"` judges). The code was not judged at all.
 - `clean`: every judge that ran passed. Judges marked `where: "ci"` are listed in `omitted` and did not run.
@@ -1230,14 +1161,13 @@ Findings carry a `fingerprint` that stays the same across line moves and renamed
 When the same fingerprint is caught on the first attempt in several separate loops, `qac traps` lists it: the agents keep walking into it, so `qac slip --fingerprint <fp> --from <source>` records it and a rule lane is forked once it was seen in two loops.
 Findings from judges that only report an exit code are not promotable to a rule.
 `qac gate` run from a subfolder judges the whole worktree.
-The typed `qac gate` prompt gives up after 110 seconds, but judges it already started keep running to their own timeout; run long judge sets from a terminal.
+The typed `qac gate` prompt gives up after the time `qac help` names, but judges it already started keep running to their own timeout; run long judge sets from a terminal.
 A throw inside qac exits 5 with a JSON error, never Node's exit 1 (findings). Flags, defaults and exit codes: `qac help --pretty`.
 
 ## Sibling skills
 
-This skill covers code *layout*. Two sibling skills ship in the same plugin and cover orthogonal aspects of the same overall infrastructure-health story:
+This skill covers code layout, output categories and incidents. Its siblings in the same plugin:
 
-- **`qol-arch-cross-platform`**: symbol/import hygiene that catches dead_code-on-other-platform errors under `-D warnings`. The ones that compile on Linux, fail on macOS, and waste a roundtrip in CI to learn about. Hook bans `#[allow(dead_code)]`/`#[allow(unused_mut)]` outside `platform/` (forces honest cfg-gating instead of hiding the symptom) and `#[cfg(target_os)]` on `use` statements (almost always a refactor leftover that becomes `unused_imports`).
-- **`qol-arch-cicd`**: the CI/release workflow contract. `RUSTFLAGS=-D warnings` everywhere, plugin CI matrix derived from `plugin.toml` `platforms`, strictness parity between CI and release builds (both `-D warnings` and `--locked`), conditional deps belong in `[target.'cfg(target_os = ...)'.dependencies]`. Hook lints workflow YAML and Cargo.toml at edit time.
-
-Together, this skill prevents layout drift, `qol-arch-cross-platform` catches symbol-hygiene cracks, and `qol-arch-cicd` catches platform failures in CI.
+- `qol-arch-cross-platform`: symbol and import hygiene, so code that compiles on Linux does not fail under `-D warnings` on another OS.
+- `qol-arch-cicd`: the CI and release workflow contract and the `Cargo.toml` rules that make every OS build in CI.
+- `qol-shared-libs`: whether a shared library should exist and where code goes.

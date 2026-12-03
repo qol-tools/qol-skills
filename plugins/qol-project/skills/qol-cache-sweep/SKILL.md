@@ -12,25 +12,16 @@ That is how the disk lost hundreds of GiB. `qol clean --prune` removes it; this 
 ## The flow
 
 1. A session starts anywhere inside a cargo workspace (the nearest `Cargo.toml` that declares `[workspace]`).
-2. The SessionStart hook prints one line about the previous sweep of that workspace, only when it freed at least 1 GiB, hit a problem, or found a `qol` too old to prune.
-3. If no sweep of that workspace started in the last hour, the hook launches `qol clean --prune --json` in the background and returns at once.
+2. The SessionStart hook (`hooks/cache-sweep-session-start.mjs` in qol-project) prints one line about the previous sweep of that workspace, only when it freed enough to mention, hit a problem, or found a `qol` too old to prune (`sessionMessage` in `src/cache-sweep.mjs` owns the rule).
+3. If no sweep of that workspace started within the hook's interval (`SWEEP_EVERY_MS`), the hook launches `qol clean --prune --json` in the background and returns at once.
 4. The report goes to `~/.cache/qol-cache-sweep/<workspace-key>.json` for the next session.
 
 ## What a prune keeps and removes
 
-The rules live in `libs/dev-build/src/target_cache` in qol-monorepo; `qol clean help` states them.
+`qol clean help` states what a prune keeps (every cache a build used recently and what those builds depend on), what it skips (a profile cargo is building in, the protected roots) and what a disk without read times loses. `libs/dev-build/src/target_cache` in qol-monorepo owns the rules.
 
-| Cache | Result |
-|---|---|
-| Any build output a build used in the last 3 days, and everything that output depends on | kept |
-| A profile cargo is building in right now (its build lock is held) | skipped; the next sweep retries |
-| The qol-check, qol-env, qol-dev, qol-lint and sherpa-onnx-prebuilt roots | never touched |
-| Build outputs no build used in 3 days | removed |
-| Incremental sessions rustc replaced with a newer one | removed |
-| Incremental caches of crates no build compiled in 3 days | removed |
-
-A disk that does not record file reads (noatime) only loses caches cargo can no longer use: replaced sessions and outputs without a fingerprint.
-A dir without cargo's own `CACHEDIR.TAG` or `.rustc_info.json` is refused untouched, so a `target` symlink or a `build-dir` pointing at a folder of repositories prunes nothing.
+Removals first move into `.qol-sweep-trash` inside the cache dir, which is emptied at the end; the next sweep empties any trash an interrupted one left.
+A dir that is not cargo's own cache is refused untouched, so a `target` symlink or a `build-dir` pointing at a folder of repositories prunes nothing.
 
 ## Nothing a workspace ships runs
 
@@ -39,14 +30,13 @@ The hook fires in any cargo workspace, including freshly cloned ones, so the swe
 - runs the `qol` found in an absolute `PATH` entry, never one in the workspace (Windows would otherwise try the working directory first);
 - sets `RUSTUP_TOOLCHAIN` to `rustup default` for `qol`, because `qol` runs `cargo metadata` there and a `rust-toolchain.toml` with `path` would otherwise pick the cargo binary;
 - keeps the session line to fixed text and numbers; error text and paths stay in the report file.
-Removals first move into `.qol-sweep-trash` inside the cache dir, which is emptied at the end; the next sweep empties any trash an interrupted one left.
 
 ## Running it by hand
 
 `/qol-project:cache-sweep --dry-run` shows what a sweep would free; without the flag it prunes now.
-The script is `scripts/cache-sweep.mjs [dir] [--dry-run] [--pretty]`: JSON by default, exit 3 outside a cargo workspace, exit 4 when `qol` failed or is too old.
+The script is `scripts/cache-sweep.mjs [dir] [--dry-run] [--pretty]`: JSON by default, and its `EXIT` table names the codes (outside a cargo workspace, `qol` failed or too old).
 `qol clean --prune --dry-run [dir...]` runs the prune directly, with per-category counts.
 
 ## When the line says to run qol setup
 
-The installed `qol` predates `qol clean --prune`. `qol setup` from qol-monorepo installs the current one; until then the hook only reports.
+The installed `qol` predates `qol clean --prune`. `qol setup` from qol-monorepo installs the current one; until then the hook only reports. `qol setup` is a local build, so in qol-monorepo it runs only with the user's approval (`qol-workflow:qol-monorepo-rules`, "CI builds and tests").

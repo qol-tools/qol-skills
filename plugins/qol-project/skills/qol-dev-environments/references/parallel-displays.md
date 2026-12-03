@@ -12,7 +12,7 @@ One tray per guest is a hard limit: it binds the fixed `DEFAULT_PORT` as its sin
 
 Everything runs through `qol env exec <run> /bin/sh -c '...'` as the guest desktop user.
 
-1. Size the guest for the lanes: `qol env up linux/mint-cinnamon --dev-worktree <worktree> --cpus 6 --memory-mb 4096` carries ten lanes. The default 2 vCPU and 3 GB hold about nine idle lanes but only two busy ones.
+1. Size the guest for the lanes: `qol env up linux/mint-cinnamon --dev-worktree <worktree> --cpus 6 --memory-mb 4096` carries ten lanes. The definition's default `[boot]` size held about nine idle lanes but only two busy ones when measured (Costs, below).
 2. Start each lane as systemd user units, never as plain exec children: `RequestAction::Spawn` children die when the control connection drops (`ProcessManager::drop` in `libs/dev-guest/src/server.rs`).
 
    ```sh
