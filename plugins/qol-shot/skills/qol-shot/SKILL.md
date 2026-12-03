@@ -9,10 +9,7 @@ qol-shot coordinates capture/recording behavior while platform adapters own nati
 
 ## Contract sources
 
-- `plugin.toml` owns runtime actions, daemon/capability declarations, platform availability, menus, and release artifacts.
-- `qol-config.toml` and `qol-runtime.toml` own settings plus named runtime references.
-- `Cargo.toml` and build scripts own native/tool dependencies.
-- Plugin tests and `qol check` own validation.
+Contract files follow `qol-project:qol-shared-libs`, section "Plugin contract ownership". `Cargo.toml` and the build script own native and tool dependencies, and plugin tests and `qol check` own validation.
 
 Never keep a second action/platform/tool inventory in this skill.
 
@@ -34,13 +31,13 @@ Keep OS implementation files under `platform/<os>/`; keep cross-platform capture
 
 - Screenshot and recording actions are idempotent and serialize ownership of native capture resources.
 - The screenshot thumbnail is the primary post-selection response. Carry only bounded thumbnail pixels into GPUI, then release full-resolution crop/encoding from the preview-presented event; preview failure releases it immediately. Saved/status feedback remains asynchronous, while failures may replace the preview path with shared status UI.
-- Preview copy and copy-path actions are gated on the saved PNG, so the full-resolution encode latency is user-visible copy latency. Keep the PNG codec dependency chain in the workspace dev profile's `opt-level = 2` list; an unoptimized codec makes dev-build copies land hundreds of milliseconds late.
+- Preview copy and copy-path actions are gated on the saved PNG, so the full-resolution encode latency is user-visible copy latency. Keep the PNG codec dependency chain in the workspace dev profile's `opt-level = 2` list, which `tests/dev_profile_codecs.rs` checks; an unoptimized codec makes dev-build copies land hundreds of milliseconds late.
 - The daemon record action remains a toggle during its visible countdown. A second invocation aborts the countdown before capture state, processes, or output exist, then reports cancellation through the shared capture-status surface.
 - Cancellation, failure, daemon shutdown, and normal completion all remove overlays, release input grabs, and restore desktop state.
 - Selection geometry is converted through explicit coordinate spaces; never mix logical, physical, desktop, and display-local coordinates implicitly.
 - Actions that capture the active monitor skip region selection but not the lifecycle above. The monitor is qol's (`MonitorTracker` or the runtime state through `active_first_monitor`), never the selector's or a window's own display. Each platform adapter converts it into the space its own selector reports for a full-monitor target, so the same pixels come out whether the user picked the monitor or the action did; the capture layer never converts. They share the recording state and the screenshot flow of the region actions: the daemon drops a queued duplicate of any action that starts a screenshot, a recording is stopped by either recording action, and the countdown stays so its toast is out of the video.
 - Output paths are validated and created atomically; clipboard/toast failures do not corrupt a successful capture.
-- Recording state (`record-region.pid`), the recording log and the capture lock live in `qol_config::runtime_dir()/shot`, created owner-only and refused when another user owns it (`platform::ensure_runtime_dir`); the log and lock open with `O_NOFOLLOW` and mode 0600, and a symlinked or foreign-owned state file is ignored. Nothing of the recording lifecycle goes under a shared temp dir.
+- Recording state, the recording log and the capture lock live in the plugin's runtime dir (`platform::runtime_dir`, `qol_config::runtime_dir()/shot`), created owner-only and refused when another user owns it (`platform::ensure_runtime_dir`); the log and lock open with `O_NOFOLLOW` and mode 0600, and a symlinked or foreign-owned state file is ignored. Nothing of the recording lifecycle goes under a shared temp dir.
 - External process arguments are structured and validated, never shell-concatenated.
 - Missing permissions, capture APIs, codecs, or tools produce actionable errors.
 
@@ -48,9 +45,9 @@ Keep OS implementation files under `platform/<os>/`; keep cross-platform capture
 
 `src/capture/flow.rs` owns the `qol_log::incident` flows that catch a frozen daemon in prod builds (see "Incidents" in `qol-arch-code`).
 
-- The `screenshot` and `recording` flows start once the frozen frame is captured. A selection expects `selector-drawn` within 3 s, which the region selector marks on its first draw of the new generation. A presented screenshot preview expects `preview-drawn` within 2 s of `present`, after the capture is done. `area-chosen` and `file-saved` are reached but never budgeted, so a slow capture, encode or disk is never a miss.
-- The `ui-thread` flow beats every 1 s from a gpui task and misses after 5 s without a beat.
-- A miss writes an incident and heals by restarting the daemon (exit 75), at most once per 10 minutes per incident. Before it exits, the heal waits up to 30 s for a screenshot whose area was chosen to save, and stops and finalizes an active recording through `stop_recording_for_daemon_exit`.
+- The `screenshot` and `recording` flows start once the frozen frame is captured. A selection expects `selector-drawn` within `SELECTOR_BUDGET`, which the region selector marks on its first draw of the new generation. A presented screenshot preview expects `preview-drawn` within `PREVIEW_BUDGET` of `present`, after the capture is done. `area-chosen` and `file-saved` are reached but never budgeted, so a slow capture, encode or disk is never a miss.
+- The `ui-thread` flow beats every `BEAT_INTERVAL` from a gpui task and misses after `BEAT_BUDGET` without a beat.
+- A miss writes an incident and heals by restarting the daemon, with the cooldown and exit code `qol-project:qol-arch-code` sets ("Incidents: prod evidence and self-heal"). Before it exits, the heal waits up to `SAVE_GRACE` for a screenshot whose area was chosen to save, and stops and finalizes an active recording through `stop_recording_for_daemon_exit`.
 - A new path that cancels or fails a capture calls `cancel()` on its flow, or the watchdog reports a miss for a flow that ended on purpose.
 
 ## GPUI surface rules
@@ -79,8 +76,8 @@ reused; do not add a second warm-window cache beside the pool.
 gpui keeps a painted `Arc<RenderImage>`'s GPU texture until `Window::drop_image`
 runs or the window closes, so a warm window passes every image it lets go of
 (finish, recycle, reuse, upgrade) to `ui::release_image`. Without it the
-reused selector kept each screenshot's frozen full-screen frame, about 25 MB of
-GPU memory per screenshot, until NVENC could no longer start beside a game.
+reused selector kept each screenshot's frozen full-screen frame in GPU memory
+until NVENC could no longer start beside a game.
 
 Selector viewport bounds and physical monitor bounds are distinct coordinate
 spaces. Every monitor-relative transient uses the shared `qol-gpui` placement
@@ -90,7 +87,7 @@ never a monitor.
 
 Once a drag starts, the selector draws only the dimmed backdrop and the selection frame: the guide, the capture chip and the selection label leave so nothing covers what is being selected.
 
-A drag follows the global pointer from a frame callback (`Window::on_next_frame`), once per display frame, never from a timer. On a 120 Hz MacBook display the 16 ms timer path moved the rectangle only 12 times a second while the window presented 105 frames a second, so the drag looked choppy (qol-tools/qol#577). The 16 ms drag poll stays for release detection and as the fallback writer, and both writers go through `SelectionState::follow_global_pointer`, which reports a move only when the pointer moved. The hover poll stops once a drag starts where a global pointer exists, because a press always ends the selection; it keeps running only where a platform has a global cancel signal. Measure a drag by how often the rectangle changes on screen, not by presented frames: gpui re-presents the last frame for a second after input.
+A drag follows the global pointer from a frame callback (`Window::on_next_frame`), once per display frame, never from a timer: on a 120 Hz MacBook display a timer path moved the rectangle a fraction as often as the window presented frames, so the drag looked choppy. The timer drag poll stays for release detection and as the fallback writer, and both writers go through `SelectionState::follow_global_pointer`, which reports a move only when the pointer moved. The hover poll stops once a drag starts where a global pointer exists, because a press always ends the selection; it keeps running only where a platform has a global cancel signal. Measure a drag by how often the rectangle changes on screen, not by presented frames: gpui re-presents the last frame for a second after input.
 
 The capture chip and the selector guide form one top-center stack. Both pass the
 monitor's `qol_gpui::dead_zone` report to their placement, and the guide is
@@ -98,16 +95,26 @@ placed inside the chip's clear area, so on a notched MacBook display the chip
 moves below the notch and the guide keeps its gap below the chip. A display that
 reports no dead zone keeps the original positions.
 
-Use `qol-project:qol-plugin-gpui-surfaces` and `qol-langs:gpui-conventions`; verify cold and retained reveal in the compositor-backed environment.
+Use `qol-project:qol-plugin-gpui-surfaces` and `qol-langs:gpui-conventions`; verify cold and retained reveal in the compositor-backed environment (`qol-project:qol-dev-environments`).
 
 ## Platform work
 
 Source-check the selected adapter before proposing display-server alternatives. Add support by implementing the platform capability and cleanup semantics first, then update `plugin.toml`. Record unsupported substrate work in issues/specs, not a skill TODO section.
 
-Linux recording prefers NVIDIA frame capture (NvFBC) piped into ffmpeg's `h264_nvenc` whenever a one-frame NVENC probe succeeds: a helper process loads `libnvidia-fbc.so.1` at run time, sends gpu-screen-recorder's interoperability key because GeForce drivers refuse NvFBC without it, and writes whole frames to ffmpeg's stdin. Frames are NV12 (BT.709, tagged limited range): NvFBC converts while it copies each frame to system memory, which it does for BGRA anyway, so a 2560x1440 frame is 5.5 MB instead of 14.7 MB and NVENC skips the RGB to YUV pass it would run on the GPU beside the game. NV12 needs a width that is a multiple of 4, so other regions stay BGRA, and a driver that refuses NV12 makes the helper reopen the capture as BGRA, not fall back to x11grab. A game that already uses the whole GPU still loses some frames to capture; check `nvidia-smi` without recording before blaming the capture. A region sets the session's frame size to its capture box: with a zero frame size NvFBC scales the box up to the whole output, and those frames never matched the region's size, so ffmpeg saved files with no video. Opening the capture grabs one frame, so a size the driver will not give ends the helper before ffmpeg starts and x11grab records instead; a file with only ffmpeg's header would otherwise pass the 3 s readiness check. The driver refreshes the captured frame once per grab interval (16 ms at 60 fps, NVIDIA's own default); at 1 ms it copied every game frame and woke a thousand times a second, which cost the game frames. ffmpeg queues at most 16 raw frames, so a slow encoder pushes back on the helper instead of filling gigabytes of RAM, and the frame pipe is 1 MiB, so a 2560x1440 frame takes 15 writes, not 225. x11grab reads the screen in 24-row chunks, so a fullscreen game's flip landing between chunks tore the top 24 to 48 rows in about 5 to 7% of frames; NvFBC frames never tear. When NvFBC fails to start or writes no file within 3 s, the helper is killed and x11grab with NVENC records instead. `Cinnamon.Recorder` reads every frame back inside the compositor and turns off fullscreen unredirection, so a game fell from 110 to about 50 fps; it stays the path without a working NVENC, and libx264 x11grab is the last resort. The probe runs only when `/proc/driver/nvidia/version` exists, caches only success, and logs ffmpeg's error on failure, so a failure from a full GPU is retried on the next recording.
+Linux recording prefers NVIDIA frame capture (NvFBC) piped into ffmpeg's `h264_nvenc` whenever a one-frame NVENC probe succeeds (`platform/linux/recording.rs`, `platform/linux/nvfbc/`):
 
-Linux app-only audio (`platform/linux/app_audio/`) needs PipeWire. With System audio off and `audio.on_screen_app` or `audio.apps` set, starting a recording creates a null sink `qol_shot_apps` through `pw-cli`, links the chosen streams' output ports into it with `pw-link`, and records `qol_shot_apps.monitor` through the same pulse input; the streams keep playing to the user's output. `pw-dump` is the graph source. A keeper helper (`QOL_SHOT_APP_AUDIO_REQUEST`) relinks every 500 ms, so a closed app records silence and a reopened one is picked up again, and it removes the sink by `object.serial` once no recording process is alive or every one is a zombie; stale sinks are removed before each new one. System audio wins over both options. `audio.apps` matches `application.name`, falling back to `node.name`. The on-screen app is the window at the centre of the recorded rect: its `_NET_WM_PID` process is pinned by start time, and a stream counts only when its `application.process.id` is that pid and its `application.process.binary` is the process's exe or argv0 basename, never a child process, because pipewire-pulse reports its own pid as `pipewire.sec.pid` for every pulse client and so no kernel-attested stream pid exists. Browsers play through a child process, so they belong in `audio.apps`. A failed `pw-link` is logged and skipped, never fatal. Windows and macOS return no app list yet.
+- A helper process loads `libnvidia-fbc.so.1` at run time, sends gpu-screen-recorder's interoperability key because GeForce drivers refuse NvFBC without it, and writes whole frames to ffmpeg's stdin.
+- Frames are NV12 (BT.709, tagged limited range): NvFBC converts while it copies each frame to system memory, which it does for BGRA anyway, so frames are far smaller and NVENC skips the RGB to YUV pass it would run on the GPU beside the game. NV12 needs a width that is a multiple of 4, so other regions stay BGRA, and a driver that refuses NV12 makes the helper reopen the capture as BGRA, not fall back to x11grab.
+- A region sets the session's frame size to its capture box: with a zero frame size NvFBC scales the box up to the whole output, and ffmpeg saved files with no video. Opening the capture grabs one frame, so a size the driver will not give ends the helper before ffmpeg starts and x11grab records instead; a file with only ffmpeg's header would otherwise pass the readiness check.
+- The driver refreshes the captured frame once per frame interval of the recording's frame rate (NVIDIA's own default); refreshing every millisecond copied every game frame and cost the game frames.
+- ffmpeg queues at most `NVFBC_FRAME_QUEUE` raw frames, so a slow encoder pushes back on the helper instead of filling RAM, and the frame pipe is enlarged to `NVFBC_PIPE_BYTES` so a frame takes few writes.
+- x11grab reads the screen in row chunks, so a fullscreen game's flip landing between chunks tears the top rows; NvFBC frames never tear.
+- When NvFBC fails to start or writes no file within `HELPER_READY_TIMEOUT`, the helper is killed and x11grab with NVENC records instead. `Cinnamon.Recorder` reads every frame back inside the compositor and turns off fullscreen unredirection, which roughly halved a game's frame rate; it stays the path without a working NVENC, and libx264 x11grab is the last resort.
+- The probe runs only when the NVIDIA driver's `/proc` version file exists, caches only success, and logs ffmpeg's error on failure, so a failure from a full GPU is retried on the next recording.
+- A game that already uses the whole GPU still loses some frames to capture; check `nvidia-smi` without recording before blaming the capture.
+
+Linux app-only audio (`platform/linux/app_audio/`) needs PipeWire. With System audio off and `audio.on_screen_app` or `audio.apps` set, starting a recording creates a null sink `qol_shot_apps` through `pw-cli`, links the chosen streams' output ports into it with `pw-link`, and records `qol_shot_apps.monitor` through the same pulse input; the streams keep playing to the user's output. `pw-dump` is the graph source. A keeper helper (`QOL_SHOT_APP_AUDIO_REQUEST`) relinks every `KEEP_INTERVAL`, so a closed app records silence and a reopened one is picked up again, and it removes the sink by `object.serial` once no recording process is alive or every one is a zombie; stale sinks are removed before each new one. System audio wins over both options. `audio.apps` matches `application.name`, falling back to `node.name`. The on-screen app is the window at the centre of the recorded rect: its `_NET_WM_PID` process is pinned by start time, and a stream counts only when its `application.process.id` is that pid and its `application.process.binary` is the process's exe or argv0 basename, never a child process, because pipewire-pulse reports its own pid as `pipewire.sec.pid` for every pulse client and so no kernel-attested stream pid exists. Browsers play through a child process, so they belong in `audio.apps`. A failed `pw-link` is logged and skipped, never fatal.
 
 ## Verification
 
-Run format, build, Clippy with warnings denied, tests, and `cargo run -q -p qol -- check`. Compile every manifest-declared target. Capture, overlay, pin, and cleanup claims require live platform evidence; a compile check is not runtime support.
+The checks in `qol-project:qol-arch-code`, section "Verification matrix", and `qol check` run in CI for every target `plugin.toml` declares (`qol-workflow:qol-monorepo-rules`, section "CI builds and tests"). Capture, overlay, pin, and cleanup claims require live platform evidence from the pull request's CI build or a guest; a compile check is not runtime support.
