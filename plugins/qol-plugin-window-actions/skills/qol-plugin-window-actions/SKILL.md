@@ -26,12 +26,13 @@ actions, daemon configuration, and which actions are continuous.
 
 | Concern | Source |
 |---|---|
-| Binary composition | `src/main.rs` |
+| Binary composition and command line | `src/main.rs`, `src/cli.rs` |
 | Daemon lifecycle and request handling | `src/app/` |
+| Action model | `src/action/` |
 | Typed settings | `src/config/` |
 | Continuous-action model | `src/glide/` |
 | Minimize/restore rules and state | `src/restore/` |
-| Action diagnostics | `src/diagnostics/` |
+| Action diagnostics and doctor | `src/diagnostics/`, `src/doctor/` |
 | Platform selection and OS backends | `src/platform/` |
 
 Keep Cinnamon action routing, geometry, glide control, and X11 integration
@@ -89,9 +90,8 @@ Move to the previous or next monitor steps through the monitors left to right
 by where they sit on the desktop (x, then y) and wraps at the ends, on every
 platform. Never step through the window manager's monitor numbers: Muffin
 numbers monitors in an order that does not follow their positions.
-Incident (2026-11-29): on a desk with three displays Muffin numbered them right
-to left, so "next monitor" went left, and moving a display in Display settings
-changed nothing (qol-tools/qol#642).
+Incident (2026-11-29, qol-tools/qol#642): Muffin numbered three displays right
+to left, so "next monitor" went left.
 
 ## Diagnose glide behavior
 
@@ -104,11 +104,7 @@ Classify the symptom before changing input code:
 - If the host phase itself is missing or late, inspect qol-tray hotkey capture
   and physical-state reconciliation.
 
-Correlate the host and plugin trace in one timeline:
-
-```bash
-rg 'WINACT_(HOTKEY|DISPATCH|GLIDE)' /tmp/qol-altmon.log
-```
+Correlate the host and plugin trace in one timeline with `qol trace --replay --grep WINACT_` (`qol trace -h` for the flags; the trace file and the flight recorder are `qol-project:qol-arch-code`, "Output: log, trace, command output").
 
 `WINACT_HOTKEY` identifies the event source and active chord,
 `WINACT_DISPATCH` measures host transport, and `WINACT_GLIDE` reports the
@@ -116,8 +112,7 @@ daemon phase, direction, elapsed time, and compositor observation. Carry
 `trace_session`, `trace_seq`, and `trace_source` through the daemon request so
 the rows remain joinable.
 
-Use `qol_runtime::probe!` for new diagnostic events and follow
-`qol-trace-discipline`. Do not add raw `println!` logging.
+New diagnostic events are `qol_runtime::probe!`, as `qol-project:qol-arch-code`, "Output: log, trace, command output", and `qol-trace-discipline` say.
 
 Only probe lower input layers when the host trace is wrong. On X11,
 `xinput test-xi2 --root` observes raw XInput events. To isolate the kernel input
@@ -150,11 +145,7 @@ restore logic.
 
 ## Validate changes
 
-When validation is requested, run the scoped plugin suite:
-
-```bash
-cargo test -p qol-window-actions
-```
+The plugin suite (`qol-window-actions`) runs in CI, as `qol-workflow:qol-monorepo-rules`, "CI builds and tests", says.
 
 For continuous movement changes, verify at least:
 
@@ -165,9 +156,9 @@ For continuous movement changes, verify at least:
 - reversing away from every constrained monitor edge starts immediately;
 - watchdog cleanup stops motion after host loss.
 
-Use the qol-tray Recompile action or its documented dev endpoint to load the
-new binary. Follow `qol-tray-dev-recompile`; do not infer freshness from a
-successful Cargo build alone.
+Live movement is checked on the pull request's CI build (`qol pr try`) or in a
+guest (`qol-project:qol-dev-environments`). Prove which binary runs before
+blaming the code: `qol-tray:qol-tray-dev-recompile`.
 
 ## Platform limits
 
