@@ -35,6 +35,7 @@ optional body explaining WHY when non-obvious
 ```
 
 - `type`: `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `perf`, `wip`, `style`, `ci`, `build`, `revert`
+  (in qol-monorepo, `QOL_TYPES` in `.githooks/commit-msg-lib.sh` is the list the hook accepts)
 - `scope` is optional; use it when a single area is touched (`fix(alt-tab): ...`)
 - Subject in imperative mood ("Add", not "Added" / "Adds")
 - Subject at most 72 characters, type and scope included; count it before you
@@ -43,32 +44,27 @@ optional body explaining WHY when non-obvious
   (`cli-sessions`, `sessions-engine`, `tray`, `plugins`), never a short form
   such as `sessions`; `. .githooks/commit-msg-lib.sh && qol_derive_scopes .`
   in the checkout prints the list
-- In qol-monorepo the title scope also picks which release units a shared
-  crate change releases: name every unit the change is for, and the shared lib
-  too when all its dependents need it (qol-tray:qol-tray-release-flow, section 1)
 - No trailing period in the subject
 - Wrap body at ~72 chars
 - A direct-to-main commit (explicit ask only) is one coherent logical delivery
-- Worktree feature branches may contain WIP/fixup commits while iterating, but
-  the branch must be squash-merged into the local main clone as one polished
-  conventional commit per repo before it lands on `main` unless the user
-  explicitly asks for multiple delivered commits
+- Worktree feature branches may contain WIP/fixup commits while iterating; the
+  branch lands on `main` as one polished conventional commit
+  (`qol-workflow:git-trees`, "Final delivery invariant")
 
 ## Pull request titles
 
 A pull request title is a commit subject. The merge queue squashes the pull
 request into one commit titled by the pull request, and versioning reads that
-subject: `feat` bumps minor, `fix` and `perf` bump patch, `!` or
-`BREAKING CHANGE` bumps major, and any other title releases nothing. Title every
-pull request `<type>(scope): summary` under the same rules as a commit, and use
-the highest-impact type of the commits it carries (one `feat` makes it `feat`).
-Only the title's scope picks which units release, so it names every unit the
-pull request is for. Always pass `--title`; `--fill` is refused.
+subject's type for the bump and only its scope for which units release
+(qol-tray:qol-tray-release-flow, section 1). Title every pull request
+`<type>(scope): summary` under the same rules as a commit, use the
+highest-impact type of the commits it carries (one `feat` makes it `feat`), and
+name in the scope every unit the pull request is for, plus the shared lib when
+all its dependents need the change. Always pass `--title`; `--fill` is refused.
 
 Incident: PR #40 was titled "Launcher and settings marks from one drawn set",
-so its two `feat` commits never counted. qol-tray and the launcher went out as
-patches, and eight plugins whose only change was their icon field were never
-released.
+so its `feat` commits never counted and the units it changed were released as
+patches or not at all.
 
 Enforced by `bin/pr-deny-unconventional-title.cjs`, which runs the repository's
 own `.githooks/commit-msg` on the `gh pr create` / `gh pr edit` title and
@@ -77,12 +73,10 @@ of the session's own repository it runs that worktree's gate, so a new plugin's
 scope passes; any other directory's gate never runs, since the hook executes
 before permission approval. It ignores
 `gh pr create` written inside a heredoc body or a quoted string. Its deny names
-the actual length against the 72 cap, or the nearest and all allowed scopes.
-Incident: 26 PR-title denials in 10 days (over 72 characters 11, unknown scope
-7, no `--title` 7), each a retry. Residual: a title built by shell
-expansion or set in the web UI is not seen; the merge queue's "Squash subject is
-conventional" step refuses it there, and versioning also reads the `* type:`
-lines GitHub lists in a squash body.
+the actual length against the cap, or the nearest and all allowed scopes.
+Residual: a title built by shell expansion or set in the web UI is not seen;
+the merge queue's "Squash subject is conventional" step refuses it there, and
+versioning also reads the `* type:` lines GitHub lists in a squash body.
 
 ## Atomic commits
 

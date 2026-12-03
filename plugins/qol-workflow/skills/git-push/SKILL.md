@@ -50,7 +50,7 @@ Squash only unpushed commits. Once a commit is on the remote, it stays.
 
 Never run `git push` or another remote-affecting git command unless the user explicitly asked for a push in the current turn. A request to commit is not a request to push.
 
-Pushing a qol-monorepo worktree branch to open or update its pull request is part of the default PR route in `git-trees` and needs no separate ask; a push to `main` always does.
+Pushing a branch to open or update its pull request needs no separate ask (`qol-workflow:qol-monorepo-rules`, "Never ask whether to push or open a pull request"); a push to `main` always does.
 
 An explicit combined request such as "commit and push" authorizes both operations in the same turn. Keep them as separate commands and verify the commit before pushing; do not require another user round trip between them.
 
@@ -79,7 +79,7 @@ driver with a manual lockfile conflict resolution.
 
 1. Run the squash ritual above on the unpushed range, then check the repository root, branch, upstream, worktree location, and dirty state. Confirm that `main` is in the main clone or that a feature branch is in its worktree.
 2. Confirm the requested repository and branch. Call out unrelated dirty changes before any pull, rebase, or push.
-3. **Run the repo-native verification workflow first.** If the repo has a native verification command (`qol check` in qol-tools repos, or an equivalent project script), run that exact workflow before raw tool commands.
+3. **Run the repo-native verification workflow first.** In qol-monorepo the build, test and lint gate is CI on the pull request (`qol-workflow:qol-monorepo-rules`, "CI builds and tests"), so steps 3 to 5 do not run there. Elsewhere, if the repo has a native verification command or project script, run that exact workflow before raw tool commands.
 4. **Run the CI-equivalent lint and test suite for the affected scope.** Prefer the repository's affected-target planner or documented verification command. For a standalone Rust repo without a more specific workflow, use:
    ```bash
    cargo fmt -- --check
@@ -92,7 +92,7 @@ driver with a manual lockfile conflict resolution.
 5. If ANY verification command fails, STOP. Fix ALL errors, re-run, and only proceed when everything passes clean.
 6. Ensure the checkout is clean, then run `git pull --rebase` for that branch before pushing. If the explicit request included uncommitted work, commit it first as a separate operation.
 7. If rebase conflicts occur, stop and report them clearly.
-8. Push only after repo-native verification, lint, clippy, tests, and rebase all pass cleanly.
+8. Push only after verification (steps 3 to 5, where they run) and the rebase pass cleanly.
 9. Fetch immediately after the push and compare `HEAD` with `origin/<branch>`. Release automation may create a version-only descendant commit as soon as the push lands.
 10. If the remote is strictly ahead by expected automation commits, run `git pull --ff-only` and verify the checkout is clean and synchronized. If histories diverged or the remote commit is unexpected, stop and report instead of guessing.
 

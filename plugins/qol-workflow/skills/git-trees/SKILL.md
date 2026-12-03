@@ -11,7 +11,7 @@ Feature branches live in dedicated worktree directories.
 
 ## The hard rule (read this first, every time)
 
-**In qol-monorepo, every change gets a worktree and a PR.** Tests, configs, hooks, doc fixes, lockfile bumps, normal fixes, refactors, and features all start on a branch in a new worktree and land on `main` through a pull request with auto-merge armed.
+**In qol-monorepo, every change gets a worktree and a PR** (`qol-workflow:qol-monorepo-rules`, first section). Tests, configs, hooks, doc fixes, lockfile bumps, normal fixes, refactors, and features all start on a branch in a new worktree and land on `main` through a pull request.
 
 **Never commit to qol-monorepo `main` directly** unless the user explicitly asks for a direct-to-main change, or you asked and they approved it for this change. Approval covers that one change, not the next.
 A commit on its local `main` is the mistake this rule exists to prevent; create the worktree before the first edit.
@@ -52,13 +52,13 @@ prove the regenerated lockfile matches the merged manifests.
 
 ## Completion means committed
 
-A task that modifies repository files is not complete until the changes owned by that task are committed locally. Create the scoped commit without waiting for a separate user prompt unless the user explicitly asks to leave the work uncommitted or inspect the diff first. A safe commit requires the build, test, format, and lint gate in `qol-workflow:qol-monorepo-rules` to pass with real output before committing.
+A task that modifies repository files is not complete until the changes owned by that task are committed locally. Create the scoped commit without waiting for a separate user prompt unless the user explicitly asks to leave the work uncommitted or inspect the diff first. The build and test gate follows `qol-workflow:qol-monorepo-rules`, section "CI builds and tests": in qol-monorepo it is CI on the pull request, elsewhere it runs locally with real output before the commit.
 
 - Stage only the task's files or hunks; preserve unrelated dirty work.
 - When hunk-staging a shared generated file or lockfile, validate the exact index tree independently; a passing dirty worktree does not prove the commit is self-consistent.
 - Create one coherent commit in each affected repository.
 - If a safe commit is blocked, report the blocker instead of claiming completion.
-- A commit never implies a push. Push only when explicitly requested.
+- When to push follows `qol-workflow:qol-monorepo-rules` ("Never ask whether to push or open a pull request", "No pushing to main unless asked") and `qol-workflow:git-push`.
 
 Follow `qol-workflow:commit` for message and hook rules before invoking `git commit`.
 
@@ -83,7 +83,7 @@ Follow `qol-workflow:commit` for message and hook rules before invoking `git com
 The user set this on 2026-10-08 for qol-monorepo: "always create worktrees and PRs - never directly to main unless specifically asked to do so or with approval". It does not apply to qol-skills, which commits direct to `main`.
 CI and the merge queue gate every change before it reaches `main`, and the PR is where the qol-code-review bot reviews it.
 
-- **Default route:** worktree branch, commit, push the branch, `gh pr create`, `gh pr merge --auto <number>`, then park the session on `bin/pr-watch.cjs` until it merges.
+- **Default route:** worktree branch, commit, push the branch, open the pull request and take it to the merge queue as `qol-workflow:qol-monorepo-rules` says ("Every pull request merges itself", "Every pull request is watched until it merges").
 - **Direct route:** only when the user explicitly asks for a direct-to-main change in the current request, or approves your question for this change. A request to "commit" or "push" alone is not that ask.
 - Do not ask for direct-to-main approval to save time; the PR route is the default, not the fallback.
 
@@ -98,7 +98,7 @@ Atomic-commit rule still holds (one logical change per commit, repo always green
 
 This applies to both routes:
 
-- **PR route (default):** open the pull request from the worktree branch as a draft and mark it ready with `gh pr ready` once checks, review and any live test pass, which arms auto-merge (qol-workflow:qol-monorepo-rules, "Every pull request merges itself"); the merge queue squashes it once its checks pass. Then park the session on `bin/pr-watch.cjs` with `qol-cli-sessions park --` until it merges and fix what fails (qol-workflow:qol-monorepo-rules, "Every pull request is watched until it merges"). Do not merge-commit or rebase-merge the branch stack into `main`.
+- **PR route (default):** open the pull request from the worktree branch and land it as `qol-workflow:qol-monorepo-rules` says ("Every pull request merges itself", "Every pull request is watched until it merges"); the merge queue squashes it. Do not merge-commit or rebase-merge the branch stack into `main`.
 - **Direct route (explicit ask only):** from the main clone, `git merge --squash <feature-branch>`, commit, then push `main`. Never push `HEAD:main` directly from the worktree.
 
 If an agent thinks a worktree should land as multiple commits, it must ask first and name the independently revertible deliveries.
@@ -127,7 +127,7 @@ Worktrees live in a `worktrees/` directory next to the main clone, one feature d
 - `git branch -m`/`-M`, `git checkout -b`/`-B` and `git switch -c`/`-C` that put a layout worktree on a branch other than its folder name
 - the `EnterWorktree` tool creating a worktree from a qol-monorepo session (it puts it in `.claude/worktrees/<name>`; passing `path` to enter an existing worktree is allowed), and the Agent tool with `isolation: "worktree"` from one
 
-It follows `cd` prefixes and `git -C`, reads quotes, skips comments and heredoc bodies, and expands variables assigned earlier in the same command, never ones from the environment. A path it cannot resolve, such as one built from `$(...)` or an environment variable, is denied: spell it out. A branch or path in the deny message that holds anything but letters, digits and `._/@+:~^-` shows as `<branch>` or `<path>`, so the message never carries shell or prompt text from the command. A detached worktree (`--detach`, or a SHA or `origin/<branch>` as the commit-ish) only has to be at a layout path. A command ending in ` # intentional` passes, for a layout the user asked for.
+It follows `cd` prefixes and `git -C`, reads quotes, skips comments and heredoc bodies, and expands variables assigned earlier in the same command, never ones from the environment. A path it cannot resolve, such as one built from `$(...)` or an environment variable, is denied: spell it out. A detached worktree (`--detach`, or a SHA or `origin/<branch>` as the commit-ish) only has to be at a layout path. A command ending in ` # intentional` passes, for a layout the user asked for.
 Incident (2026-11-01): a switchboard fork created worktrees under `Git/qol-monorepo-worktrees/<name>` on branches `fix/pr-try-keeps-tray-path` and `test/pr-try-tray-live`, and `qol dev pr-try-tray-live` then failed with "no worktree for `pr-try-tray-live` in qol-tray or any sibling repo".
 Residual: a worktree made by a script, an editor or a Bash call whose cwd and `-C` are both outside qol-monorepo is not seen, a plain `git checkout <existing-branch>` inside a layout worktree is not checked, and an Agent with `isolation: "worktree"` launched from a session outside qol-monorepo is not held.
 
@@ -146,14 +146,7 @@ cd /path/to/worktrees/sync-v2/qol-monorepo
 
 A relative path after `git -C <main clone>` resolves against the main clone, so `../worktrees/<feature>/qol-monorepo` lands next to it.
 
-Delivery through a pull request (the default):
-
-```bash
-git push -u origin $FEAT
-gh pr create --title "<type>(scope): summary" --body "<why>"
-gh pr merge --auto <number>
-qol-cli-sessions park -- node <qol-workflow>/bin/pr-watch.cjs <pr-url> --pretty   # then end the turn
-```
+Delivery through a pull request (the default) starts with `git push -u origin $FEAT` and follows `qol-workflow:qol-monorepo-rules` from `gh pr create` on; the title follows `qol-workflow:commit`.
 
 After it merges, `git worktree remove ../worktrees/$FEAT/qol-monorepo` from the main clone and `git branch -D $FEAT` if the local branch lingers.
 
@@ -177,7 +170,7 @@ If the squash merge conflicts, stop and resolve the merge in the main clone; do 
 
 ## Recovery: the main clone is already on a feature branch
 
-If you discover the main clone is on a non-main branch (typically because the hook didn't exist yet):
+If you discover the main clone is on a non-main branch:
 
 ```bash
 git stash --include-untracked   # only if dirty
@@ -193,5 +186,3 @@ If the work on the feature branch was unmerged and worth saving, push it first t
 
 - Do not mix unrelated feature branches in the same feature directory.
 - Do not branch from the main clone to "save time". The hook will block you, and the recovery cost is higher than the worktree-add you avoided.
-- Do not skip the PR for qol-monorepo doc or config edits. They take the same worktree and PR route as product code; issues stay opt-in.
-- Do not open a worktree or PR for qol-skills edits unless asked. They commit direct to `main`.

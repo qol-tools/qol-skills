@@ -53,9 +53,9 @@ Follow Anthropic's [skill authoring best practices](https://platform.claude.com/
 - `name`: lowercase letters, digits and hyphens, at most 64 characters. `description`: at most 1024 characters, third person or imperative "Use when", saying what the skill covers and when to load it, in the words a user or agent would type. It is the only part loaded before the skill triggers.
 - The body holds only what an agent cannot get from the code or `--help`: when to reach for the feature, the workflow, and the traps found the hard way.
 - One term per concept, spelled exactly as the CLI and tool names spell it.
-- No dates, versions or counts that drift; link the owning file or command instead.
+- No dates, versions or counts that drift; link the owning file or command instead (`qol-project:qol-tools`, "Use invariants, not state snapshots").
 - Split by area into files one level below SKILL.md once the body passes about 150 lines.
-- Placement, single home and cross-links: `qol-workflow:standards-evolution`. Hook-backed skills: `hook-design`. Plugin layout: `plugin-architecture`.
+- Placement, single home and cross-links: `qol-workflow:standards-evolution`. Hook-backed skills: `hook-design:hook-design` and `hook-design:incident-guards`. Plugin layout: `plugin-architecture:plugin-architecture`.
 
 ## Fresh-eyes check
 

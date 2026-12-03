@@ -13,14 +13,6 @@ Every qol-tools README has the same skeleton, and it never says anything that go
 2. **No duplication of canonical content.** Folder layout (GitHub already shows it), `Cargo.toml` deps, release notes, changelog, issue tracker, blog. Link out instead.
 3. **Current-state info goes to GitHub's dynamic surfaces, not the prose.** Platform support → workflow matrix + repo topics. Build health → the `tests` badge under the H1 (plus `lint` where it is a separate gate). Open work → issue tracker. The README never says "supported on X" or "Windows is tracked"; the GitHub UI around the README handles it dynamically.
 
-### Badge rule
-
-One badge per workflow that gates merge or ships a release, stacked directly under the H1. The minimum is a `tests` badge; add a `lint` badge when fmt/clippy run as a separate gate, and a release badge when a workflow publishes artifacts users install. The image label is set by the workflow's `name:` field, while the badge URL targets the workflow's *file*, so the file name may differ from the label (`qol-monorepo`'s gating workflow is `.github/workflows/ci.yml`, named `tests`). Name the workflow `tests` or `lint`, never `CI` - opaque, doesn't tell the reader what failed.
-
-Drop a badge whose recent runs are mostly `skipped`. A skipped run renders grey, so the badge reads as broken or blank instead of reporting anything. Check the last handful of runs on the default branch before adding one.
-
-No version, license, downloads, or coverage badges - they're either decorative or duplicate canonical sources (`Cargo.toml`, `LICENSE`, GitHub Releases).
-
 ## Canonical structure
 
 ```markdown
@@ -69,7 +61,13 @@ One exception: a scaffold whose `name` is a placeholder a copier is told to repl
 
 ### Badges
 
-One status badge per workflow that gates merge or ships a release, stacked under the H1, each linked to its workflow page so a click goes to the live run view. The minimum is the `tests` workflow; add `lint` only where fmt/clippy run as a separate workflow, and the release workflow where one exists; add others only when a new workflow file represents a distinct gate. Never use `CI` as a workflow name or alt text - it doesn't say what passed. Alt text repeats the workflow's `name:` verbatim, because that name is what the rendered image says.
+One status badge per workflow that gates merge or ships a release, stacked under the H1, each linked to its workflow page so a click goes to the live run view. The minimum is the `tests` workflow; add `lint` only where fmt/clippy run as a separate workflow, and the release workflow where one publishes artifacts users install; add others only when a new workflow file represents a distinct gate.
+
+The image label is set by the workflow's `name:` field, while the badge URL targets the workflow's *file*, so the file name may differ from the label (`qol-monorepo`'s gating workflow is `.github/workflows/ci.yml`, named `tests`). Alt text repeats the workflow's `name:` verbatim, because that name is what the rendered image says. Name the workflow `tests` or `lint`, never `CI`, as a name or alt text: it doesn't say what failed.
+
+Drop a badge whose recent runs are mostly `skipped`. A skipped run renders grey, so the badge reads as broken or blank instead of reporting anything. Check the last handful of runs on the default branch before adding one.
+
+No version, license, downloads, or coverage badges - they're either decorative or duplicate canonical sources (`Cargo.toml`, `LICENSE`, GitHub Releases).
 
 ### Monorepo subpackages
 
@@ -148,8 +146,7 @@ If a section in the README is about any of these, it's almost certainly duplicat
 - `## Built with` / `## Stack` - `Cargo.toml` is canonical (rule 2).
 - "Why I built this" / motivation paragraphs - keep this in a blog post.
 - `## Acknowledgements` - git log + Insights tab.
-- Decorative badges (version, downloads, license, coverage) - badges only for workflows that gate merge.
-- A badge labelled `CI` - the label has to say what failed, e.g. `tests` or `lint`.
+- Decorative badges, or a badge labelled `CI` - see "Badges".
 - "Repo layout" tree - GitHub's file tree is canonical (rule 2). Will rot when files move (rule 1).
 - Footer screenshots, contributor avatars, "made with love" lines.
 
@@ -158,7 +155,7 @@ If a section in the README is about any of these, it's almost certainly duplicat
 Don't rewrite the prose. Reshape:
 
 1. **Title** - take the canonical display name, fix capitalisation.
-2. **Badges** - at a repo root, add one status badge per merge-gating or release-shipping workflow under the H1 (minimum: `tests`; add `lint` and the release workflow when present, skipping any whose recent runs are mostly `skipped`) and drop everything else. In a monorepo subpackage, remove the badge row entirely.
+2. **Badges** - at a repo root, set the badge row as "Badges" says and drop every other badge. In a monorepo subpackage, remove the badge row entirely.
 3. **Tagline** - collapse to one sentence. Cut emojis, marketing verbs, platform names, stack names.
 4. **Center the header**: wrap title, badges and tagline in `<div align="center">`, closing it before `## Quick start`.
 5. **Relative-link** every cross-package reference; an absolute URL to a sibling package is dead the day the repos merge.

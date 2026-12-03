@@ -31,14 +31,14 @@ Any time you find yourself thinking, suggesting, or about to apply something tha
    | Skills, CLI help, MCP tool descriptions | `qol-workflow:writing-skills-and-help` |
    | Push / pull / rebase rules | `qol-workflow:git-push` |
    | Universal coding, brevity, cross-cutting style invariants | `qol-workflow:coding-general` |
-   | Rules that must fire on EVERY prompt, with no trigger | `qol-workflow:qol-monorepo-rules` (hook-injected) |
+   | Rules every session must hold, with no trigger | `qol-workflow:qol-monorepo-rules` (autoinjected) |
    | Artifact identity, build/install/execution handoffs | `qol-project:qol-artifact-identity` |
 
    If two skills could plausibly own it, the more specific one wins. If none does, ask the user where it should live - do not invent a new skill silently.
 
 3. **Write the rule into ONE place only.** No duplicating across skills. If a rule is relevant to multiple areas, put the canonical text in one home and CROSS-LINK from the other (single sentence + link, never the full restatement).
 
-4. **Keep the rule short.** Add the minimum prose that conveys the rule and the why. If you find yourself writing more than ~150 lines into a single skill, split it - but split by area, not by "old vs new".
+4. **Keep the rule short.** Add the minimum prose that conveys the rule and the why. When the skill grows past the size `qol-workflow:writing-skills-and-help` sets, split it by area, not by "old vs new".
 
 5. **Apply the improvement** to the current task only after step 4 is committed.
 
@@ -47,7 +47,7 @@ Any time you find yourself thinking, suggesting, or about to apply something tha
 - **Apply now, encode later.** "Later" never happens; the lesson dies with the session.
 - **Encode in multiple skills.** If the rule shows up in two skills, one of them is wrong. Pick the owning skill, link from the other.
 - **Create a new skill instead of updating an existing one.** New skills cost trigger-space. Update the existing owner unless the user asks for a new skill explicitly.
-- **Encode unverified claims.** "I saw this somewhere" is not a source. context7 the library or web-search the practice; cite version + date.
+- **Encode unverified claims.** "I saw this somewhere" is not a source. context7 the library or web-search the practice, and anchor the claim as step 1 says.
 - **Inflate skills.** Every line in a skill costs tokens at load. Trim before adding.
 
 ## Determinism + token discipline
@@ -57,7 +57,7 @@ Skills load on description-match. The cost: every loaded skill burns tokens whet
 - **One trigger area per skill.** If a skill's description tries to cover two areas, split it.
 - **Use specific trigger phrases in the description**, not vague terms. "Use when writing tests" beats "Use for code quality".
 - **The qol-monorepo carries no `CLAUDE.md` and no `AGENTS.md`.** The repository stays code. Every rule lives in a skill here, because skills are portable across Claude Code, Codex, and Kimi while `CLAUDE.md` is read by Claude Code alone. Do not reintroduce either file to carry a rule.
-- **Always-on rules go in `qol-workflow:qol-monorepo-rules`**, which a `UserPromptSubmit` hook injects unconditionally. A skill fires on description match; a hook fires every time. If a rule genuinely must never be missed, it belongs in the hook-injected skill, and keep that skill SHORT.
+- **Always-on rules go in `qol-workflow:qol-monorepo-rules`**, which `vs autoinject` injects at session start, after every compaction and into every subagent. A skill fires on description match; the autoinject fires every time. If a rule genuinely must never be missed, it belongs in the autoinjected skill, and keep that skill SHORT.
 - **Skills are for on-demand expansion**. A skill is the right home when the rule is detailed enough that always-loading it would waste tokens for sessions that don't touch the area.
 - **No content duplication between the always-on skill and a topic skill.** The always-on skill states the rule briefly and points to the topic skill for the workflow. The topic skill states the workflow without restating the rule.
 

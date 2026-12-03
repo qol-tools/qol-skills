@@ -36,8 +36,7 @@ If uncertain about any answer, ASK the user before implementing. Do not guess.
   - When an explanation is genuinely needed (non-obvious WHY, hidden invariant, theme-token sync risk, etc.), write it in the matching SKILL.md, not in code. The skill is the authoritative reference; code stays terse.
   - If a comment already exists and the surrounding code changes, treat the comment as suspect. Either delete it or move its content into the matching skill.
   - The fix for "this code is unclear" is renaming, splitting, or simplifying - never adding a comment.
-  - Enforced by the tldr-agent plugin (kmrh47-skills marketplace, skill `/tldr-agent:no-code-comments`) on every CLI this machine runs: Claude Code (hooks.json), pi (`.pi` bridge), codex (installed from the kmrh47-skills marketplace), and kimi (local-path install). A PreToolUse hook denies newly added comments in Edit/Write/MultiEdit in every repo, and a UserPromptSubmit hook reports comments added by any other write path before the next turn is written (on the engines that fire that event). Bypass is the reader's call, and the reader creates the marker: one-shot `touch .claude/bypass-no-comments`, or permanent per-repo `touch .claude/allow-code-comments`. The hooks enforce the same source-language scope as the skill's Scope section; Markdown, JSON, YAML, TOML, and HTML are out of scope.
-  - When a comment is genuinely warranted (an upstream file that must keep its licence header, a generated file, a directive comment such as `# noqa` or `// eslint-disable`), ask the reader; the reader creates the one-shot marker with `touch .claude/bypass-no-comments` in the repo root. The hook consumes it on the next denied edit and re-locks itself. Agents never create or write marker files themselves - the deny hook blocks that write outright.
+  - Enforced by the `tldr-agent:no-code-comments` skill and its hooks, which own the scope, what passes, and the bypass. When a comment is genuinely warranted, ask the reader; only the reader creates a bypass marker, never an agent.
 - Library / framework / API docs: always consult context7 for the latest reference (resolve-library-id then query-docs) instead of relying on training data, which drifts.
 - No emojis unless explicitly requested
 - Early-return, flatten if statements - max depth is one scope
@@ -119,7 +118,7 @@ The tray's native surfaces are built with gpui. Their patterns live in `qol-lang
 
 ## Git Commits
 
-See `qol-workflow:commit` (commit message conventions, no co-authors, atomic-commit rules), `qol-workflow:git-trees` (worktree-only flow), and `qol-workflow:git-push` (pull-rebase-push contract). Don't restate those rules here.
+See `qol-workflow:commit` (commit message conventions, no co-authors, atomic-commit rules), `qol-workflow:git-trees` (where each repo's changes are made and delivered), and `qol-workflow:git-push` (pull-rebase-push contract). Don't restate those rules here.
 
 ## Testing
 
@@ -135,18 +134,7 @@ When something runs in a frequent path (shell `chpwd` hook, render frame, keystr
 
 A timeout that "bounds" a stall is hiding an architectural mistake. The slow call doesn't belong in the hot path at all.
 
-### Concrete pattern (qol-cicd activate.sh, 2026-05-06)
-
-The zsh `chpwd` hook called `gh auth token --user <name>` to scope `GH_TOKEN` per directory. On macOS, `gh`'s Keychain lookup can stall behind a Touch ID prompt, freezing every terminal. An 800 ms hard timeout was added (`_qol_gh_fetch_token` with background+sleep+kill). It "papered over short stalls; long ones still surfaced as missing GH_TOKEN with no signal."
-
-The structural fix (commit `1c22f5f`) ripped `gh` out of the hook entirely:
-
-- `qol-gh-account set <user>` resolves the token via `gh` once, at configure time.
-- The token is written to `~/.config/qol-tools/gh-token` (mode 0600).
-- The `chpwd` hook becomes `IFS= read -r tok < $cfg` - a pure file read.
-- `qol-gh-account refresh` regenerates the token file when the gh token rotates.
-
-Tests were rewritten to assert the new contract: *"the hook never invokes `gh`, regardless of pwd state, config presence, or symlink resolution."* Pin down the new invariant; don't retest the old path.
+Incident (2026-05-06): a zsh `chpwd` hook called `gh auth token`, which can stall behind a macOS Touch ID prompt and froze every terminal; an 800 ms timeout only hid short stalls. The fix resolves the token once at configure time into a 0600 file the hook reads, and the tests assert the new invariant ("the hook never invokes `gh`") instead of retesting the old path.
 
 ### Before adding a timeout, ask
 
@@ -156,7 +144,7 @@ Tests were rewritten to assert the new contract: *"the hook never invokes `gh`, 
 
 ### Shell-specific trap: zsh `chpwd` recurses through subshells
 
-`chpwd` fires in subshells too. `qol_root=$(cd "$x" && pwd -P)` inside the hook recurses exponentially - 200 cd events took >18 s in one repro (commit `b6619d2`). After fix: 35 ms.
+`chpwd` fires in subshells too. `qol_root=$(cd "$x" && pwd -P)` inside the hook recurses exponentially: 200 cd events took over 18 s in one repro, and 35 ms after the fix.
 
 In a zsh `chpwd` hook:
 
@@ -168,11 +156,11 @@ In a zsh `chpwd` hook:
 
 ### Measure before you "fix"
 
-Both fixes above included a concrete metric (`200 cd events: 18 s → 35 ms`). Without the measurement the bug looked like a flap. Whenever you suspect a hot path is the problem, get a number first, then change the code.
+The `chpwd` fix above came with a concrete metric (18 s to 35 ms). Without the measurement the bug looked like a flap. Whenever you suspect a hot path is the problem, get a number first, then change the code.
 
 ## Do NOT
 
-- Push `main` unless explicitly asked (a pull request branch needs no ask)
+- Push `main` unless explicitly asked ("No pushing to main unless asked" in `qol-workflow:qol-monorepo-rules`)
 - Skip hooks (--no-verify) or bypass signing
 - Repeat boilerplate - if two files have the same structural markup, extract a shared component
 - Create parallel systems - if an existing component does something similar, extend it
