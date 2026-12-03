@@ -164,7 +164,7 @@ Keep `qol-sessions` enabled in a lane profile: it injects the lane rules. A valu
 
 ## Orchestrated review
 
-When the delegated work is a code review, load `qol-code-review`; it is the invariant owner of the reviewer catalog, checklists, severity rubric, and the tiered review protocol. This skill supplies only lanes, tiers, and gating: one Opus lane at high effort per reviewer role runs in parallel (Sonnet at high effort implements, Opus at high effort reviews), adversarial review lanes are gated on review completion, and the architect synthesizes the verdict in-session before the loop closes. Never copy review-domain content into this skill; when the protocol evolves, it evolves in `qol-code-review` and this reference picks it up unchanged. The same ownership rule applies to every domain: implementation, research, debugging, and adversarial protocols live in their owning skills, and sessions only orchestrates them.
+When the delegated work is a code review, load `qol-code-review`; it is the invariant owner of the reviewer catalog, checklists, severity rubric, and the tiered review protocol. This skill supplies only lanes, tiers, and gating: one review-tier lane at high effort per reviewer role runs in parallel (the implementation tier implements and the review tier reviews, both at high effort, each on the binding "Tier assignment" resolves), adversarial review lanes are gated on review completion, and the architect synthesizes the verdict in-session before the loop closes. Never copy review-domain content into this skill; when the protocol evolves, it evolves in `qol-code-review` and this reference picks it up unchanged. The same ownership rule applies to every domain: implementation, research, debugging, and adversarial protocols live in their owning skills, and sessions only orchestrates them.
 
 ## Wake contract
 
@@ -260,7 +260,7 @@ Worktrees are `<parent of main clone>/worktrees/loop-<key>[-<i>]/<repo name>`, a
 The attempt files are state, not proof: `run` and `close --outcome accepted` accept a clean `gate.json` only when its loop, attempt, base and tree match the worktree now.
 That stops a stale green and a hand edit after a green, but not a forgery: code the gate runs as the architect's user (the accept argv, the lane's test files) can still write a matching file, and only sandboxed judges would remove that residual.
 
-Roughly one loop in five (by a hash of the key, unless `QOLS_CONTROL=0`) also runs one headless Opus lane on the same brief in `loop-<key>-control`.
+Roughly one loop in five (by a hash of the key, unless `QOLS_CONTROL=0`) also runs one headless control lane on the same brief in `loop-<key>-control`, with the binding `CONTROL_LANE` in `src/loop/control.mjs` pins.
 Its worktree is recorded in `control/lane.json` and its gate lands in `control/`.
 It goes into the retro line as `control` (`{verdict, cost_usd}`, or null without one), and it never changes the outcome.
 The control decision is made at `run` time from the key hash and the headless lane check.
@@ -298,7 +298,7 @@ The instrument is a ledger line plus, only when a skill gap is named, a three-la
 2. Drift gate, mechanical before cognitive: read the last five ledger lines first.
    If a prior line carries a non-null `nudge` and the lines after it show `rounds` or `review_caught_defects` trending up, revert that nudge's commit, set its line's `nudge` to `"reverted"`, and stop; a worsening trend outranks any argument the pipeline can write.
 3. `skill_gap` null: the retrospective is the ledger line alone; stop.
-4. `skill_gap` non-null: spawn three Opus lanes at high effort in parallel (keys `retro-research`, `retro-ground`, `retro-refute`), each given the ledger line and the candidate improvement.
+4. `skill_gap` non-null: spawn three review-tier lanes at high effort in parallel (keys `retro-research`, `retro-ground`, `retro-refute`), each given the ledger line and the candidate improvement.
    The researcher searches for prior art and reported failure modes of the practice; the grounder checks fit against this skill, the qol architecture, and the agentic workflow; the refuter argues the strongest case against and defaults to reject when uncertain.
 5. The architect synthesizes in-session.
    Two-of-three support turns the candidate into one bounded skill edit, committed to qol-skills with the ledger date and `loop_key` in the commit body, and pushed per `marketplace-publishing:marketplace-publishing`, which leaves the version bump to CI; anything less records the rejection in the ledger line and changes nothing.

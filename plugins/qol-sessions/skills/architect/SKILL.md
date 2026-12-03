@@ -39,7 +39,7 @@ The qol-sessions tier rule forbids a silent harness default: every spawn passes 
 If $ARGUMENTS names a tier, pass its binding only when the host allow list permits it.
 Otherwise refuse that tier, say so plainly to the user, and continue on the permitted binding.
 A lane never runs above the architect's own tier.
-The one fixed binding is the Opus control that `qols loop run` may add to a loop on its own: it runs the same frozen spec in its own worktree, the architect never reviews, merges or waits on it, and it never changes the outcome.
+The one fixed binding is the control lane (`CONTROL_LANE` in `src/loop/control.mjs`) that `qols loop run` may add to a loop on its own: it runs the same frozen spec in its own worktree, the architect never reviews, merges or waits on it, and it never changes the outcome.
 
 ## Procedure
 
