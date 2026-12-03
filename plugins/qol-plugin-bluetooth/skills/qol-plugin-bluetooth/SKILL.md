@@ -9,19 +9,15 @@ Bluetooth owns adapter control, device discovery, and reliable reconnection of s
 
 ## Contract sources
 
-- `plugin.toml` owns actions, daemon metadata, declared capabilities, platform availability, and release artifacts.
-- `qol-config.toml` owns settings sections, fields, live queries, and the actions each field invokes.
-- `qol-runtime.toml` owns the runnable action contract and its typed input.
-- `Cargo.toml` owns target-scoped native dependencies.
-
-Change an action name in the manifest, runtime contract, config contract, and dispatcher together, then run contract validation instead of copying values into prose.
+Contract files follow `qol-project:qol-shared-libs`, section "Plugin contract ownership". Change an action name in the manifest, runtime contract, config contract, and dispatcher together, then run contract validation instead of copying values into prose.
 
 ## Source ownership
 
 | Path | Responsibility |
 |---|---|
-| `src/main.rs` | Thin entrypoint routing to the settings handoff, the daemon, or the headless app in `src/lib.rs`. |
+| `src/main.rs`, `src/lib.rs` | Thin entrypoint routing to the settings handoff, the daemon, or the headless CLI; crate exports. |
 | `src/cli.rs` | Headless command surface, doctor registration, and text rendering. |
+| `src/app/` | Daemon, managed-device bookkeeping, and asking qol-tray to open its host-rendered settings panel. |
 | `src/bluetooth/` | Platform-neutral domain: device facts, discovery state, reconnect selection and reporting, adapter health. |
 | `src/bluetooth/retry.rs` | Reconnect retry policy and its per-device state. |
 | `src/connect/` | Connection attempts over ordered routes. |
@@ -29,10 +25,9 @@ Change an action name in the manifest, runtime contract, config contract, and di
 | `src/audio_claim/` | Target-selected audio output reclaim for a connected device. |
 | `src/hostfix/` | Host fix findings such as a wedged service or a competing Bluetooth manager. |
 | `src/platform/` | Target-selected backend: BlueZ through the `bluer` D-Bus bindings on Linux, IOBluetooth plus a CoreBluetooth scan on macOS, the Windows Bluetooth APIs on Windows. Pure parsing that one backend owns sits in a sibling module compiled for that target and for tests, so it is tested on every host (`low_energy.rs` for Windows, `nearby.rs` for macOS). |
-| `src/settings/` | Asks qol-tray to open its host-rendered settings panel. |
 | `src/config/` | Typed config loading. |
 
-Keep cfg selection in `platform/mod.rs`. Domain code in `src/bluetooth/` must stay free of target gates and backend types so it remains unit-testable without a live adapter.
+Keep cfg selection in `platform/mod.rs` (`qol-project:qol-arch-code`, section "Required structure"). Domain code in `src/bluetooth/` must stay free of target gates and backend types so it remains unit-testable without a live adapter.
 
 ## Backend boundary
 
@@ -66,12 +61,12 @@ Device readiness is a domain question, not a backend one. Audio classification a
 - Addresses are normalized at the boundary and used in normalized form internally.
 - Discovery is bounded and stoppable; a search left running is a defect.
 - Reconnect is best-effort across the selection and reports partial failure rather than hiding it.
-- Unsupported targets return typed errors; never `unimplemented!()` or `compile_error!`.
+- Unsupported targets return typed errors (`qol-project:qol-arch-code`, section "Stubs for unsupported OSes").
 - Doctor is read-only by default and never mutates adapter or device state.
-- Settings are rendered by qol-tray as a native GPUI panel from the contract; the plugin never draws its own settings window.
+- Settings are rendered by qol-tray as a native GPUI panel from the contract (`qol-project:qol-plugin-gpui-surfaces`, section "Contract settings are host-owned"); the plugin never draws its own settings window.
 
 ## Verification
 
-Run format, build, Clippy with warnings denied, and tests, plus `cargo run -q -p qol -- check`. Domain and retry logic must be covered without hardware. Claims about adapter, pairing, or reconnect behavior need evidence from a real adapter on a declared target, including that discovery stopped afterwards.
+The checks in `qol-project:qol-arch-code`, section "Verification matrix", and `qol check` run in CI (`qol-workflow:qol-monorepo-rules`, section "CI builds and tests"). Domain and retry logic must be covered without hardware. Claims about adapter, pairing, or reconnect behavior need evidence from a real adapter on a declared target, including that discovery stopped afterwards.
 
 To check the settings list without touching the user's running daemon, start the built binary with no arguments and two variables set. Point `QOL_TRAY_DAEMON_SOCKET` at a short path: macOS caps socket paths at 104 bytes, and a long scratch path fails with "listener failed to start". Set `QOL_TRAY_PLUGIN_ID` to an id of your own, so the daemon loads the default config with no managed devices to reconnect. Send it newline-delimited `{"action", "input"}` JSON (`start_search`, `search_status`, `devices`), and stop it with the `kill` action.
