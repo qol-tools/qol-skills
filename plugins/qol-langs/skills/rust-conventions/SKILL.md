@@ -33,12 +33,15 @@ Platform-specific code should be isolated in dedicated modules:
   - qac denies a new `_ =>` arm in a match over an enum the workspace declares;
     "Enforcement: enum match guard" in `qol-project:qol-arch-code` has the shape.
 
-## Debug probes type-check in release
+## Probes run in release
 
-Probe arguments must compile without evaluating in release builds. Give
-probe-only symbols an inert release representation rather than `cfg`-gating the
-call site only, and gate probe-only locals with `#[cfg(debug_assertions)]` or a
-release build under `-D warnings` fails on the unused binding.
+`qol_runtime::probe!` formats its message in every build and records it in the
+process's flight recorder (`qol_log::incident`); only the trace file write is
+debug-only. Keep probe arguments cheap: no clones of large state, no I/O, no
+per-frame allocations. Do not `cfg`-gate a probe-only local or helper unless
+the probe call itself is gated too, or the release build fails on an
+unresolved name. A gated probe records nothing in prod, so leave a probe
+ungated when its step should show up in an incident file.
 
 ## Error Handling
 
