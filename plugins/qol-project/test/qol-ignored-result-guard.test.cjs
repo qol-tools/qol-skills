@@ -13,8 +13,9 @@ const ROOT = workspace();
 const at = relative => path.join(ROOT, relative);
 const FILE = at('libs/sessions-engine/src/switchboard/plugin/register.tsx');
 const FIXTURES = path.join(__dirname, 'fixtures', 'ignored-result');
-const SLIP = fs.readFileSync(path.join(FIXTURES, 'slip.tsx'), 'utf8');
-const FIXED = fs.readFileSync(path.join(FIXTURES, 'fixed.tsx'), 'utf8');
+const fixture = name => fs.readFileSync(path.join(FIXTURES, name), 'utf8').replace(/\r\n/g, '\n');
+const SLIP = fixture('slip.tsx');
+const FIXED = fixture('fixed.tsx');
 
 const found = (content, baseline = null, file = FILE) =>
     newViolations(file, baseline, content).map(violation => `${violation.line}:${violation.key.replace('\u0000', ' over ')}`);
