@@ -30,7 +30,7 @@ The workspace owner is `qol_windowing::platform::macos::activation` (`libs/windo
 - SkyLight lives in `/System/Library/PrivateFrameworks`, which the linker does not search. Reach it with `dlopen`/`dlsym` from libSystem (always linked): no `#[link]`, no `build.rs`, no framework search path. Resolve the symbols once.
 - `GetProcessForPID` is deprecated but still turns a pid into the `ProcessSerialNumber` SkyLight takes.
 
-`set_front` foregrounds the **process** and is necessary, but it is **not sufficient on its own**. `_SLPSSetFrontProcessWithOptions` may return `0` (accepted) while an actively-front Regular app keeps focus. The authoritative foregrounder against a fighting app is the target **application's `kAXFrontmost` attribute** (next section). The synthetic events are best-effort (a malformed record is ignored, so they layer safely on top). Keep `NSRunningApplication.activate` only as a fallback when SkyLight fails to `dlopen`.
+`set_front` foregrounds the **process** and is necessary, but it is **not sufficient on its own**. `_SLPSSetFrontProcessWithOptions` may return `0` (accepted) while an actively-front Regular app keeps focus. The authoritative foregrounder against a fighting app is the target **application's `kAXFrontmost` attribute** (next section). The synthetic events are best-effort (a malformed record is ignored, so they layer safely on top). `NSRunningApplication.activate` (`ns_activate_app`) is never the foregrounder on its own. Alt Tab's first attempt calls it only when `set_front` returns false (SkyLight failed to `dlopen` or `GetProcessForPID` failed); every re-assert pass (below) calls it beside `ax_app_frontmost`.
 
 ## `kAXFrontmost` on the app is the authoritative foregrounder
 
@@ -46,7 +46,7 @@ Full order: unminimize → AXRaise (window) → `set_front` + synthetic key even
 
 A one-shot activation can still lose even with `set_front` + `AXFrontmost`. Root cause: the picker is a key-holding window owned by an Accessory daemon; on commit the daemon deactivates and the WindowServer **restores the previously-active app** (the source), clobbering the activation. Re-assert on a short, generation-guarded background loop until the target is actually frontmost:
 
-- Poll the CG-frontmost pid on the bounded retry schedule owned by the activation helper; while it is not the target, re-issue `set_front` + `ax_app_frontmost`.
+- Poll the CG-frontmost pid on the bounded retry schedule owned by the activation helper; while it is not the target, re-issue `ns_activate_app` + `ax_app_frontmost`, plus `set_front` when the first attempt's `set_front` succeeded.
 - Guard with an `AtomicU64` generation bumped on every activation; a stale loop bails the instant a newer commit supersedes it, so it never fights the user's next pick.
 - Alt Tab's loop (`ACTIVATE_GEN` in its macOS actions platform module) is the reference.
 - Verify with heterogeneous sources/targets, including an app that re-asserts frontmost, and require the target to remain frontmost after picker teardown.
