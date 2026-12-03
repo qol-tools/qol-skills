@@ -90,8 +90,9 @@ Follow `qol-project:qol-plugin-gpui-surfaces` and `qol-langs:gpui-conventions` f
    GPUI from quitting when the picker is dismissed.
 6. **Config and window cache reload per show**, so settings and MRU are current
    without a restart.
-7. **Debug logs under `#[cfg(debug_assertions)]`, prefixed `[alt-tab/...]`** so
-   qol-tray's filters work. Never leak into release.
+7. **Diagnostics through `log::` and `qol_runtime::probe!`**, as "Output: log,
+   trace, command output" in `qol-arch-code` says; no `[alt-tab/...]` prefix,
+   because the log target already names the module.
 8. **Data-driven dispatch over N-way switches.** Rule kinds, action handlers, and
    platform bindings go through `{ key, handler }` tables.
 9. **Every `Arc<RenderImage>` cache routes through the registry.** Inserts via
