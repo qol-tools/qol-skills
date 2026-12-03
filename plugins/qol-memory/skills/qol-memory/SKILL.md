@@ -5,7 +5,7 @@ description: Use when a session needs a settled fact from earlier work in this w
 
 # qol-memory
 
-Long-context memory for agent sessions, served by the qol-tray daemon over its local HTTP API. Claude Code receives the tools through the stdio bridge in `bin/qol-memory-mcp.cjs` that the plugin manifest declares: the bridge owns the MCP handshake, serves a built-in tool list while qol-tray is not answering, and retries tool calls until the daemon picks up, so a session that starts before qol-tray is up still has the memory tools. Other harnesses reach the same tools with `qol mcp configure <harness>`, which carries the per-host token: claude and pi read it through the qol CLI at connect time, while codex and kimi get the value written into their config file, owner-only, and the command never prints it. The plugin ships no static token.
+Long-context memory for agent sessions, served by the qol-tray daemon over its local HTTP API. Claude Code receives the tools through the plugin's stdio bridge, `bin/qol-memory-mcp.cjs`, which keeps them listed and retries calls until qol-tray answers, so a session that starts before qol-tray is up still has the memory tools. Other harnesses reach the same tools with `qol mcp configure <harness>` (`qol mcp help`), which carries the per-host token; the plugin ships no static token.
 
 ## Ask before re-deriving
 
@@ -25,7 +25,7 @@ An answer with reason code `superseded_answer` is a replaced fact that still mat
 
 ## Refill commands
 
-The continue block's unanswered launcher questions can be inspected and dismissed without launching an answering lane. `qolmem list` prints the waiting questions and the muted ones with their ages, and `qolmem mute <n>` and `qolmem unmute <n>` move the numbered entries between those lists, so a muted question stays out of the queue even when it is asked again. `qolmem gen` launches one background answering lane for the waiting questions. Bare `qolmem` or `qolmem help` prints the command list.
+The continue block's unanswered launcher questions can be inspected and dismissed without launching an answering lane: `qolmem help` lists the prompt commands that list, mute, unmute and answer them. A muted question stays out of the queue even when it is asked again, and `qolmem gen` launches one background answering lane for the waiting questions.
 
 ## Store health and the continue block
 
