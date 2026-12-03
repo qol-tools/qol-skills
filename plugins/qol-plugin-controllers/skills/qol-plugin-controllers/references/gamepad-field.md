@@ -1,14 +1,14 @@
 # Gamepad field and native input
 
-Source-checked 2026-10-16 against `plugins/controllers` and `libs/gpui/src/gamepad/`. Inspect current implementation before assuming paths remain unchanged.
+Inspect the `qol-controllers` plugin source and `libs/gpui/src/gamepad/` before assuming paths remain unchanged.
 
 ## Native input model
 
-All live input comes from the plugin. Each platform adapter in `plugins/controllers/src/platform/` produces a `NativeInputSnapshot` with `available`, a `source`, and one item per device:
+All live input comes from the plugin. Each platform adapter in the plugin's `src/platform/` produces a `NativeInputSnapshot` with `available`, a `source`, and one item per device:
 
 - Linux reads evdev devices (`source = "linux-evdev"`) and adds Bluetooth signal and adapter metadata.
 - Windows reads XInput (`source = "windows-xinput"`).
-- Other targets report `available = false`, and the host shows the field as unavailable.
+- A target without native input reports `available = false`, and the host shows the field as unavailable.
 
 The daemon serves the snapshot as the `controller_input` query declared on the `type = "gamepad"` field in `qol-config.toml`.
 
@@ -17,7 +17,7 @@ In qol-tray:
 - `libs/gpui/src/gamepad/model.rs` owns `GamepadMonitor`, `ControllerSnapshot`, query parsing (`apply_query`), profile selection, motion smoothing, and connection badges.
 - `libs/gpui/src/gamepad/view.rs` renders the panel (`gamepad_panel`).
 - `libs/gpui/src/gamepad/diagram/` owns the controller drawing and its geometry.
-- The settings panel binds each gamepad field to its query; fields that declare the same query share one monitor state.
+- The settings panel binds each gamepad field (`FieldKind::Gamepad`) to its query; fields that declare the same query share one monitor state, and a card about one pad uses `scoped_to` so it never renders another pad's input.
 
 ## Layouts and profiles
 

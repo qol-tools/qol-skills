@@ -1,6 +1,6 @@
 # Linux Bluetooth controller diagnostics
 
-Source-checked 2026-07-13 against the [Bluetooth Core 6.3 HCI specification](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core_v6.3/out/en/host-controller-interface/host-controller-interface-functional-specification.html), the [BlueZ Device API](https://bluez.readthedocs.io/en/latest/device-api/), and the [Linux sysfs access rules](https://www.kernel.org/doc/html/latest/admin-guide/sysfs-rules.html). Inspect the plugin implementation and current system state before changing behavior.
+Grounded in the [Bluetooth Core 6.3 HCI specification](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core_v6.3/out/en/host-controller-interface/host-controller-interface-functional-specification.html), the [BlueZ Device API](https://bluez.readthedocs.io/en/latest/device-api/), and the [Linux sysfs access rules](https://www.kernel.org/doc/html/latest/admin-guide/sysfs-rules.html). Inspect the plugin implementation and current system state before changing behavior.
 
 ## Resolve the adapter exactly
 
@@ -20,7 +20,7 @@ The plugin contract uses discriminated signal evidence:
 | Kind | Source | Meaning | Unit |
 | --- | --- | --- | --- |
 | `absolute_dbm` | BlueZ `Device1.RSSI` | Inquiry or advertising RSSI reported for the remote device | dBm |
-| `bredr_link_margin_db` | HCI Read RSSI, currently reached through adapter-bound `hcitool rssi` | BR/EDR position relative to the controller-selected receive-power range | dB relative to the range |
+| `bredr_link_margin_db` | HCI Read RSSI, reached through adapter-bound `hcitool rssi` (the plugin's `src/platform/linux.rs`) | BR/EDR position relative to the controller-selected receive-power range | dB relative to the range |
 
 For BR/EDR HCI Read RSSI:
 

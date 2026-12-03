@@ -25,11 +25,10 @@ Do not move a hardware-specific daemon workaround into the generic field. Do not
 
 ## Data flow
 
-1. The plugin's platform adapter snapshots native input per device: evdev on Linux, XInput on Windows; other targets report `available = false`.
-2. Apply a native button layout only when the device identity matches (for example the GuliKit evdev layout); everything else stays standard.
-3. Serve the snapshot through the `controller_input` query with typed connection metadata such as transport, signal, and adapter.
-4. The host's `GamepadMonitor::apply_query` parses the payload; a card about one pad uses `scoped_to` so it never renders another pad's input.
-5. Render presentation labels from typed evidence such as `absolute_dbm` or `bredr_link_margin_db`; never infer units from the number alone.
+The plugin's platform adapter snapshots native input per device and serves it through the `controller_input` query with typed connection metadata; the host's `GamepadMonitor::apply_query` parses it and renders from typed evidence. The adapters, the two layers that correct hardware layouts, and the parsing steps are in [gamepad-field.md](references/gamepad-field.md). Two rules hold at every step:
+
+- Apply a native button layout only when the device identity matches; everything else stays standard.
+- Render presentation labels from typed evidence such as `absolute_dbm` or `bredr_link_margin_db`; never infer units from the number alone.
 
 ## Invariants
 
@@ -46,8 +45,7 @@ Do not move a hardware-specific daemon workaround into the generic field. Do not
 1. Inspect the field contract, daemon payload, gpui gamepad model, and relevant reference before editing.
 2. Put mapping and presentation decisions in pure functions; keep device polling and query plumbing in the daemon and monitor.
 3. Pin daemon JSON shape and pure model transformations with focused tests.
-4. Use `qol-tray:qol-apps-testing` for test selection.
-5. Exercise the real settings panel with a controller when the change affects layout, input, or signal display. Report when hardware verification was unavailable.
+4. Exercise the real settings panel with a controller when the change affects layout, input, or signal display. Report when hardware verification was unavailable.
 
 ## Common changes
 
