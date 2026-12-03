@@ -9,10 +9,7 @@ Launcher is a long-lived GPUI search surface activated through qol-tray. The che
 
 ## Contract sources
 
-- `plugin.toml` owns the runtime command, public actions, daemon transport, capabilities, platform availability, and release artifacts.
-- `qol-config.toml` owns settings fields and defaults.
-- `Cargo.toml` owns package/dependency selection.
-- The host action executor and launcher daemon parser jointly own activation routing.
+Contract files follow `qol-project:qol-shared-libs`, section "Plugin contract ownership". The host action executor and launcher daemon parser jointly own activation routing.
 
 When tracing activation, follow the manifest action into qol-tray's action executor, daemon transport, launcher parser, and UI command channel. Derive action names and endpoints from source rather than a copied sequence here.
 
@@ -20,11 +17,13 @@ When tracing activation, follow the manifest action into qol-tray's action execu
 
 | Path | Responsibility |
 |---|---|
-| `src/main.rs`, `src/lib.rs` | Process boundary and public composition. |
+| `src/main.rs`, `src/lib.rs`, `src/cli.rs` | Process boundary, public composition, and the headless command surface. |
 | `src/app/` | Daemon IPC and retained-process command lifecycle. |
 | `src/config/` | Typed launcher settings. |
 | `src/discovery/` | Entry discovery, indexing/cache, search/ranking, and platform application sources. |
 | `src/launch/` | Target-selected execution of a chosen entry. |
+| `src/flow/` | Rows of a launcher flow, parsed from the shared `qol_plugin_api::launcher_flows` model. |
+| `src/doctor/` | Read-only checks with target-selected probes. |
 | `src/ui/` | GPUI state machine, input, layout, render, retained window host, click-away behavior, keepalive, and trace events. |
 | `tests/` | Executable properties for search, navigation, ranking, layout, caches, modifiers, and other pure behavior. |
 
@@ -51,16 +50,16 @@ Keep platform differences inside feature-owned `platform/` modules. Keep ranking
 
 ## Hotkey capture boundary
 
-Source-check the selected Linux hotkey backend before diagnosing conflicts. If it uses X11 passive grabs, registration success does not prove delivery: another desktop client may own the same combination. Compare desktop shortcut configuration and process start order, and surface the conflict through doctor diagnostics.
+Hotkey capture belongs to qol-tray (`apps/tray/src/hotkeys/capture/`; `qol-tray:qol-tray-core`, section "Hotkeys"), not the launcher. On Linux the tray captures through evdev and re-emits unbound keys through uinput, and falls back to X11 passive grabs, where registration success does not prove delivery because another desktop client may own the same combination. Before diagnosing a launcher hotkey, read the tray doctor's hotkey checks (`apps/tray/src/doctor/checks/`: the capture backend, desktop shadows, and dev-link staleness) and compare desktop shortcut configuration and process start order.
 
-If replacing passive grabs with evdev/uinput:
+The evdev capture keeps these invariants:
 
-- Keep device discovery, exclusive grab, virtual-device forwarding, modifier state, hotplug, and cleanup inside a dedicated input capability.
-- Route matches through the same host action executor as every other activation.
-- Ungrab every device on shutdown and panic; failure can make physical input unavailable until descriptors close.
-- Require explicit permissions/udev diagnostics and a fallback path when exclusive input is unavailable.
+- Device discovery, exclusive grab, virtual-device forwarding, modifier state, hotplug, and cleanup stay inside a dedicated input capability.
+- Matches route through the same host action executor as every other activation.
+- Every device is ungrabbed on shutdown and panic; failure can make physical input unavailable until descriptors close.
+- Missing permissions surface as explicit diagnostics, with a fallback path when exclusive input is unavailable.
 
-Doctor diagnostics for this boundary report release-asset versus dev-link provenance, rebuild need, and a detected desktop hotkey owner. Derive registry paths, endpoints, and action IDs from host source.
+Derive registry paths, endpoints, and action IDs from host source.
 
 ## Common changes
 
@@ -74,4 +73,4 @@ Doctor diagnostics for this boundary report release-asset versus dev-link proven
 
 ## Verification
 
-Run format, build, Clippy with warnings denied, plugin tests, and `cargo run -q -p qol -- check`. Compile every manifest-declared target. Input capture and retained-window claims require live platform evidence.
+The checks in `qol-project:qol-arch-code`, section "Verification matrix", and `qol check` run in CI for every target `plugin.toml` declares (`qol-workflow:qol-monorepo-rules`, section "CI builds and tests"). Input capture and retained-window claims need live platform evidence from the pull request's CI build or a guest (`qol-workflow:qol-monorepo-rules`, section "Runtime behavior verifies on a CI build").
