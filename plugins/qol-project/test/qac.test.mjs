@@ -390,6 +390,18 @@ test("help lists every verb, flag and exit code", () => {
   assert.deepEqual(JSON.parse(out[0]).exit, EXIT);
 });
 
+test("a verb followed by help alone prints help instead of recording or linting help", () => {
+  for (const verb of VERBS) {
+    const out = [];
+    const ledger = { file: path.join(tmpdir(), "qac-no-ledger", "missing", "slips.jsonl"), hasQol: () => false };
+    assert.equal(run([verb, "help", "--pretty"], { out: line => out.push(line), ledger }), EXIT.clean, verb);
+    assert.equal(out.join("\n"), renderHelp(), verb);
+  }
+  const out = [];
+  assert.equal(run(["slip", "HELP"], { out: line => out.push(line) }), EXIT.clean);
+  assert.deepEqual(JSON.parse(out[0]).verbs, VERBS);
+});
+
 test("run gate maps the flags to runGate options and returns its exit code", async () => {
   const calls = [];
   const verdict = { verdict: "findings", reason: null, judges: [], findings: [], tamper: [], omitted: [] };

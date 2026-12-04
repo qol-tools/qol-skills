@@ -271,7 +271,7 @@ export function run(argv, {
   open = openReport,
 } = {}) {
   const args = parseArgs(argv);
-  if (args.verb === "help") {
+  if (args.verb === "help" || (args.paths.length === 1 && args.paths[0].toLowerCase() === "help")) {
     out(args.pretty ? renderHelp(args.prefix) : JSON.stringify({ verbs: VERBS, exit: EXIT }));
     return EXIT.clean;
   }

@@ -1140,7 +1140,7 @@ Later sightings only count, so one pattern never gets two lanes; a fork that fai
 The ledger lock is held only to read, decide and append (the entry carries `lane: "forking"` meanwhile) and again to record the lane key; `qol sessions fork` runs outside it, so a concurrent recorder is never blocked on a slow fork.
 The lane ends with `qac slip <pattern> --added`, or with `--infeasible <reason>` when no deterministic rule can see the pattern, and an infeasible pattern is never forked for again.
 A fingerprint entry's brief settles it with `qac slip --fingerprint <fp> --entry <id> --added`: the entry id names the repository, because two repositories can share a fingerprint.
-`qac slips` lists every pattern with its status. Help and exit codes: `qac help`.
+`qac slips` lists every pattern with its status. Help and exit codes: `qac help`, or a verb followed by `help` alone, such as `qac slip help`, which prints the same help instead of recording `help` as a pattern.
 
 ### Gate: `qac gate`
 
