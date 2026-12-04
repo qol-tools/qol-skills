@@ -19,7 +19,14 @@ const found = (content, baseline = null, file = FILE) =>
 const CONFORMANCE = '\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn conforms() {\n        heal::conformance(&super::Icons);\n    }\n}\n';
 const IMPL = 'pub struct Icons;\nimpl Heal for Icons {\n    fn run(&self) {}\n}\n';
 
+const tiered = (tier, triggers, before = '') =>
+    `${before}pub struct Icons;\nimpl Heal for Icons {\n    fn triggers(&self) -> &'static [Trigger] {\n        ${triggers}\n    }\n    fn tier(&self) -> Tier {\n        Tier::${tier}\n    }\n}\n${CONFORMANCE}`;
+const STARTUP_CONST = 'const TRIGGERS: &[Trigger] = &[Trigger::Startup];\n';
+const EVENT_CONST = 'const TRIGGERS: &[Trigger] = &[\n    Trigger::Startup,\n    Trigger::Event(RuntimeEventKind::MonitorsChanged),\n];\n';
+
 const refused = [
+    ['a reversible heal that runs at startup only', tiered('Reversible', '&[Trigger::Startup]'), ['3:startup-only:Icons']],
+    ['a reversible heal whose trigger list is a startup-only const', tiered('Reversible', 'TRIGGERS', STARTUP_CONST), ['4:startup-only:Icons']],
     ['a fn heal_ helper', 'fn heal_icons() -> bool {\n    true\n}\n', ['1:fn:heal_icons']],
     ['a fn repair_ helper', 'fn repair_autostart() {}\n', ['1:fn:repair_autostart']],
     ['a pub(super) heal', 'pub(super) fn heal_stuck_keys(keys: &[u16]) {}\n', ['1:fn:heal_stuck_keys']],
@@ -42,6 +49,11 @@ const refused = [
 ];
 
 const allowed = [
+    ['a reversible heal that also runs on an event', tiered('Reversible', '&[Trigger::Startup, Trigger::Event(RuntimeEventKind::MonitorsChanged)]')],
+    ['a reversible heal whose const lists an event', tiered('Reversible', 'TRIGGERS', EVENT_CONST)],
+    ['a reversible heal the user starts', tiered('Reversible', '&[Trigger::UserRequested]')],
+    ['an automatic heal that runs at startup only', tiered('Automatic', '&[Trigger::Startup]')],
+    ['a reversible heal whose triggers the guard cannot read', tiered('Reversible', 'self.triggers')],
     ['an impl with its conformance test', `${IMPL}${CONFORMANCE}`],
     ['an impl with a conformance test through the module path', `${IMPL}#[cfg(test)]\nmod tests {\n    #[test]\n    fn conforms() {\n        qol_host_fixes::heal::conformance(&Icons);\n    }\n}\n`],
     ['a heal_ helper in a file that implements Heal', `${IMPL}fn heal_helper() {}\n${CONFORMANCE}`],
