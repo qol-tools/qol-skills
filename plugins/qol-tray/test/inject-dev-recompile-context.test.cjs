@@ -12,7 +12,7 @@ const SKILL = path.join(__dirname, '..', 'skills', 'qol-tray-dev-recompile', 'SK
 const { reminderText, silenced, FLAG } = require(HOOK);
 
 function runHook(cwd, home) {
-    const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '' };
+    const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '' };
     return spawnSync('node', [HOOK], { input: JSON.stringify({ cwd }), encoding: 'utf8', env });
 }
 
