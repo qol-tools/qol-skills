@@ -160,7 +160,7 @@ export function renderHelp(prefix = "qac") {
     `  --min=<n>              loops needed (default: 2)`,
     `${prefix} init            write a starter judges config detected from the repo`,
     `  --exclude              keep the config out of the repository, in the per-user config folder`,
-    `Every verb takes --pretty for text instead of JSON, and --cwd=<dir>. A verb followed by help alone, such as ${prefix} slip help, prints this help.`,
+    `Every verb takes --pretty for text instead of JSON, and --cwd=<dir>. Any verb but lint and fix followed by help alone, such as ${prefix} slip help, prints this help.`,
     `Exit codes: 0 clean, 1 findings (trust: something untrusted), 2 usage, 3 not a git repository, 4 slip lane could not be forked, 5 could not judge, 6 only flaky judges failed.`,
   ].join("\n");
 }

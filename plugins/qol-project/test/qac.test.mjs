@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -390,16 +390,19 @@ test("help lists every verb, flag and exit code", () => {
   assert.deepEqual(JSON.parse(out[0]).exit, EXIT);
 });
 
-test("a verb followed by help alone prints help instead of recording or linting help", () => {
-  for (const verb of VERBS) {
+test("a verb that takes no paths followed by help alone prints help and writes no ledger", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "qac-help-"));
+  const ledger = { file: path.join(dir, "slips.jsonl"), hasQol: () => false };
+  for (const verb of VERBS.filter(verb => verb !== "lint" && verb !== "fix")) {
     const out = [];
-    const ledger = { file: path.join(tmpdir(), "qac-no-ledger", "missing", "slips.jsonl"), hasQol: () => false };
     assert.equal(run([verb, "help", "--pretty"], { out: line => out.push(line), ledger }), EXIT.clean, verb);
     assert.equal(out.join("\n"), renderHelp(), verb);
   }
   const out = [];
-  assert.equal(run(["slip", "HELP"], { out: line => out.push(line) }), EXIT.clean);
+  assert.equal(run(["slip", "HELP"], { out: line => out.push(line), ledger }), EXIT.clean);
   assert.deepEqual(JSON.parse(out[0]).verbs, VERBS);
+  assert.equal(existsSync(ledger.file), false);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("run gate maps the flags to runGate options and returns its exit code", async () => {
