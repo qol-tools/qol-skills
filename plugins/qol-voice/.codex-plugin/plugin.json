@@ -1,7 +1,7 @@
 {
   "name": "qol-voice",
   "description": "Skills for the qol-voice plugin: speech capture, engine-neutral transcription, turn coordination, and routing to terminal sessions.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "author": {
     "name": "KMRH47"
   },

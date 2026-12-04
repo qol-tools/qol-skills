@@ -1,7 +1,7 @@
 {
   "name": "qol-plugin-os-themes",
   "description": "Skills for the qol-tray OS themes plugin (Linux and Windows): cursor effects, native theme control, daemon lifecycle, and platform adapters.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "author": {
     "name": "KMRH47"
   }
