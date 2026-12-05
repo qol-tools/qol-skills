@@ -40,6 +40,8 @@ The log folder is `qol_log::log_dir()` (`~/.local/share/qol-tray/logs/` on a Lin
 - `qol-daemons.<date>.log`: daemon output (check timestamps before trusting an entry, and the file size before a full `rg`: a naive `error|warn|fail|panic` scan can return thousands of hits)
 - `incidents/`: the incident files of prod builds, read with `qol incidents` ("Incidents: prod evidence and self-heal" in `qol-project:qol-arch-code`)
 
+A running prod plugin daemon holds its newest trace steps in memory, including the warnings and errors it logged: `qol incidents live <plugin>` prints them without restarting it. Read it before anything else on a daemon that misbehaves and wrote no incident. Never restart the daemon first, and never build a traced copy to get steps prod already records: a restart throws the steps away, and it also cures a window that stopped drawing, so the evidence and the symptom leave together. On a daemon built before live traces the read is refused; then a `kill -TERM` makes the tray write the daemon's last output lines to `incidents/<plugin>--process--died.log`, which is the only evidence left.
+
 Pin what the live session actually runs before trusting its logs: the process list must resolve into the tree under review (for example `target/debug/plugin-*` or `target/qol-dev/runtime/<hash>/qol-tray`). Record that with the evidence: a stale session's logs look authentic but prove nothing. The provenance mechanics belong to `qol-tray:qol-tray-dev-recompile`; reference it instead of re-deriving. Also check `qol env runs` / `qol flow runs` / `qol env doctor`: active guest lanes and stale cleanup warnings contextualize what is really running. When a finding touches a running daemon, read its socket paths and environment from `/proc/<pid>/environ` instead of guessing.
 
 Run `rg -n 'error|warn|fail|panic'` over the log, then read every hit in context. False positives are common and must be filtered before they become findings:
@@ -47,6 +49,7 @@ Run `rg -n 'error|warn|fail|panic'` over the log, then read every hit in context
 - window titles captured by alt-tab that happen to contain "error"
 - handled error strings returned by Cinnamon/BlueZ/shell evals (the plugin surfaces them by design)
 - transient environment states ("no focused window", autostart blocks for dev-linked plugins)
+- `blade_graphics::hal::surface: No composite alpha flag for transparency: OPAQUE`, which the renderer logs each time a window's surface is configured on NVIDIA X11 and which draws fine. `Acquire failed because the surface is out of date` from the same target is the opposite: repeated once per frame, it means that window shows nothing.
 
 A genuine runtime failure in the current tree outranks any static suspicion. Read the triggering code path end-to-end before classifying it.
 
