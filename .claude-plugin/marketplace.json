@@ -63,7 +63,7 @@
       "name": "qol-shot",
       "description": "Skills for the qol-shot plugin: screenshot and screen-recording capture, native overlays, output and clipboard on Linux, macOS and Windows.",
       "source": "./plugins/qol-shot",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "author": {
         "name": "KMRH47"
       }
@@ -90,7 +90,7 @@
       "name": "qol-workflow",
       "description": "Cross-cutting workflow conventions for any qol-tools repo: commit message conventions (with the no-attribution hard rule), git push and worktree workflows, and universal coding guidelines. Ships PreToolUse hooks that (1) inject commit context, (2) block AI-attribution lines in commits and pull request bodies, (3) block branch-creation/switching inside a qol-* main clone (worktrees-only rule), (4) deny per-tool `match` branches added to shared CLI-sessions code (the naming/backends law), (5) refuse pull request titles the repository commit-msg gate would refuse, (6) remind the agent to start the pull request watcher (bin/pr-watch.cjs) after gh pr create, ready, merge --auto, or a push to a branch with an open pull request.",
       "source": "./plugins/qol-workflow",
-      "version": "0.11.35",
+      "version": "0.11.36",
       "author": {
         "name": "KMRH47"
       }
@@ -108,7 +108,7 @@
       "name": "qol-project",
       "description": "Project-level conventions for the qol-tools ecosystem: mission invariants, org layout, shared CI/release contracts, cross-platform architecture guardrails, shared library placement, plugin templates, and clean OS development environments for portability validation. Ships PreToolUse hooks that block architecture-contract violations plus a UserPromptSubmit hook that reminds Claude to consult qol-mission when prompts mention design/scope/issue terms in a qol-tools repo.",
       "source": "./plugins/qol-project",
-      "version": "0.23.93",
+      "version": "0.23.94",
       "author": {
         "name": "KMRH47"
       }
@@ -144,7 +144,7 @@
       "name": "qol-plugin-cli-sessions",
       "description": "Skills for the qol-cli-sessions plugin: live CLI session overview, per-tool interpretation, and attention status.",
       "source": "./plugins/qol-plugin-cli-sessions",
-      "version": "0.1.60",
+      "version": "0.1.61",
       "author": {
         "name": "KMRH47"
       }
@@ -171,7 +171,7 @@
       "name": "qol-debug",
       "description": "Use when asked to locate, hunt for bugs, or find security vulnerabilities in a qol-tools repo (qol-monorepo, qol-skills) - first-pass identification, evidence-gathering, and high-confidence reporting without fixing. Triggers on \"locate bugs\", \"find bugs\", \"bug hunt\", \"first pass\", \"hunt for defects\", \"report back what you found\", \"find security vulnerabilities\", \"security review\", \"hunt for vulnerabilities\", \"find exploits\", or any read-only debugging or security sweep. Covers baseline verification (clippy + full test suite), live qol-dev session log mining, recent-fix and newest-feature prioritization, the static bug-shape and security scan catalogs, per-suspect source verification, multi-perspective review for high-value targets, guest-VM confirmation of runtime findings, and the report template that ships only high-confidence findings.",
       "source": "./plugins/qol-debug",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "author": {
         "name": "KMRH47"
       }
