@@ -22,11 +22,6 @@
     {
       "event": "PreToolUse",
       "matcher": "Bash",
-      "command": "node bin/branch-deny-agent-checkout.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
       "command": "node bin/branch-deny-pid-branch-name.cjs"
     },
     {

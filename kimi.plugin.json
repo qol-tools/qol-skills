@@ -172,11 +172,6 @@
     {
       "event": "PreToolUse",
       "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/branch-deny-agent-checkout.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
       "command": "node plugins/qol-workflow/bin/branch-deny-pid-branch-name.cjs"
     },
     {

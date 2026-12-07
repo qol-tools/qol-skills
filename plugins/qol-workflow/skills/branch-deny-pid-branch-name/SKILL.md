@@ -33,5 +33,4 @@ git checkout -b tray-99-only-here  # intentional: throwaway bisect branch
 ## Layered with other qol-workflow hooks
 
 - `branch-deny-checkout-in-main-clone` blocks branching inside a main clone.
-- `branch-deny-agent-checkout` asks the user to approve every checkout or switch.
-- This hook adds the name-shape gate on top of both; `qol-workflow:git-trees` describes all three.
+- This hook adds the name-shape gate on top of it; `qol-workflow:git-trees` describes both.

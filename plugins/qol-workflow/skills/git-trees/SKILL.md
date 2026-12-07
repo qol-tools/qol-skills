@@ -70,8 +70,6 @@ Follow `qol-workflow:commit` for message and hook rules before invoking `git com
 
 ### What the main-clone hook allows
 
-`branch-deny-agent-checkout` still asks the user to approve every checkout or switch below except the path checkout.
-
 - `git checkout main` / `git checkout master` / `git switch main`
 - `git checkout -- <files>` (path checkout, not branch switch)
 - `git checkout HEAD~1` / `git checkout <SHA>` (revision checkout)
@@ -174,7 +172,7 @@ If you discover the main clone is on a non-main branch:
 
 ```bash
 git stash --include-untracked   # only if dirty
-git checkout main               # asks the user to approve (branch-deny-agent-checkout)
+git checkout main
 git pull --ff-only
 git stash pop                   # if you stashed
 git branch -D <orphan-branch>   # if the merged branch lingers
