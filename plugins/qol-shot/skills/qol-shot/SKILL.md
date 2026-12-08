@@ -88,6 +88,8 @@ never a monitor.
 
 Once a drag starts, the selector draws only the dimmed backdrop and the selection frame: the guide, the capture chip and the selection label leave so nothing covers what is being selected.
 
+A press is a region selection only when both sides of the dragged rectangle reach `MIN_SELECTION_SIDE_PX`; anything thinner is a click and captures the highlighted target, which the selector keeps highlighting while such a drag is held. Size alone decides: a click whose pointer slipped sideways once saved a 13 by 1 pixel screenshot, and a rule that read a short press as a click was rejected because the user drags regions fast on purpose, so never add a hold-time or speed rule. The `SHOT_SELECT_RELEASE` trace step records the dragged rectangle and `held_ms`; change the threshold only from cases read there.
+
 A drag follows the global pointer from a frame callback (`Window::on_next_frame`), once per display frame, never from a timer: on a 120 Hz MacBook display a timer path moved the rectangle a fraction as often as the window presented frames, so the drag looked choppy. The timer drag poll stays for release detection and as the fallback writer, and both writers go through `SelectionState::follow_global_pointer`, which reports a move only when the pointer moved. The hover poll stops once a drag starts where a global pointer exists, because a press always ends the selection; it keeps running only where a platform has a global cancel signal. Measure a drag by how often the rectangle changes on screen, not by presented frames: gpui re-presents the last frame for a second after input.
 
 The capture chip and the selector guide form one top-center stack. Both pass the
