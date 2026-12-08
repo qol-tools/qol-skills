@@ -122,6 +122,8 @@ The plugin keeps the fork board, so the switchboard model never relays a whole r
 - `/board` toggles it at any width and in any view, never shrunk to one line: open and placed, it closes and stores `pane-closed`; otherwise it clears that and opens focused.
 - In a fork's own view the pane frames that fork (Forks, Writing to with its pickers, sub-forks and pull requests, the switchboard line) as it does while the switchboard writes to it, and draws every fork's report and every pull request only with no fork picked or in the view of an agent the board does not list.
 - While the board shows, every fork on it, closed ones too, is hidden from the agent list.
+- With no fork in view, the switchboard has its own row above the rule (qol-tools/qol#687): a title row in the picked row's dark band, then labelled rows for where, model, context, the 5h and weekly limits of every account and what the switchboard spent. A fork in view gets the same title band; its tags row keeps model, folder and account as tags on the left and pushes its context, its account's limits and its age to the right end as 4-cell meters. The title, the tags, the rule and the fork list follow each other with no empty rows, on the list's background.
+- Context comes from the session (`$.session.usage()`) for the switchboard and from each agent's `tokenCount` over `contextWindowSize` for a fork. Limits of the switchboard's account come live from the session; every other account's come from its headless fork turns: a turn records the last `rate_limit_event` of its log under `fork-turns/limits/<account>.json` (`limits.rs`), and the accounts hook hands it to the board as `limits` with its reading time, so an account no fork has run on shows a dash.
 
 ## Workflow pages
 
