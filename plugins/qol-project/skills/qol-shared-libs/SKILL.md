@@ -35,6 +35,8 @@ Create or expand a shared capability when independent consumers need the same se
 
 Keep code plugin-local when it expresses one plugin's domain policy, transport protocol, UI composition, or lifecycle. A dependency used by one plugin also remains in that plugin unless the capability boundary itself belongs in shared code.
 
+Focus hand-offs between windows (give focus back, activate and reassert) are focus machines in `qol_windowing::focus`, performed by each backend's `FocusOps`; `qol-desktop-sim` is the test-only desktop that runs them under every order of events (`qol-tray:qol-apps-testing`, desktop-sim.md). A new hand-off is a new machine there, not X11 calls in a plugin: qac's `focus requests` owner rule refuses `set_input_focus` outside a `FocusOps::perform`.
+
 If no owner exists, name the capability and its expected consumers before creating a crate. Follow `standards-evolution` when the placement rule changes workspace policy.
 
 ## Dependency rules
