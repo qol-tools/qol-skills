@@ -9,7 +9,7 @@
       "name": "qol-plugin-alt-tab",
       "description": "Specialist agent and skills for the qol-tray alt-tab plugin: GPUI window list, X11/macOS preview capture, AX/CG discovery, daemon lifecycle, settings UI, release flow, and a SubagentStop hook that auto-curates agent MEMORY.md.",
       "source": "./plugins/qol-plugin-alt-tab",
-      "version": "0.3.15",
+      "version": "0.3.16",
       "author": {
         "name": "KMRH47"
       }
@@ -81,7 +81,7 @@
       "name": "qol-tray",
       "description": "Host-app plugin for qol-tray: a backend specialist agent plus deep skills for core architecture (qol-tray-core), Rust internals, data migrations, the Profile feature, dev recompile, release flow, and apps-testing. Includes hooks for dev-recompile context, uncited architecture claims, and reflecting agent learnings.",
       "source": "./plugins/qol-tray",
-      "version": "0.6.42",
+      "version": "0.6.43",
       "author": {
         "name": "KMRH47"
       }
@@ -108,7 +108,7 @@
       "name": "qol-project",
       "description": "Project-level conventions for the qol-tools ecosystem: mission invariants, org layout, shared CI/release contracts, cross-platform architecture guardrails, shared library placement, plugin templates, and clean OS development environments for portability validation. Ships PreToolUse hooks that block architecture-contract violations plus a UserPromptSubmit hook that reminds Claude to consult qol-mission when prompts mention design/scope/issue terms in a qol-tools repo.",
       "source": "./plugins/qol-project",
-      "version": "0.23.94",
+      "version": "0.23.95",
       "author": {
         "name": "KMRH47"
       }
