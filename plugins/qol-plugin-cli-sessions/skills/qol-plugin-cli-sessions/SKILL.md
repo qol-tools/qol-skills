@@ -63,7 +63,7 @@ The daemon keeps the closed-session ledger the switchboard reads: `daemon/closed
 
 ## Switchboard
 
-The switchboard and its `qol-switchboard` plugin (fork placement, keys, the fork board, reports, the board pane, workflow pages, hand-off, models and accounts, restart and reopen, stopped forks) are covered in [references/switchboard.md](references/switchboard.md). Read it before changing `libs/sessions-engine/src/switchboard/` or its plugin.
+The switchboard and its `qol-switchboard` plugin (fork placement, keys, the prompt's key-name and `sb` commands that start with a space, the fork board, reports, the board pane, workflow pages, hand-off, models and accounts, restart and reopen, stopped forks) are covered in [references/switchboard.md](references/switchboard.md). Read it before changing `libs/sessions-engine/src/switchboard/` or its plugin.
 
 ## Naming and per-tool backends (the law)
 
