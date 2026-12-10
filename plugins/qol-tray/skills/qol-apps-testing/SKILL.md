@@ -1,6 +1,6 @@
 ---
 name: qol-apps-testing
-description: Use when adding, updating, or reviewing tests for qol apps and plugins in this workspace. Covers when a property test wins, when to use parameterized tests with dense case sets, and how to avoid low-value tests.
+description: Use when adding, updating, or reviewing tests for qol apps and plugins in this workspace. Covers when a property test wins, when to use parameterized tests with dense case sets, desktop simulation tests that run focus and window behavior under every order of events (qol-desktop-sim), and how to avoid low-value tests.
 ---
 
 # qol-apps-testing
@@ -255,6 +255,7 @@ When writing a property test:
 - For GPUI flows, extract decision logic into pure functions and test those.
 - Avoid expensive UI integration tests unless the behavior cannot be validated below the view layer.
 - For platform-specific bugs, add tests to the platform module rather than broad shared-code tests.
+- Behavior that depends on the order other programs act in (focus, activation, a late window manager or app) gets a desktop simulation test that runs every order: [desktop-sim.md](desktop-sim.md).
 
 ## Review checklist
 
