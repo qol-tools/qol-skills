@@ -278,6 +278,9 @@ which one and fill in the words; they never style one by hand.
 | Chip | `kit.chip(Chip, ground)` | `Chip::Key` / `KeyText` at `KEY_CHIP_HEIGHT` 20 (mono Key, faint, `Alpha::Edge` ink edge); `Count` / `Status` / `Tag` at `CHIP_HEIGHT` 22 on the ground's well, Detail in soft |
 | Empty | `kit.empty(title, detail)` | centred ListName over Detail |
 | Hint | `kit.hint(Key, label)`, `kit.hint_bar()` | a key chip and its label; every hint takes a `qol_gpui::Key` |
+| Hint keys | `kit.hint_keys(&[Key], label)` | one label for several keys: their chips at gap `SPACE_SNUG`, then the label (`← → step`); the hint bar holds keys only, so a wheel or a mouse gesture is never drawn there |
+| Hint readout | `kit.hint_readout()` holding `kit.readout_value(text)` and `Chip::Count` chips | the right end of the hint bar (`ml_auto`, gap `SPACE_GUTTER`) for facts about what the window shows, such as a picture's place in its folder and its zoom; a value is the Code style in pane `ink`. A readout states a fact and never a command, so it takes no key |
+| Picture area | `qol_gpui::picture::picture_area(image, source, zoom, pan, see_through, room)` on `kit.picture_ground()` | the one way a window shows a user's own raster picture: the pane ground under a `SHADE_PICTURE` shade, so the picture sits on a ground darker than the window, letterboxed, centered and clipped to the area, with a checkerboard of `CHECKER_SQUARE` squares in the pane `well` under a `see_through` picture. `source` is the real pixel size, never the decoded size; `room` is the shared cell the area writes its bounds to, which zoom and pan read; `Zoom::Fit` never upscales and `ZOOM_STEPS` are the stops. `qol_gpui::pictures` draws spec pictures in ink and is a different part |
 | Focus | `kit.focus_ring(ground, ..)` | see Focused above |
 | Busy | `qol_gpui::Busy` | eight drawn dots turning in `MOTION_LOOP`, shown only after `WAIT_BEFORE_BUSY` |
 | Live | `kit.live_dot(id, tone, halo, live)` | the 7 px status dot pulsing in `MOTION_LOOP` |
@@ -289,6 +292,9 @@ which one and fill in the words; they never style one by hand.
 Keys have one namer: `qol_hotkeys::chord::caps` turns a chord into caps, lowercase
 words joined by `+` on Linux and Windows (`win` on Windows) and glyphs with no
 joiner on macOS; `qol_gpui::Key` is the typed key every hint and chip takes.
+`Key::parse` reads a setting's key name (`Left`, `Ctrl+Left`, `Plus`) and
+`Key::matches(&Keystroke)` tests a pressed key against it, so a window that lets
+the user rebind keys matches through the `Key` and never compares key strings.
 
 Two components that look alike are one component with a modifier. A second copy of
 a recipe is the drift that produced every visual inconsistency this system was

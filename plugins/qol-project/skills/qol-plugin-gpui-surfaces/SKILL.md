@@ -34,6 +34,13 @@ and toasts remain plugin-owned.
 `Surface::show` for passive toasts. Both hand the view a
 `SurfaceDismisser`.
 
+A resident panel that must reopen fast is built with `Surface::retain_on_dismiss`
+and shown with `Surface::show_focused_on(&monitor, ..)`; later it is re-shown with
+`OpenedSurface::present_on(Some(&monitor), cx)`, which returns false when the
+window is gone so the caller creates a new one. A window that hands the monitor it
+sits on to another process reads it with `ActiveMonitor::holding(window, cx)`, and
+the receiver resolves the key through `MonitorTracker::monitor_for_key`.
+
 Use `Toast` to describe passive feedback and retain a `ToastHost` for
 presentation. `ToastHost` owns window identity, in-place content replacement,
 timeouts, dismissal, and the hidden-window barrier needed before capture.
