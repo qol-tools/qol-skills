@@ -211,6 +211,15 @@
       "author": {
         "name": "KMRH47"
       }
+    },
+    {
+      "name": "qol-plugin-image-viewer",
+      "description": "Skills for the qol-image-viewer plugin: the resident picture window, the view action that Explorer and the CLI call, folder stepping, zoom, wheel and keys from settings.",
+      "source": "./plugins/qol-plugin-image-viewer",
+      "version": "0.1.0",
+      "author": {
+        "name": "KMRH47"
+      }
     }
   ]
 }

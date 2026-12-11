@@ -15,6 +15,7 @@
     "./plugins/qol-plugin-bluetooth/skills/",
     "./plugins/qol-plugin-cli-sessions/skills/",
     "./plugins/qol-plugin-controllers/skills/",
+    "./plugins/qol-plugin-image-viewer/skills/",
     "./plugins/qol-plugin-keyremap/skills/",
     "./plugins/qol-plugin-launcher/skills/",
     "./plugins/qol-plugin-lights/skills/",

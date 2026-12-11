@@ -94,6 +94,10 @@
     {
       "id": "qol-memory",
       "source": "../plugins/qol-memory"
+    },
+    {
+      "id": "qol-plugin-image-viewer",
+      "source": "../plugins/qol-plugin-image-viewer"
     }
   ]
 }

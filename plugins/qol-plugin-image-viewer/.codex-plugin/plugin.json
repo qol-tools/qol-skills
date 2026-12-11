@@ -1,0 +1,9 @@
+{
+  "name": "qol-plugin-image-viewer",
+  "description": "Skills for the qol-image-viewer plugin: the resident picture window, the view action that Explorer and the CLI call, folder stepping, zoom, wheel and keys from settings.",
+  "version": "0.1.0",
+  "author": {
+    "name": "KMRH47"
+  },
+  "skills": "./skills/"
+}
