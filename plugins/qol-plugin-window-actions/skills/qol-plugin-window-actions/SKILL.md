@@ -93,6 +93,43 @@ numbers monitors in an order that does not follow their positions.
 Incident (2026-11-29, qol-tools/qol#642): Muffin numbered three displays right
 to left, so "next monitor" went left.
 
+## Fullscreen windows that claim a monitor
+
+A fullscreen client can name its monitor to the window manager with
+`_NET_WM_FULLSCREEN_MONITORS`. Muffin then keeps the window on that monitor:
+`move_to_monitor` returns and the window stays, for the move script and for
+Muffin's own move-to-monitor key alike. Wine and Proton games send that claim
+once their window is mapped, and it can arrive late: after a move, naming a
+monitor the window already left.
+
+The Linux monitor move therefore:
+
+- reads back the monitor the window landed on, and never trusts that the script
+  returned;
+- releases the claim with a `_NET_WM_FULLSCREEN_MONITORS` client message that
+  names no monitor, then places the window by window id on an absolute monitor;
+- runs the relative move once. After a release Muffin moves the window to the
+  monitor the refused move named, so a second relative move carries it two
+  monitors over;
+- watches a moved fullscreen window until it has stayed, and releases and
+  places again each time the client pulled it back.
+
+Never move such a window by turning fullscreen off and on: the client answers
+the state change, and the claim survives it.
+
+When a fullscreen window will not move, `xprop -id <window>
+_NET_WM_FULLSCREEN_MONITORS` shows the claim as Xinerama indices, which
+`xdpyinfo -ext XINERAMA` lists. Muffin rewrites that property only when the
+window's state changes, so it can lag behind the claim Muffin holds.
+
+Live-test a change here on a fullscreen Proton game with three monitors: about
+twenty presses in both directions, some of them fast.
+
+Incident (2026-12-10, qol-tools/qol#713 and qol-tools/qol#715): fullscreen World
+of Warcraft under Proton moved once after the game started and never again, and
+the action reported success. After #713 released the claim, 2 of 15 moves were
+still pulled back by a late claim.
+
 ## Diagnose glide behavior
 
 Classify the symptom before changing input code:
