@@ -72,7 +72,7 @@
       "name": "qol-plugin-window-actions",
       "description": "Skills for Window Actions: geometry, minimize/restore, monitor movement, continuous glide, platform behavior, and diagnostics.",
       "source": "./plugins/qol-plugin-window-actions",
-      "version": "0.2.5",
+      "version": "0.2.6",
       "author": {
         "name": "KMRH47"
       }
