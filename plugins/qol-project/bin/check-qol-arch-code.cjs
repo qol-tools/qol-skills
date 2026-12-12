@@ -59,6 +59,7 @@ const heals = require('./qol-heal-guard.cjs');
 const motion = require('./qol-motion-guard.cjs');
 const framePeriods = require('./qol-frame-period-guard.cjs');
 const ignoredResults = require('./qol-ignored-result-guard.cjs');
+const restoreCallers = require('./qol-restore-caller-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
 const serde = require('./rust-serde.cjs');
 const toml = require('./toml-lite.cjs');
@@ -1650,6 +1651,17 @@ constant is wrong on every display that does not run at that rate. The period
 comes from qol_frame_pacing; vendor/gpui and libs/frame-pacing own the numbers.`,
         reference: 'Enforcement: frame period guard',
     },
+    {
+        guard: restoreCallers,
+        lintOnly: true,
+        title: 'uncalled restore violation',
+        lead: 'This change adds a public function that restores state and that no production code calls:',
+        fix: `A restore, release, revert, undo, rollback or unwind function that only its own
+tests call restores nothing for the user: the path that should run it (a setting
+turned off, an uninstall, a shutdown, an error unwind) never does. Call it from
+that path in the same change, or drop it until that path exists.`,
+        reference: 'Enforcement: uncalled restore guard',
+    },
 ];
 
 const IGNORED_RESULT_RULE = {
@@ -1813,6 +1825,7 @@ function evaluate(payload) {
     }
 
     for (const rule of ADDED_CODE_GUARDS) {
+        if (rule.lintOnly && !lintMode.active()) continue;
         const violations = deadlineContent ? rule.guard.newViolations(filePath, readBaseline(filePath), deadlineContent) : [];
         if (violations.length > 0 && !consumeBypass(cwd, filePath, basename)) {
             blockAddedCode(filePath, rule, violations);

@@ -1026,6 +1026,18 @@ Allowed: a callee whose value the file never reads, a result kept, assigned, pus
 
 Residual: the guard reads one shape. A count kept in a variable that grows on every pass whatever the call returned (`await f(x); n += 1`), a `Promise.all(items.map(..))` followed by `items.length`, a callee whose value only another file reads, a loop over a copy of the collection (`of [...found]`), and Rust (`let _ = f(x)` in a loop, then `.len()`) pass; review catches those.
 
+### Enforcement: uncalled restore guard
+
+A public function that restores host state is only worth its tests when the path that should run it calls it: a setting turned off, an uninstall, a shutdown, an error unwind. One that only its own test calls passes every check and restores nothing for the user.
+
+Incident (2026-12-12): `SessionStore::release_residency` in `libs/host-session` drained a plugin's resident records and had a unit test, but no production caller, so turning residency off and uninstalling a plugin left the host as qol had changed it. The screenshare planning reviews found it, not qac.
+
+`bin/check-qol-arch-code.cjs` enforces this in `qac lint` only, through `bin/qol-restore-caller-guard.cjs`. It reports a `pub` fn (any `pub(..)` visibility, `async`, `const`, `unsafe`, a method) whose name is `restore`, `release`, `revert`, `undo`, `rollback` or `unwind`, alone or followed by `_<rest>`, when no production Rust in the repository names it outside its own definition. The guard reads every `.rs` file under the repository root, with comments, strings, `use` items, test code (a `#[cfg(test)]` item, a `#[test]` fn) and test files (`tests/`, `tests.rs`, `examples/`, `benches/`) blanked, and skips `target/`, `vendor/`, `third_party/`, `node_modules/`, hidden folders and nested repositories. Any other mention counts as a caller: a call, a turbofish call, the fn passed as a value, a macro body. The message "uncalled restore violation" names the fn; the fix is to call it from the path that should run it in the same change, or drop it until that path exists.
+
+It never blocks an edit, because a restore function is often written before its caller. It is a rule about added code: `qac lint --base` reports only a fn the change added, or one whose last caller in the same file the change removed, so CI judges the pull request that adds the dead restore and never fails on one already on main; `qac lint` without a base lists them all. Allowed: a private fn, a name that only starts with a verb (`releases_x`, `restorer`) or holds it later (`pre_restore`), a restore fn inside test code, and a file outside a git repository.
+
+Residual: a name match is a caller, so a fn whose name another type's method or a local shares (`restore` on a trait, `release` on a lock) passes, and so does one a production path calls only in a branch that never runs. A pull request that removes the last caller from another file is not seen, since that file's change leaves the restore fn untouched; review catches it. A restore fn named otherwise (`clear_`, `reset_`, `drain_`, `reconcile_`) is not judged.
+
 ### Enforcement: plugin data guard
 
 A plugin ships, in its `plugin.toml`, the entries that let a user reach it. The tray builds launcher entries only from manifest data: `[[shortcuts]]` with `export_to_launcher` (the default) become launcher apps, a `[launcher]` table becomes a launcher flow, and an action with `kind = "settings"` becomes "Settings > <name>". A plugin that leaves them out still installs and runs, so nothing else notices.
@@ -1120,11 +1132,12 @@ The edit-time hooks only see new violations, so existing debt stays invisible un
 
 The rules come in two kinds, and lint treats them differently.
 Rules about the code as it stands (a target_os cfg on a `use`, facade coverage, source layout, module layers, settings row pointer, setting text, adapter-exclusive helpers, allow attributes, plugin data, plugin identity, file system results thrown away, a process entry point's logger, crate dependency direction, runtime event names) hold or fail on a file alone, so lint checks them on every file.
-Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape) compare a file with its earlier content, which a static file does not have.
+Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape, uncalled restore) compare a file with its earlier content, which a static file does not have.
 Without a base, lint counts every line as added, which turns "do not add X" into "X must never exist".
 `qac lint --base=<rev>` compares those rules with each file at `<rev>` instead: an unchanged file finds nothing, a changed file finds only what it added, a file git sees as moved since `<rev>` compares with its content at the old path, and a file new since `<rev>` counts in full.
 CI runs `qac lint --base=<merge base>` over the whole repo, so rules about the code as it stands hold everywhere and rules about added code judge only the pull request.
 A rule goes in one kind or the other, never both: a new rule reads `readBaseline` only when it is about added code. A missing entry, file or link is a fact about the code as it stands, never added code: comparing it with a base keeps every instance already on main.
+The uncalled restore guard is the one exception, on purpose: a missing caller is a fact about the code as it stands, but judging it on every file would fail every pull request on a restore fn already on main, so it judges the change that adds the fn instead.
 `#[cfg(target_os)]` on a `use` outside `platform/` is owned by qol-arch-cross-platform; qol-arch-code leaves those lines to it so one line is never two findings.
 
 Type `qac lint` as a bare prompt (the `hooks/qac-intercept.mjs` typed-verb hook answers with no model turn), run `/qac [path ...]`, or call `node scripts/qac.mjs lint --pretty`. Without `--pretty` it prints JSON; exit 0 is clean and 1 has findings, and `qac help` lists every exit code.
