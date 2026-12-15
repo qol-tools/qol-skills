@@ -69,6 +69,8 @@ Drop a badge whose recent runs are mostly `skipped`. A skipped run renders grey,
 
 No version, license, downloads, or coverage badges - they're either decorative or duplicate canonical sources (`Cargo.toml`, `LICENSE`, GitHub Releases).
 
+A repo root may show its pipeline as a board of live status tiles instead of badges, as `qol-monorepo` does with the qol-status worker. A board is too tall for the header: it goes in a `## Pipeline` section after the last content section and before `## License`, and the header keeps only the title and tagline, so the first screen says what the project is.
+
 ### Monorepo subpackages
 
 In a monorepo, only the root README carries badges. Subpackage READMEs (`apps/*`, `libs/*`, `plugins/*`) have a centered header with no badge row at all.
