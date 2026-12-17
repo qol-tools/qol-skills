@@ -67,7 +67,7 @@ Derive registry paths, endpoints, and action IDs from host source.
 
 **Change ranking:** write pure examples and properties covering ordering, monotonicity, empty queries, and clock skew before UI integration.
 
-**Change the GPUI window:** verify cold, retained, resized, cross-monitor, blur, and click-away behavior using shared surface traces.
+**Change the GPUI window:** verify cold, retained, resized, cross-monitor, blur, and click-away behavior using shared surface traces. Click-away hears presses from `qol_platform::watch_presses` (`qol-project:qol-shared-libs`); `src/ui/click_away/` keeps only the per-OS hit test of the launcher window, run on the main thread for each pointer press after the monitor armed. Where the press observer is refused (a Wayland session), click-away traces `unsupported`.
 
 **Change contract/config:** update TOML, typed consumers, daemon routing, and tests together.
 
