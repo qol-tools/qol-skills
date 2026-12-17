@@ -18,6 +18,10 @@ The worked example: `plugins/alt-tab/src/picker/view/focus_sim.rs`.
 A new focus hand-off follows the same path: write it as a machine in `libs/windowing/src/focus/`, give its backend a `FocusOps` impl, add a `Machine` variant in `libs/desktop-sim/src/sim.rs`, then the scenario.
 qac's `focus requests` owner rule refuses a raw `set_input_focus` outside a `FocusOps::perform`.
 
+Bringing another app's window to the front is not a new hand-off.
+It is `qol_windowing::foreground`, and its decisions are the `Pursuit` machine in the same folder (`qol-langs:macos-window-activation`, "When the watch stops").
+`Activation` adapts `Pursuit` to the X11 calls the simulated desktop answers, so the Alt-Tab scenario runs the decisions the owner makes; a rule change in `Pursuit` is a row in `libs/windowing/src/focus/pursuit/tests.rs` first.
+
 ## Rules enter with evidence
 
 `libs/desktop-sim/src/platform/<os>/` holds only rules a bug or a guest run proved our code depends on, each with a table test in that folder.
