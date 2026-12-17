@@ -21,7 +21,7 @@ On macOS the assert is not `NSRunningApplication.activate`. That call is **non-a
 
 A newer request ends the one being watched, and so do `cancel(ticket)` and `cancel_pending()`; a request taken off the queue still makes its first assert unless a newer request is already waiting. `wait(ticket, limit)` blocks until a request ends, for a caller that would otherwise exit before the watch runs. `front_self()` fronts the calling process. `hand_front_back(pid, observer)` is for a popup that closes without a pick: one assert of the app it took the front from, dropped when a request outranks it, when it is stale, or after a pointer press.
 
-The decisions are a focus machine, `qol_windowing::focus::Pursuit` (`libs/windowing/src/focus/pursuit/`), table-tested without a desktop and runnable by `qol-desktop-sim` (`qol-tray:qol-apps-testing`, desktop-sim.md). A strategy answers three questions only: how to assert, what is in front now, and when the user last pressed (`qol_platform::InputMark`, the press clock owner).
+The decisions are a focus machine, `qol_windowing::focus::Pursuit` (`libs/windowing/src/focus/pursuit/`), table-tested without a desktop and runnable by `qol-desktop-sim` (`qol-tray:qol-apps-testing`, desktop-sim.md). A strategy answers three questions only: how to assert, what is in front now, and when the user last pressed (`qol_platform::InputMark`, read from the live press observer, "Reading presses" below).
 
 ## When the watch stops
 
@@ -47,7 +47,23 @@ The user chose elsewhere when:
 
 The undo window is the time in which the OS may still undo the switch by restoring the previous app. On macOS every `Lead::Follow` has one, and so does `Lead::Assert` with `Hazard::RequesterClosing`. Inside it the watch looks often, and the requester or the displaced app in front with no press elsewhere is read as that restore and asserted over at every such look.
 
-Limits to know before blaming a trace: inside the undo window, the user going back to the displaced app right after a press on the target, or by a keyboard switch, is read as the restore and overridden once; a Dock click that lands inside the target window's bounds reads as a press on the target; the press clock is the HID one, so key auto-repeat can end a follow early.
+Limits to know before blaming a trace: inside the undo window, the user going back to the displaced app right after a press on the target, or by a keyboard switch, is read as the restore and overridden once; a Dock click that lands inside the target window's bounds reads as a press on the target; presses come from the session event stream, so a key another qol tool posts (keyremap's rewritten keys) counts as the user's.
+
+## Reading presses
+
+The yield rule needs a press younger than the undo window, so presses come from a live event stream with each event's own time, never from a polled idle clock. `qol_platform::presses` is the one owner (`qol-project:qol-shared-libs` states its API).
+
+Incident (2026-12-17, PR #731): the yield rule read `CGEventSourceSecondsSinceLastEventType`. That clock does not move per event; it moves on a tick of about 500 ms. Measured on Darwin 27.2 arm64 by posting a synthetic mouse move every 300 ms (at 0.10, 0.40, 0.70, 1.00, 1.30, 1.61 and 1.90 s): the reading for both `kCGEventSourceStateHIDSystemState` and `kCGEventSourceStateCombinedSessionState` dropped only at 0.155, 0.651, 1.154, 1.655 and 2.154 s, and each time to about 0.50 s, not to the age of the last move. A click inside the 600 ms undo window was therefore invisible: Alt Tab to Signal, click kitty, and Signal came back about 50 ms later (kitty in front at 105.971, Signal at 106.020; kitty at 107.589, Signal at 107.647). The function is unfit for any decision about a press younger than half a second; the `input presses` entry retires it, and `CGEventSourceCounterForEventType`, in every file, the owner included.
+
+How the macOS strategy reads them (`libs/platform/src/presses/platform/macos.rs`):
+
+- one `CGEventTapCreate` at `kCGSessionEventTap`, head insert, `kCGEventTapOptionListenOnly`, on its own run-loop thread. A tap at `kCGHIDEventTap` needs root, and a listen-only tap cannot delay or drop an event;
+- the mask holds the left, right and other mouse-down events always, and key-down only when `CGPreflightListenEventAccess()` or Accessibility trust says keys are allowed, so the tap never raises a permission prompt (CGEvent.h: a tap without that access gets the key bits cleared from its mask);
+- each event's age is `CLOCK_UPTIME_RAW` now minus `CGEventGetTimestamp`, which is nanoseconds on that clock (measured: the two agree to within the event's delivery delay, and it is not mach ticks). Rust's `Instant` reads the same clock on Darwin, so a press is placed at the moment it happened, not when the tap ran;
+- `kCGEventTapDisabledByTimeout` and `kCGEventTapDisabledByUserInput` re-enable the tap, and coverage starts again at that moment: a mark taken before the pause reads as unreadable, never as "no press";
+- key auto-repeat (`kCGKeyboardEventAutorepeat`) is not a press.
+
+A mark taken before the observer was live, or after it was refused, reads `PressClockUnreadable`, and the machine settles at the first look that sees the target in front, as it does where presses cannot be read.
 
 ## The core gotcha: `activate(.ignoringOtherApps)` is inert on macOS 14+
 
@@ -100,8 +116,8 @@ Native gestures fire **before** your app reacts, e.g. Option+Click on the Dock =
 
 ## Other platforms
 
-- **Linux X11**: the strategy sends an EWMH `_NET_ACTIVE_WINDOW` client message to the root window with source 2 and a real server timestamp, and the **window manager** performs the activation. Two requests must never share a millisecond, or the window manager cannot order them. `qol_windowing::platform::linux::active_window::ActiveWindow` is the one place that types the atom: it reads the active window and posts the request. Presses cannot be read, so the watch settles at the first look that sees the target active. An app target and a session with no X server are refused.
-- **Windows**: `Window::raise_to_foreground` in `qol_windowing::platform::windows` (the `AttachThreadInput` sequence), unwatched.
+- **Linux X11**: the strategy sends an EWMH `_NET_ACTIVE_WINDOW` client message to the root window with source 2 and a real server timestamp, and the **window manager** performs the activation. Two requests must never share a millisecond, or the window manager cannot order them. `qol_windowing::platform::linux::active_window::ActiveWindow` is the one place that types the atom: it reads the active window and posts the request. Presses come from XI2 raw button and key presses on the root window for all master devices, which needs XI 2.1 or later (XI2proto: a 2.0 client gets raw events only while no other client grabs the device). Raw events carry server time, so a press is placed when it arrived; wheel buttons 4 to 7, modifier keys and repeats are not presses. On Wayland presses cannot be read, and the watch settles at the first look that sees the target active. An app target and a session with no X server are refused.
+- **Windows**: `Window::raise_to_foreground` in `qol_windowing::platform::windows` (the `AttachThreadInput` sequence), unwatched; its looks already read presses for the day it watches. Presses come from the shared `WH_MOUSE_LL` and `WH_KEYBOARD_LL` hooks (`qol_platform::native::hooks::LowLevelHooks`) on the owner's message-loop thread; each press is aged by its hook `time` against `GetTickCount`, and the hooks are re-armed when input reaches `GetLastInputInfo` but not them, since Windows removes a hook that times out without saying so.
 
 ## What qac enforces, and what it cannot see
 
@@ -111,7 +127,7 @@ The owner guard (`qol-project:qol-arch-code`, "Enforcement: owner guard") reads 
 - `foreground by other means`: spellings the owner never uses (xdotool and wmctrl verbs, AppKit selectors, `SwitchToThisWindow`, the `kAX*` constant names). Only the emu workflows type them, to drive a guest from outside.
 - `popup focus retry`: `spawn_reassert_driver` stays in gpui. It keeps polling after its target is in front, which is right for a popup that must hold focus and wrong for a foreign window the user may leave.
 - `desktop opener`: `/usr/bin/open` and Explorer's `/select,` belong to `qol_apps::desktop_integration`, whose reveal follows the file manager to the front.
-- `press clock`: `CGEventSourceSecondsSinceLastEventType` belongs to `qol_platform::InputMark`.
+- `input presses`: observing presses belongs to `qol_platform::presses` and the Win32 hook primitive it calls. The entry refuses every way to observe them by hand: event taps (`CGEventTapCreate`, `CGEventTap`), AppKit global and local monitors (the objc2 methods, the selector in `msg_send!` and `sel!`, and as text), the polled clocks (`CGEventSourceSecondsSinceLastEventType`, `CGEventSourceCounterForEventType`, `HIDIdleTime`), HID input-value callbacks, `SetWindowsHookEx*` with `WH_MOUSE_LL` or `WH_KEYBOARD_LL`, `LowLevelHooks`, `GetLastInputInfo`, raw input, XI2 raw press masks and events, and XRecord. Symbol names are refused as text too, NUL-ended byte strings included, so a `dlsym` or `#[link_name]` cannot dodge it. The polled clocks are listed as `calls` with no entry point, which retires them in the owner as well. Its `allow` rows are the tools that swallow or rewrite input (keyremap's tap, hooks and HID helper, the tray's hotkey capture) and gpui's pointer-move monitors.
 
 An `allow` row names one file and one token. A caller that has not moved to the owner yet keeps its token in a file that holds nothing else, so its row cannot hide a second use.
 
@@ -120,7 +136,8 @@ The guard reads tokens, so it cannot see:
 - `wmctrl` flags typed apart (`"-i", "-a"`), or `open` found on the search path or named in an argument list (always spell `/usr/bin/open`);
 - an X11 client message built from an atom that was interned elsewhere;
 - `cx.activate(true)` and other activation of our own app through gpui, which is the popup's business (`gpui-conventions`);
-- a terminal told to focus one of its own windows (kitty `focus-window`).
+- a terminal told to focus one of its own windows (kitty `focus-window`);
+- a press observer whose symbol is built from parts (`concat!("CGEventTap", "Create")`), an XI2 mask built from bits, a hook type used under an alias in a second file (the re-export that names it is refused), and input read straight from `/dev/input`.
 
 A review has to catch those. When one slips through, add its spelling to the entry and to the lock test.
 
