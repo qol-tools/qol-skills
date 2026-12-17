@@ -188,6 +188,23 @@ Found a practice better than the current standard? Encode it as a skill or rule
 **before** applying it, so the next session starts from the new baseline. Place
 it with `qol-workflow:standards-evolution`.
 
+## A quirk ends in one owner and a lint
+
+A bug the user notices is a symptom of hand-rolled code until shown otherwise.
+Fixing the one call site is not the fix. Every quirk runs this loop:
+
+1. Find the quirk and every sibling that hand-rolls the same behavior.
+2. Name the architectural pattern the codebase already has for it, or the one
+   `qol-project:qol-arch-code` prescribes.
+3. Give that behavior one owner (a single source of truth) and move every
+   party onto it.
+4. If drift can be detected deterministically, teach `qac lint` a rule that
+   denies the hand-rolled form outside the owner.
+5. Break the rule on purpose: run it over the old code, over bypass variants and
+   over correct code, and tune it until it catches every hand-rolled form and
+   passes the owner.
+6. Then correct the code, and the rule ships with it.
+
 ## Runtime behavior verifies on a CI build
 
 The live test of a pull request runs its CI build in the user's tray through
