@@ -1012,11 +1012,24 @@ const FRONT_RULES = {
         prefixes: ['/select,'],
         allow: [],
     },
-    'press clock': {
-        owner: 'libs/platform/src/presses/',
-        use: 'qol_platform::InputMark',
-        paths: ['CGEventSourceSecondsSinceLastEventType'],
-        allow: [],
+    'input presses': {
+        owner: ['libs/platform/src/presses/', 'libs/platform/src/native/platform/windows/hooks.rs'],
+        use: 'qol_platform::watch_presses or InputMark',
+        texts: [
+            'CGEventTapCreate', 'CGEventSourceSecondsSinceLastEventType', 'HIDIdleTime',
+            'addGlobalMonitorForEventsMatchingMask:handler:', 'SetWindowsHookExW',
+        ],
+        paths: [
+            'CGEventTapCreate', 'CGEventTap', 'CGEventSourceSecondsSinceLastEventType',
+            'IOHIDManagerRegisterInputValueCallback', 'addGlobalMonitorForEventsMatchingMask',
+            'addGlobalMonitorForEventsMatchingMask_handler', 'addLocalMonitorForEventsMatchingMask_handler',
+            'SetWindowsHookExW', 'WH_MOUSE_LL', 'WH_KEYBOARD_LL', 'LowLevelHooks', 'RegisterRawInputDevices',
+            'RAW_BUTTON_PRESS', 'RAW_KEY_PRESS', 'XinputRawButtonPress', 'XinputRawKeyPress', 'record_create_context',
+        ],
+        allow: [
+            { path: 'plugins/keyremap/src/platform/windows/hook.rs', text: 'LowLevelHooks', why: 'rewrites key events, which a listener cannot do' },
+            { path: 'libs/gpui/src/popup_window/platform/macos.rs', text: 'addGlobalMonitorForEventsMatchingMask_handler', why: 'pointer moves only' },
+        ],
     },
 };
 
@@ -1037,6 +1050,7 @@ function front(src, at = BY_HAND) {
 const outside = (concept, shown) => `${concept} outside its owner: ${shown}`;
 const fronted = shown => outside('window foreground', shown);
 const otherMeans = shown => outside('foreground by other means', shown);
+const pressed = shown => outside('input presses', shown);
 
 const frontRefused = [
     ['the frontmost attribute as a byte string', 'fn front(app: Ax) { set(app, cfstr(b"AXFrontmost")); }', [fronted('"AXFrontmost"')]],
@@ -1067,7 +1081,27 @@ const frontRefused = [
     ['the retry driver of a popup', 'fn front(id: u32) { qol_gpui::platform::spawn_reassert_driver(&STEPS, move |_| step(id)); }', [outside('popup focus retry', 'spawn_reassert_driver')]],
     ['a reveal launched by hand', 'fn reveal(path: &Path) { let _ = Command::new("/usr/bin/open").arg("-R").arg(path).spawn(); }', [outside('desktop opener', '"/usr/bin/open"')]],
     ['an Explorer select argument', 'fn select(path: &str) -> String { format!("/select,{path}") }', [outside('desktop opener', '"/select,{path}"')]],
-    ['the press clock read by hand', 'fn idle() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, 10) } }', [outside('press clock', 'CGEventSourceSecondsSinceLastEventType')]],
+    ['the polled press clock read by hand', 'fn idle() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, 10) } }', [pressed('CGEventSourceSecondsSinceLastEventType')]],
+    ['the polled press clock under another link name', 'extern "C" {\n    #[link_name = "CGEventSourceSecondsSinceLastEventType"]\n    fn idle(state: i32, kind: u32) -> f64;\n}', [pressed('"CGEventSourceSecondsSinceLastEventType"')]],
+    ['the polled press clock in a test', '#[cfg(test)]\nmod tests { #[test] fn t() { let _ = unsafe { CGEventSourceSecondsSinceLastEventType(1, 1) }; } }', [pressed('CGEventSourceSecondsSinceLastEventType')]],
+    ['the HID idle registry key', 'fn idle() { let key = CFString::new("HIDIdleTime"); }', [pressed('"HIDIdleTime"')]],
+    ['an event tap made by hand', 'fn tap() { let port = unsafe { CGEventTapCreate(1, 0, 1, MASK, on_event, null_mut()) }; }', [pressed('CGEventTapCreate')]],
+    ['an event tap looked up by a C string', 'fn tap(h: *mut c_void) { let _ = unsafe { dlsym(h, c"CGEventTapCreate".as_ptr()) }; }', [pressed('"CGEventTapCreate"')]],
+    ['an event tap looked up by a NUL-ended byte string', 'fn tap(h: *mut c_void) { let _ = unsafe { dlsym(h, b"CGEventTapCreate\\0".as_ptr().cast()) }; }', [pressed('"CGEventTapCreate"')]],
+    ['the event tap type under an alias', 'use core_graphics::event::CGEventTap as Tap;\nfn tap() { let _ = Tap::new(); }', [pressed('CGEventTap')]],
+    ['a global monitor under an aliased class', 'use objc2_app_kit::NSEvent as Ev;\nfn watch(block: &Block) { let _ = Ev::addGlobalMonitorForEventsMatchingMask_handler(MASK, block); }', [pressed('addGlobalMonitorForEventsMatchingMask_handler')]],
+    ['a global monitor sent as a message', 'fn watch() { let _: Id = unsafe { msg_send![class!(NSEvent), addGlobalMonitorForEventsMatchingMask: MASK, handler: &*block] }; }', [pressed('addGlobalMonitorForEventsMatchingMask')]],
+    ['a global monitor selector', 'fn watch() { let _ = sel!(addGlobalMonitorForEventsMatchingMask:handler:); }', [pressed('addGlobalMonitorForEventsMatchingMask')]],
+    ['a global monitor selector registered from text', 'fn watch() { let _ = Sel::register(c"addGlobalMonitorForEventsMatchingMask:handler:"); }', [pressed('"addGlobalMonitorForEventsMatchingMask:handler:"')]],
+    ['a local monitor of presses', 'fn watch() { let _ = NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseDown, block); }', [pressed('addLocalMonitorForEventsMatchingMask_handler')]],
+    ['a wrapper that reuses the monitor name', 'fn addGlobalMonitorForEventsMatchingMask_handler(mask: u64) {}', [pressed('addGlobalMonitorForEventsMatchingMask_handler')]],
+    ['an HID manager value callback', 'fn listen() { unsafe { IOHIDManagerRegisterInputValueCallback(manager, Some(cb), ctx) }; }', [pressed('IOHIDManagerRegisterInputValueCallback')]],
+    ['a low-level hook through another crate path', 'fn hook() { unsafe { windows::Win32::UI::WindowsAndMessaging::SetWindowsHookExW(14, Some(on), None, 0) }; }', [pressed('SetWindowsHookExW')]],
+    ['a low-level hook through a glob import', 'use windows_sys::Win32::UI::WindowsAndMessaging::*;\nfn hook() { unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(on), 0 as _, 0) }; }', [pressed('SetWindowsHookExW'), pressed('WH_MOUSE_LL')]],
+    ['the shared hooks re-exported under a new name', 'pub use qol_platform::native::hooks::LowLevelHooks as Hooks;', [pressed('LowLevelHooks')]],
+    ['a raw input sink', 'fn sink() { unsafe { RegisterRawInputDevices(devices.as_ptr(), 1, size) }; }', [pressed('RegisterRawInputDevices')]],
+    ['XI2 raw presses selected by hand', 'fn select() { let mask = vec![XIEventMask::RAW_KEY_PRESS]; match event { Event::XinputRawButtonPress(_) => {} _ => {} } }', [pressed('RAW_KEY_PRESS'), pressed('XinputRawButtonPress')]],
+    ['an X record context', 'fn record(conn: &C) { conn.record_create_context(ctx, 0, &[], &[range]); }', [pressed('record_create_context')]],
     ['an activation and its retry in one function', 'fn front(app: Ax, id: u32) { set(app, cfstr(b"AXFrontmost")); spawn_reassert_driver(&STEPS, move |_| step(id)); }', [fronted('"AXFrontmost"'), outside('popup focus retry', 'spawn_reassert_driver')]],
 ];
 
@@ -1083,7 +1117,12 @@ const frontAllowed = [
     ['the owner self front', 'fn front() { let _ = qol_windowing::foreground::front_self(); }'],
     ['the popup focus owner', 'fn hold() { qol_gpui::popup_window::reassert_focus_until_held(TITLE); }'],
     ['the desktop owner', 'fn reveal(path: &Path) { let _ = qol_apps::desktop_integration::reveal_in_file_manager(path); }'],
-    ['the press clock owner', 'fn pressed(mark: &InputMark) -> bool { mark.presses().is_ok_and(|presses| presses.any()) }'],
+    ['the press mark', 'fn pressed(mark: &InputMark) -> bool { mark.presses().is_ok_and(|presses| presses.any()) }'],
+    ['the press feed', 'fn watch() -> Option<(PressSubscription, Receiver<PressEvent>)> { qol_platform::watch_presses().ok() }'],
+    ['a longer tap identifier', 'fn at() -> CGEventTapLocation { CGEventTapLocation::Session }'],
+    ['the polled clock named in prose', 'const WHY: &str = "CGEventSourceSecondsSinceLastEventType ticks every 500 ms";'],
+    ['an excepted hook file', 'fn arm() { let _ = LowLevelHooks::arm(on_key, on_mouse, MouseHook::Required); }', 'plugins/keyremap/src/platform/windows/hook.rs'],
+    ['an excepted pointer move monitor', 'fn watch() { let _ = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::MouseMoved, block); }', 'libs/gpui/src/popup_window/platform/macos.rs'],
 ];
 
 const frontOwned = [
@@ -1097,7 +1136,10 @@ const frontOwned = [
     ['the popup that retries its own focus', 'libs/gpui/src/popup_window/mod.rs', 'pub fn reassert_focus_until_held() { spawn_reassert_driver(); }'],
     ['the desktop owner', 'libs/apps/src/desktop_integration/platform/macos.rs', 'const OPENER: &str = "/usr/bin/open";'],
     ['the Explorer reveal', 'libs/apps/src/desktop_integration/platform/windows.rs', 'fn select(path: &str) -> String { format!("/select,{path}") }'],
-    ['the press clock owner', 'libs/platform/src/presses/platform/macos.rs', 'fn since(kind: u32) -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, kind) } }'],
+    ['the macOS press strategy', 'libs/platform/src/presses/platform/macos.rs', 'fn tap() { let port = unsafe { CGEventTapCreate(1, 0, 1, MASK, on_event, null_mut()) }; }'],
+    ['the Linux press strategy', 'libs/platform/src/presses/platform/linux.rs', 'fn select() { let mask = vec![XIEventMask::RAW_BUTTON_PRESS | XIEventMask::RAW_KEY_PRESS]; }'],
+    ['the Windows press strategy', 'libs/platform/src/presses/platform/windows.rs', 'fn arm() { let _ = LowLevelHooks::arm(on_key, on_mouse, MouseHook::Required); }'],
+    ['the Win32 hook primitive', 'libs/platform/src/native/platform/windows/hooks.rs', 'fn arm() { unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on), module, 0) }; }'],
 ];
 
 const frontUnseen = [
@@ -1107,14 +1149,18 @@ const frontUnseen = [
     ['the calling app activated through gpui', 'fn front(cx: &mut App) { cx.activate(true); }'],
     ['a client message that reuses an interned atom', 'fn front(conn: &C, root: u32, wid: u32, atoms: &Atoms) { let _ = conn.send_event(false, root, MASK, ClientMessageEvent::new(32, wid, atoms.active, [2, 0, 0, 0, 0])); }'],
     ['a terminal told to focus one of its windows', 'fn front(id: &str) { let _ = Command::new("kitty").args(["@", "focus-window", "--match", id]).status(); }'],
+    ['a tap symbol built from parts', 'fn tap() { let name = concat!("CGEventTap", "Create"); }'],
+    ['XI2 raw presses selected by their bits', 'fn select() { let mask = vec![XIEventMask::from(1u32 << 15)]; }'],
+    ['a re-exported hook alias used in another file', 'use super::reexport::Hooks;\nfn arm() { let _ = Hooks::arm(a, b, c); }'],
+    ['input devices read straight from evdev', 'fn open() { let _ = std::fs::File::open("/dev/input/event3"); }'],
 ];
 
 for (const [name, src, expected] of frontRefused) {
     test(`foreground refused: ${name}`, () => assert.deepEqual(front(src), expected));
 }
 
-for (const [name, src] of frontAllowed) {
-    test(`foreground allowed: ${name}`, () => assert.deepEqual(front(src), []));
+for (const [name, src, at] of frontAllowed) {
+    test(`foreground allowed: ${name}`, () => assert.deepEqual(front(src, at), []));
 }
 
 for (const [name, at, src] of frontOwned) {
