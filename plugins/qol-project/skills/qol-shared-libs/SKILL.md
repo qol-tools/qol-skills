@@ -35,7 +35,9 @@ Create or expand a shared capability when independent consumers need the same se
 
 Keep code plugin-local when it expresses one plugin's domain policy, transport protocol, UI composition, or lifecycle. A dependency used by one plugin also remains in that plugin unless the capability boundary itself belongs in shared code.
 
-Focus hand-offs between windows (give focus back, activate and reassert) are focus machines in `qol_windowing::focus`, performed by each backend's `FocusOps`; `qol-desktop-sim` is the test-only desktop that runs them under every order of events (`qol-tray:qol-apps-testing`, desktop-sim.md). A new hand-off is a new machine there, not X11 calls in a plugin: qac's `focus requests` owner rule refuses `set_input_focus` outside a `FocusOps::perform`.
+Bringing a window or app that is not ours to the front has one owner, `qol_windowing::foreground`: a plugin requests it and never types an activation call, and qac's `window foreground` owner entries refuse the tokens outside it (`qol-langs:macos-window-activation`, which also covers Linux and Windows). Opening and revealing files goes through `qol_apps::desktop_integration`, whose reveal asks that owner to follow the file manager to the front.
+
+Focus hand-offs between windows (give focus back, pursue a window until it is in front) are focus machines in `qol_windowing::focus`, performed by each backend's `FocusOps`; `qol-desktop-sim` is the test-only desktop that runs them under every order of events (`qol-tray:qol-apps-testing`, desktop-sim.md). A new hand-off is a new machine there, not X11 calls in a plugin: qac's `focus requests` owner rule refuses `set_input_focus` outside a `FocusOps::perform`.
 
 If no owner exists, name the capability and its expected consumers before creating a crate. Follow `standards-evolution` when the placement rule changes workspace policy.
 
