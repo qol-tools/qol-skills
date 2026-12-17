@@ -33,7 +33,7 @@ An activation that keeps re-asserting after its target is in front fights the us
 | `TargetGone` | the target was on screen and no longer is |
 | `Yielded(press)` | the user chose elsewhere (below) |
 | `Settled` | the target is in front once the undo window has passed, or at the first look that sees it in front where presses cannot be read |
-| `Lost(rival)` | the target was in front and lost it twice, to a third app or after the undo window |
+| `Lost(rival)` | the target was in front and lost it twice, to a third app or after the undo window; or lost it once to a third app where key presses cannot be heard |
 | `NeverAppeared` | a followed target did not show up within `patience` |
 | `Unwatched` | the strategy cannot look, or the looks ran out right after an assert |
 | `Refused(..)` | no such target, the platform lacks the means, the process is not trusted, or the assert failed |
@@ -64,6 +64,8 @@ How the macOS strategy reads them (`libs/platform/src/presses/platform/macos.rs`
 - key auto-repeat (`kCGKeyboardEventAutorepeat`) is not a press.
 
 A mark taken before the observer was live, or after it was refused, reads `PressClockUnreadable`, and the machine settles at the first look that sees the target in front, as it does where presses cannot be read.
+
+Without key access the tap hears pointer presses only, and `Presses::key` is `Err(PressClockUnreadable)`, never `Ok(None)`: "no key was pressed" would be a guess, and a keyboard switch to a third app would then read as an app stealing the front and be asserted over (qol-code-review on PR #731). Pointer presses still yield and the undo window still holds; a third app in front after the target was is taken as the user's choice and ends `Lost(Third)` at once. A followed target that has not shown up yet cannot see typing, so it is still asserted when it shows up behind. `Presses::any()` counts only presses it heard. Key access is read once, when the tap is made, so a grant takes effect at the next start of the process.
 
 ## The core gotcha: `activate(.ignoringOtherApps)` is inert on macOS 14+
 
