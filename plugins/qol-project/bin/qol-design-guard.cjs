@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const serde = require('./rust-serde.cjs');
+const wheel = require('./wheel-steps.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -617,7 +618,7 @@ function settingsPageRules(relative, body, add) {
     if (!relative.startsWith(SETTINGS_PAGES) || !/impl CustomSettingsBreadcrumbs for/.test(body)) return;
     const page = (what, use) => add('settings-page', 0, what, use);
     if (!body.includes('settings_list()')) {
-        page('lays its rows out without settings_list()', 'settings_page().child(settings_list()) windowed by ScrollList::visible_range and closed by kit.scroll_cue(id, ScrollSource::window(..), ground)');
+        page('lays its rows out without settings_list()', 'settings_page().child(SelectionScroll::scroller(id, settings_list(), settings_rows(), rows, ground)), with SelectionScroll::reveal(index) when a key moves the selection');
     }
     if (!body.includes('SettingsGroupHeader::new(')) {
         page('has no group headers', 'SettingsGroupHeader::new(title, Some(colophon), kit).current(..) over each group of rows (R8: the masthead and its colophon)');
@@ -718,6 +719,7 @@ function rustViolations(relative, content, root) {
     factRules(relative, body, add);
     settingsPageRules(relative, body, add);
     sliderRules(relative, content, add);
+    for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }
 

@@ -39,6 +39,28 @@ system packages GPUI needs are the ones CI installs in
   `qol_gpui::scroll_list::SelectionScroll`; the scroll cue and bar are
   `kit.scroll_cue` (`qol-project:qol-gpui-theme`, component register).
   Keyboard navigation is an `on_key_down` handler on the focused view.
+- Scrolling moves the content with the fingers and never moves the
+  selection; the arrow keys move the selection and the view follows. Build a
+  list with `SelectionScroll::scroller(id, frame, list, rows, ground)`: it
+  renders every row as a child of a tracked `overflow_y_scroll` list inside
+  `frame` and adds the scroll cue, so gpui scrolls by the pixel. A key that
+  moves the selection calls `SelectionScroll::reveal(index)`; a new list
+  calls `rewind()`. A settings page passes `settings_list()` as the frame and
+  `settings_rows()` as the list. Never turn a `ScrollWheelEvent` into row or
+  selection steps (`wheel_rows`, `wheel_by`, `scroll_by`, a rounded or
+  sign-tested delta): a trackpad sends deltas smaller than a row, so the list
+  sits still, then the selection jumps and the page snaps.
+- `qac` rule `wheel-steps` (`plugins/qol-project/bin/wheel-steps.cjs`, run by
+  the design guard) denies that outside `libs/gpui/src/scroll_list.rs`. It
+  follows the delta through locals, through helpers in the same file and in
+  other files of the same crate, and through `cx.listener(Self::name)`. A
+  wheel that changes a stepped value (zoom, resize, the next picture, the
+  launcher flow trail's focus) accumulates notches with
+  `scroll_list::accumulate_steps` and is listed with its reason in `CONTROLS`
+  in that file. Residuals: helpers in another crate, a delta stored in a field
+  and read on a later frame, and calls deeper than four levels are not
+  followed. The launcher results stage still windows by whole rows and is
+  reported until it moves to a virtualized native scroller.
 - A view that takes focus owns its `FocusHandle`, implements `Focusable`, and
   calls `.track_focus(&self.focus_handle)` on its root element (Low-Level
   Patterns below).

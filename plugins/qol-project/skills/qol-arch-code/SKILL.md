@@ -786,8 +786,7 @@ The settings page shape, derived from the core tool pages. A file
 under `apps/tray/src/settings_surface/` that implements `CustomSettingsBreadcrumbs`
 must:
 
-- lay its rows out in `settings_list()`, windowed by `visible_range` and closed by `kit.scroll_cue(id, ScrollSource::window(..), ground)`;
-- size that window to the page, never a fixed row count: put `ListHeight::recorder(cx.weak_entity())` in the list and call `ScrollList::fit_to(&height, rows, SETTINGS_LIST_GAP, row_height)` in `render`, giving headers `SettingsGroupHeader::height_with_detail()` (theme guard `every_settings_page_list_fills_the_page_height`; a fixed 9-row Hotkeys page left a tall window empty);
+- lay every row out through `SelectionScroll::scroller(id, settings_list(), settings_rows(), rows, ground)`, which fills the page height and scrolls by the pixel; arrow keys move the selection and call `SelectionScroll::reveal(index)`, and the wheel never moves it (rule `wheel-steps`, "Lists, focus and resizing" in `qol-langs:gpui-conventions`; theme guard `every_settings_page_list_scrolls_natively_in_the_page_height` refuses a `visible_range` window);
 - group rows under `SettingsGroupHeader::new(title, Some(colophon), kit)`;
 - put values on the right in `settings_value_group()` (`settings_value_text`), and end each row the way "Row endings" in `qol-gpui-theme` says, never in a button (`settings_action_affordance` is retired);
 - name its keys in `settings_hints` with `SettingsHint::new(Key::…, label)`;
