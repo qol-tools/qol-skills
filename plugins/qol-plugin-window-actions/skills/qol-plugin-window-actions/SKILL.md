@@ -188,8 +188,8 @@ calls stay where they are under `allow` rows of the foreground owner entries:
 on macOS in `src/platform/macos/app_front.rs`, which holds nothing else, and
 on Linux the `wmctrl` call in `src/platform/linux/system.rs`. A new
 activation typed anywhere else in the plugin is refused. The minimize hold
-reads the user's presses through `qol_platform::InputMark`, the press clock
-the foreground owner uses.
+reads the user's presses through `qol_platform::InputMark`, the live press
+observer the foreground owner uses.
 
 ## Validate changes
 
