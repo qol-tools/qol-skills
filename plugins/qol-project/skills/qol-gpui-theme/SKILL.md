@@ -695,11 +695,17 @@ for ↵, drawn as a tag, with the spinner beside it while the action runs.
 - A status field (`type = "status"`) lists its normal values in
   `hide_values`, so its row shows only while something needs the user. It
   takes no ↵.
-- A number with a `min` and a `max` names a slider variant (`slider`,
-  `wide_slider` or `level_slider`), on a field and on a list item's
-  `row_controls` entry alike, so every bounded number drags, types and steps
-  the same way. A hidden field is exempt. The contract lint rule
-  `numberSlider` denies a bounded number without one.
+- A number with a `min` and a `max` is the one slider, `variant = "slider"`,
+  on a field and on a list item's `row_controls` entry alike, so every bounded
+  number drags, types and steps the same way. A hidden field is exempt. The
+  contract lint rule `numberSlider` denies a bounded number without it.
+- A slider never forks into a look of its own. Context changes it only through
+  a flavor (`SliderFlavor` in `settings_panel/components/number_field.rs`):
+  `level_query` and `level_value_from` on a slider light a live level inside
+  its range fill, green, then yellow past 70 percent and red past 90. A new
+  context gets a new flavor, never a new variant. The retired `wide_slider`
+  and `level_slider` fail config validation, and the contract lint rule
+  `retiredSlider` denies them.
 - `qol_gpui::ActionMark` names the marks the kit draws. Reveal and copy belong
   to launcher and screenshot actions, never to a settings row.
 - Enforced by the design guard rule `ending` (`qac lint`): no file in the

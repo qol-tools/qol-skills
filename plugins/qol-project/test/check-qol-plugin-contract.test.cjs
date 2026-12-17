@@ -697,14 +697,24 @@ test('a number with a min and a max is denied until it names a slider variant', 
     const bare = `${CONFIG}${level}min = 0\nmax = 10\n`;
     const reason = denial(write(repo, 'plugins/demo/qol-config.toml', bare));
     assert.match(reason, /Bounded number is not a slider: \[field\.level\] is a number with a min and a max but no slider variant/);
-    assert.match(reason, /add variant = "slider", "wide_slider" or "level_slider"/);
+    assert.match(reason, /add variant = "slider", so the number drags/);
     denial(write(repo, 'plugins/demo/qol-config.toml', `${bare}variant = "danger"\n`));
-    for (const variant of ['slider', 'wide_slider', 'level_slider']) {
-        allowed(write(repo, 'plugins/demo/qol-config.toml', `${bare}variant = "${variant}"\n`));
-    }
+    allowed(write(repo, 'plugins/demo/qol-config.toml', `${bare}variant = "slider"\n`));
     allowed(write(repo, 'plugins/demo/qol-config.toml', `${bare}hidden = true\n`));
     allowed(write(repo, 'plugins/demo/qol-config.toml', `${CONFIG}${level}min = 0\n`));
     allowed(write(repo, 'plugins/demo/qol-config.toml', `${CONFIG}${level}`));
+});
+
+test('the retired wide and level sliders are denied for the one slider', () => {
+    const repo = fixture();
+    const level = '\n[field.level]\ntype = "number"\nlabel = "Level"\nactive_query = "status"\nmin = 0\nmax = 10\n';
+    for (const variant of ['wide_slider', 'level_slider']) {
+        const reason = denial(write(repo, 'plugins/demo/qol-config.toml', `${CONFIG}${level}variant = "${variant}"\n`));
+        assert.match(reason, new RegExp(`Slider variant is retired: \\[field\\.level\\] uses the retired variant "${variant}" instead of the one slider`));
+        assert.match(reason, /use variant = "slider", the one slider; a live level is a flavor of it/);
+        assert.doesNotMatch(reason, /Bounded number is not a slider/);
+    }
+    allowed(write(repo, 'plugins/demo/qol-config.toml', `${CONFIG}${level}variant = "slider"\n`));
 });
 
 test('a status map key the plugin never emits is denied, while emitted and boolean keys pass', () => {

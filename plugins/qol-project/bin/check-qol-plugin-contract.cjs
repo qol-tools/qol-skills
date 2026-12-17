@@ -33,7 +33,8 @@ const CANDIDATE_PATH = /[\\/]plugins[\\/][^\\/]+[\\/](?:plugin\.toml|qol-config\
 const SKILL = 'qol-tray:qol-tray-core, "Contracts are honoured to the letter"';
 const PLATFORM_OS = new Set(['linux', 'macos', 'windows']);
 const BOOLEAN_STATES = new Set(['true', 'false']);
-const SLIDER_VARIANTS = new Set(['slider', 'wide_slider', 'level_slider']);
+const SLIDER_VARIANT = 'slider';
+const RETIRED_SLIDERS = new Set(['wide_slider', 'level_slider']);
 const TEXT_KEY = /^(?:label|title|description|placeholder|subtitle|detail|hint|tooltip|message|summary|note|button|name)$|_(?:label|labels|title|description|subtitle|detail|hint|tooltip|message|text|note)$/;
 const RESTART_VERB = '(?:restart|relaunch|reopen|re-open|reload|reboot|quit and reopen|log out and back in)';
 const TAKES_EFFECT = '\\b(?:appl(?:y|ies|ied)|take effect|takes effect|go into effect|goes into effect|picks? (?:it|them|this|that|the changes?) up)\\b';
@@ -74,7 +75,8 @@ const RULES = {
     redundantHeader: ['Settings header repeats its only row', 'give the section a label that differs from its only field label, or add a second field'],
     statusValue: ['Status value is never emitted', 'emit the state from the plugin or delete it from the map'],
     statusQuiet: ['Status row shows while all is well', 'list the normal states in hide_values, so the row shows only while something needs the user'],
-    numberSlider: ['Bounded number is not a slider', 'add variant = "slider", "wide_slider" or "level_slider", so the number drags, types and steps like every other bounded number in settings'],
+    numberSlider: ['Bounded number is not a slider', 'add variant = "slider", so the number drags, types and steps like every other bounded number in settings'],
+    retiredSlider: ['Slider variant is retired', 'use variant = "slider", the one slider; a live level is a flavor of it, given by level_query and level_value_from on the same field'],
     platformScope: ['Setting is read on one OS only', 'add platforms = [...] naming the OSes whose code reads it, or read it on the others'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
     unhandled: ['Runtime entry is never handled', "handle the id in the plugin's dispatch before declaring it, or delete it from qol-runtime.toml"],
@@ -741,22 +743,29 @@ function quietFindings(doc, fields) {
 }
 
 function plainBoundedNumber(entry, kindKey) {
-    return isTable(entry) && entry[kindKey] === 'number' && typeof entry.min === 'number' && typeof entry.max === 'number' && !SLIDER_VARIANTS.has(entry.variant);
+    return isTable(entry) && entry[kindKey] === 'number' && typeof entry.min === 'number' && typeof entry.max === 'number' && entry.variant !== SLIDER_VARIANT && !RETIRED_SLIDERS.has(entry.variant);
 }
 
 function sliderFindings(doc, fields) {
     const out = [];
     for (const [id, field] of Object.entries(fields)) {
         if (!isTable(field)) continue;
+        if (RETIRED_SLIDERS.has(field.variant)) {
+            out.push(finding(doc.file, toml.keyLine(doc.lines, fields, id), 'retiredSlider', id, `[field.${id}] uses the retired variant "${field.variant}" instead of the one slider`));
+        }
         if (field.hidden !== true && plainBoundedNumber(field, 'type')) {
             out.push(finding(doc.file, toml.keyLine(doc.lines, fields, id), 'numberSlider', id, `[field.${id}] is a number with a min and a max but no slider variant, so it shows as a bare number well`));
         }
         const controls = Array.isArray(field.row_controls) ? field.row_controls : [];
         controls.forEach((control, index) => {
+            const name = isTable(control) && typeof control.label === 'string' ? control.label : String(index);
+            const line = () => toml.keyLine(doc.lines, control, 'control') || toml.keyLine(doc.lines, fields, id);
+            if (isTable(control) && RETIRED_SLIDERS.has(control.variant)) {
+                out.push(finding(doc.file, line(), 'retiredSlider', `${id}:control:${name}`, `[[field.${id}.row_controls]] "${name}" uses the retired variant "${control.variant}" instead of the one slider`));
+                return;
+            }
             if (!plainBoundedNumber(control, 'control')) return;
-            const name = typeof control.label === 'string' ? control.label : String(index);
-            const line = toml.keyLine(doc.lines, control, 'control') || toml.keyLine(doc.lines, fields, id);
-            out.push(finding(doc.file, line, 'numberSlider', `${id}:control:${name}`, `[[field.${id}.row_controls]] "${name}" is a number with a min and a max but no slider variant, so it shows as a bare number well`));
+            out.push(finding(doc.file, line(), 'numberSlider', `${id}:control:${name}`, `[[field.${id}.row_controls]] "${name}" is a number with a min and a max but no slider variant, so it shows as a bare number well`));
         });
     }
     return out;
