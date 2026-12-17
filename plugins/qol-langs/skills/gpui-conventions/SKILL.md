@@ -312,7 +312,7 @@ The `.hover(|h| ...)` closure on elements does not pass a `Div`, it passes a bla
 
 If you launch a popup window and it doesn't immediately receive input (you have to click it first), ensure you are calling BOTH `window.focus(handle)` AND `window.activate_window()` when opening it. `activate_window` tells the GPUI platform layer to physically raise and steal focus from the compositor.
 
-This is about your OWN window. To foreground ANOTHER app's window on macOS (alt-tab/window-actions), `window.activate_window()` does not apply; see the `macos-window-activation` skill (SkyLight, AXRaise).
+This is about your OWN window. To bring ANOTHER app's window or app to the front (an alt-tab pick, a reveal, a restore), `window.activate_window()` does not apply: request it from `qol_windowing::foreground`, on every OS (the `macos-window-activation` skill). A popup's own focus stays in gpui, with two calls into that owner: `front_self()` to front our own process on macOS, and `hand_front_back(pid, ..)` when a popup closes without a pick and gives the front back to the app it took it from.
 
 ### Shared image / atlas refcount lifecycle (Metal backend)
 

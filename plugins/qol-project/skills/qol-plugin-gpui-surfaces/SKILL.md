@@ -399,6 +399,13 @@ selects) are documented in `qol-project:qol-shared-libs`.
   fixed size) while the window is still hidden. Calling
   `configure_overlay_window` directly bypasses the reveal gate and the
   kind-aware focus reassert; CLI Sessions is the reference consumer.
+- **A popup retries its own focus only.** `reassert_focus_until_held` and the
+  retry driver under it (`spawn_reassert_driver`) keep polling after the popup
+  holds focus, which is what a popup that must keep focus needs and what a
+  window of another app must never get: the user may leave it. Bringing
+  another app's window to the front is `qol_windowing::foreground`
+  (`qol-langs:macos-window-activation`), and qac's `popup focus retry` owner
+  entry refuses the driver outside `libs/gpui`.
 - **Window dismissals are deferred.** `SurfaceDismisser::dismiss` runs via
   `cx.defer`, because a re-entrant `WindowHandle::update` fails silently
   (`qol-langs:gpui-conventions`, gotchas). Destructive dismissals are one-shot. Retained

@@ -369,9 +369,10 @@ function textViolations(relative, content, owner) {
         if (owner.allow.includes(`${relative}\0${text}`)) return;
         found.push({ line, what: `${owner.concept} outside its owner: ${shown}`, use: owner.use });
     };
-    const ownedText = literal => owner.texts.has(literal.value) || prefixes.some(prefix => literal.value.startsWith(prefix));
+    const symbol = literal => literal.value.replace(/\0$/, '');
+    const ownedText = literal => owner.texts.has(symbol(literal)) || prefixes.some(prefix => symbol(literal).startsWith(prefix));
     for (const literal of strings) {
-        if (ownedText(literal)) add(literal.line, JSON.stringify(literal.value), literal.value);
+        if (ownedText(literal)) add(literal.line, JSON.stringify(symbol(literal)), symbol(literal));
     }
     for (const item of owner.paths) {
         for (const match of code.matchAll(pathPattern(item))) add(lineAt(code, match.index), item, item);

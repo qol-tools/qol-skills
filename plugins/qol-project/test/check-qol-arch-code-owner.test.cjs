@@ -964,3 +964,316 @@ test('action marks: the retired definition and its existing callers pass', () =>
     assert.equal(write(file, BUTTON + 'fn other() {}\n').exitCode, 0);
     assert.equal(write(file, BUTTON + BUTTON.replace('fn row', 'fn second')).exitCode, 2);
 });
+
+const FRONT_RULES = {
+    'window foreground': {
+        owner: [
+            'libs/windowing/src/foreground/',
+            'libs/windowing/src/platform/windows/',
+            'libs/windowing/src/platform/linux/active_window.rs',
+        ],
+        use: 'qol_windowing::foreground::request',
+        texts: ['AXFrontmost', 'AXRaise', '_SLPSSetFrontProcessWithOptions', 'SLPSPostEventRecordTo', '_NET_ACTIVE_WINDOW'],
+        paths: [
+            'SetForegroundWindow', 'BringWindowToTop', 'AttachThreadInput', 'GetProcessForPID',
+            'activateWithOptions', 'raise_to_foreground', 'post_activation_request', 'hand_front_back',
+        ],
+        allow: [
+            { path: 'libs/gpui/src/popup_window/platform/macos.rs', text: 'hand_front_back', why: 'a popup that closes without a pick hands the front back' },
+            { path: 'libs/gpui/src/popup_window/platform/linux.rs', text: 'post_activation_request', why: 'a popup activates its own window' },
+            { path: 'libs/gpui/src/popup_window/platform/windows.rs', text: 'raise_to_foreground', why: 'a popup raises its own window' },
+            { path: 'plugins/window-actions/src/platform/macos/app_front.rs', text: 'AXFrontmost', why: 'a restore fronts the app before it moves its window' },
+        ],
+    },
+    'foreground by other means': {
+        owner: 'tools/cli/src/commands/emu/',
+        use: 'qol_windowing::foreground::request, the one way qol brings a window or app to the front',
+        texts: ['windowactivate', 'windowfocus', 'windowraise', '-ia', 'activateWithOptions:', 'activateIgnoringOtherApps:', 'activateFromApplication:options:'],
+        paths: [
+            'SwitchToThisWindow', 'SetActiveWindow', 'activateIgnoringOtherApps', 'activateFromApplication',
+            'activateFromApplication_options', 'kAXFrontmostAttribute', 'kAXRaiseAction',
+        ],
+        allow: [
+            { path: 'plugins/window-actions/src/platform/linux/system.rs', text: '-ia', why: 'activates the window a restore just brought back' },
+        ],
+    },
+    'popup focus retry': {
+        owner: ['libs/gpui/src/platform/', 'libs/gpui/src/popup_window/'],
+        use: 'qol_gpui::popup_window::reassert_focus_until_held for a popup, qol_windowing::foreground::request for another app',
+        paths: ['spawn_reassert_driver'],
+        allow: [
+            { path: 'plugins/launcher/src/ui/platform/linux.rs', text: 'spawn_reassert_driver', why: 'retries the launcher input hold' },
+        ],
+    },
+    'desktop opener': {
+        owner: 'libs/apps/src/desktop_integration/',
+        use: 'qol_apps::desktop_integration',
+        texts: ['/usr/bin/open'],
+        prefixes: ['/select,'],
+        allow: [],
+    },
+    'input presses': {
+        owner: ['libs/platform/src/presses/', 'libs/platform/src/native/platform/windows/hooks.rs'],
+        use: 'qol_platform::watch_presses or InputMark',
+        texts: [
+            'CGEventTapCreate', 'CGEventSourceSecondsSinceLastEventType', 'HIDIdleTime',
+            'addGlobalMonitorForEventsMatchingMask:handler:', 'SetWindowsHookExW',
+        ],
+        paths: [
+            'CGEventTapCreate', 'CGEventTap', 'CGEventSourceSecondsSinceLastEventType',
+            'IOHIDManagerRegisterInputValueCallback', 'addGlobalMonitorForEventsMatchingMask',
+            'addGlobalMonitorForEventsMatchingMask_handler', 'addLocalMonitorForEventsMatchingMask_handler',
+            'SetWindowsHookExW', 'WH_MOUSE_LL', 'WH_KEYBOARD_LL', 'LowLevelHooks', 'RegisterRawInputDevices',
+            'RAW_BUTTON_PRESS', 'RAW_KEY_PRESS', 'XinputRawButtonPress', 'XinputRawKeyPress', 'record_create_context',
+        ],
+        allow: [
+            { path: 'plugins/keyremap/src/platform/windows/hook.rs', text: 'LowLevelHooks', why: 'rewrites key events, which a listener cannot do' },
+            { path: 'libs/gpui/src/popup_window/platform/macos.rs', text: 'addGlobalMonitorForEventsMatchingMask_handler', why: 'pointer moves only' },
+        ],
+    },
+};
+
+function frontRepo() {
+    const root = repo({ rulebook: false });
+    place(root, '.qac/owners.json', JSON.stringify(FRONT_RULES));
+    return root;
+}
+
+const BY_HAND = 'plugins/demo/src/front.rs';
+let frontRoot = null;
+
+function front(src, at = BY_HAND) {
+    frontRoot ??= frontRepo();
+    return ownerViolations(at, src, null, loadEntryOwners(frontRoot), path.join(frontRoot, at)).map(violation => violation.what);
+}
+
+const outside = (concept, shown) => `${concept} outside its owner: ${shown}`;
+const fronted = shown => outside('window foreground', shown);
+const otherMeans = shown => outside('foreground by other means', shown);
+const pressed = shown => outside('input presses', shown);
+
+const frontRefused = [
+    ['the frontmost attribute as a byte string', 'fn front(app: Ax) { set(app, cfstr(b"AXFrontmost")); }', [fronted('"AXFrontmost"')]],
+    ['the frontmost attribute as a C string', 'fn front(app: Ax) { set(app, c"AXFrontmost".as_ptr()); }', [fronted('"AXFrontmost"')]],
+    ['the raise action', 'fn raise(window: Ax) { perform(window, cfstr(b"AXRaise")); }', [fronted('"AXRaise"')]],
+    ['a private front-process symbol looked up by name', 'fn load(h: *mut c_void) { let _ = dlsym(h, c"_SLPSSetFrontProcessWithOptions".as_ptr()); }', [fronted('"_SLPSSetFrontProcessWithOptions"')]],
+    ['the key-window record symbol', 'fn load(h: *mut c_void) { let _ = dlsym(h, c"SLPSPostEventRecordTo".as_ptr()); }', [fronted('"SLPSPostEventRecordTo"')]],
+    ['the process serial lookup', 'fn serial(pid: i32, psn: &mut Psn) { unsafe { GetProcessForPID(pid, psn); } }', [fronted('GetProcessForPID')]],
+    ['the Win32 call', 'fn front(hwnd: HWND) { unsafe { SetForegroundWindow(hwnd); } }', [fronted('SetForegroundWindow')]],
+    ['a brace import of the Win32 call', 'use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};', [fronted('SetForegroundWindow')]],
+    ['the thread input attach', 'fn join(ours: u32, theirs: u32) { unsafe { AttachThreadInput(ours, theirs, 1); } }', [fronted('AttachThreadInput')]],
+    ['the Win32 raise to the top', 'fn top(hwnd: HWND) { unsafe { BringWindowToTop(hwnd); } }', [fronted('BringWindowToTop')]],
+    ['the activation atom', 'fn atom(conn: &C) -> Option<u32> { intern(conn, b"_NET_ACTIVE_WINDOW") }', [fronted('"_NET_ACTIVE_WINDOW"')]],
+    ['an AppKit activation message', 'fn front(app: &NSRunningApplication) { let _: bool = unsafe { msg_send![app, activateWithOptions: 2usize] }; }', [fronted('activateWithOptions')]],
+    ['the Win32 raise of the windowing crate', 'fn front(window: Window) { window.raise_to_foreground(); }', [fronted('raise_to_foreground')]],
+    ['the raise under a new name', 'use qol_windowing::platform::windows::Window;\nconst FRONT: fn(Window) -> bool = Window::raise_to_foreground;', [fronted('raise_to_foreground')]],
+    ['the X11 activation request', 'fn front(active: ActiveWindow, conn: &C, root: u32, wid: u32) { active.post_activation_request(conn, root, wid, 0); }', [fronted('post_activation_request')]],
+    ['the hand-back of a closing popup', 'fn back(pid: u32) { qol_windowing::foreground::hand_front_back(pid, |_: &Event| {}); }', [fronted('hand_front_back')]],
+    ['wmctrl activation', 'fn front(id: &str) { let _ = Command::new("wmctrl").args(["-ia", id]).status(); }', [otherMeans('"-ia"')]],
+    ['xdotool activation', 'fn front(id: &str) { let _ = Command::new("xdotool").args(["windowactivate", id]).status(); }', [otherMeans('"windowactivate"')]],
+    ['xdotool focus and raise', 'const STEPS: [&str; 2] = ["windowfocus", "windowraise"];', [otherMeans('"windowfocus"'), otherMeans('"windowraise"')]],
+    ['a deprecated AppKit activation', 'fn front(app: &NSApplication) { app.activateIgnoringOtherApps(true); }', [otherMeans('activateIgnoringOtherApps')]],
+    ['the cooperative AppKit activation', 'fn front(app: &NSRunningApplication, from: &NSRunningApplication) { app.activateFromApplication_options(from, OPTIONS); }', [otherMeans('activateFromApplication_options')]],
+    ['an AppKit selector typed as text', 'fn front(app: Id) { send(app, sel(c"activateWithOptions:"), 2); }', [otherMeans('"activateWithOptions:"')]],
+    ['the Win32 switch call', 'fn front(hwnd: HWND) { unsafe { SwitchToThisWindow(hwnd, 1); } }', [otherMeans('SwitchToThisWindow')]],
+    ['the Win32 active window setter', 'fn front(hwnd: HWND) { unsafe { SetActiveWindow(hwnd); } }', [otherMeans('SetActiveWindow')]],
+    ['the accessibility constant names', 'fn front(app: Ax) { set(app, kAXFrontmostAttribute); perform(app, kAXRaiseAction); }', [otherMeans('kAXFrontmostAttribute'), otherMeans('kAXRaiseAction')]],
+    ['the retry driver of a popup', 'fn front(id: u32) { qol_gpui::platform::spawn_reassert_driver(&STEPS, move |_| step(id)); }', [outside('popup focus retry', 'spawn_reassert_driver')]],
+    ['a reveal launched by hand', 'fn reveal(path: &Path) { let _ = Command::new("/usr/bin/open").arg("-R").arg(path).spawn(); }', [outside('desktop opener', '"/usr/bin/open"')]],
+    ['an Explorer select argument', 'fn select(path: &str) -> String { format!("/select,{path}") }', [outside('desktop opener', '"/select,{path}"')]],
+    ['the polled press clock read by hand', 'fn idle() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, 10) } }', [pressed('CGEventSourceSecondsSinceLastEventType')]],
+    ['the polled press clock under another link name', 'extern "C" {\n    #[link_name = "CGEventSourceSecondsSinceLastEventType"]\n    fn idle(state: i32, kind: u32) -> f64;\n}', [pressed('"CGEventSourceSecondsSinceLastEventType"')]],
+    ['the polled press clock in a test', '#[cfg(test)]\nmod tests { #[test] fn t() { let _ = unsafe { CGEventSourceSecondsSinceLastEventType(1, 1) }; } }', [pressed('CGEventSourceSecondsSinceLastEventType')]],
+    ['the HID idle registry key', 'fn idle() { let key = CFString::new("HIDIdleTime"); }', [pressed('"HIDIdleTime"')]],
+    ['an event tap made by hand', 'fn tap() { let port = unsafe { CGEventTapCreate(1, 0, 1, MASK, on_event, null_mut()) }; }', [pressed('CGEventTapCreate')]],
+    ['an event tap looked up by a C string', 'fn tap(h: *mut c_void) { let _ = unsafe { dlsym(h, c"CGEventTapCreate".as_ptr()) }; }', [pressed('"CGEventTapCreate"')]],
+    ['an event tap looked up by a NUL-ended byte string', 'fn tap(h: *mut c_void) { let _ = unsafe { dlsym(h, b"CGEventTapCreate\\0".as_ptr().cast()) }; }', [pressed('"CGEventTapCreate"')]],
+    ['the event tap type under an alias', 'use core_graphics::event::CGEventTap as Tap;\nfn tap() { let _ = Tap::new(); }', [pressed('CGEventTap')]],
+    ['a global monitor under an aliased class', 'use objc2_app_kit::NSEvent as Ev;\nfn watch(block: &Block) { let _ = Ev::addGlobalMonitorForEventsMatchingMask_handler(MASK, block); }', [pressed('addGlobalMonitorForEventsMatchingMask_handler')]],
+    ['a global monitor sent as a message', 'fn watch() { let _: Id = unsafe { msg_send![class!(NSEvent), addGlobalMonitorForEventsMatchingMask: MASK, handler: &*block] }; }', [pressed('addGlobalMonitorForEventsMatchingMask')]],
+    ['a global monitor selector', 'fn watch() { let _ = sel!(addGlobalMonitorForEventsMatchingMask:handler:); }', [pressed('addGlobalMonitorForEventsMatchingMask')]],
+    ['a global monitor selector registered from text', 'fn watch() { let _ = Sel::register(c"addGlobalMonitorForEventsMatchingMask:handler:"); }', [pressed('"addGlobalMonitorForEventsMatchingMask:handler:"')]],
+    ['a local monitor of presses', 'fn watch() { let _ = NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseDown, block); }', [pressed('addLocalMonitorForEventsMatchingMask_handler')]],
+    ['a wrapper that reuses the monitor name', 'fn addGlobalMonitorForEventsMatchingMask_handler(mask: u64) {}', [pressed('addGlobalMonitorForEventsMatchingMask_handler')]],
+    ['an HID manager value callback', 'fn listen() { unsafe { IOHIDManagerRegisterInputValueCallback(manager, Some(cb), ctx) }; }', [pressed('IOHIDManagerRegisterInputValueCallback')]],
+    ['a low-level hook through another crate path', 'fn hook() { unsafe { windows::Win32::UI::WindowsAndMessaging::SetWindowsHookExW(14, Some(on), None, 0) }; }', [pressed('SetWindowsHookExW')]],
+    ['a low-level hook through a glob import', 'use windows_sys::Win32::UI::WindowsAndMessaging::*;\nfn hook() { unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(on), 0 as _, 0) }; }', [pressed('SetWindowsHookExW'), pressed('WH_MOUSE_LL')]],
+    ['the shared hooks re-exported under a new name', 'pub use qol_platform::native::hooks::LowLevelHooks as Hooks;', [pressed('LowLevelHooks')]],
+    ['a raw input sink', 'fn sink() { unsafe { RegisterRawInputDevices(devices.as_ptr(), 1, size) }; }', [pressed('RegisterRawInputDevices')]],
+    ['XI2 raw presses selected by hand', 'fn select() { let mask = vec![XIEventMask::RAW_KEY_PRESS]; match event { Event::XinputRawButtonPress(_) => {} _ => {} } }', [pressed('RAW_KEY_PRESS'), pressed('XinputRawButtonPress')]],
+    ['an X record context', 'fn record(conn: &C) { conn.record_create_context(ctx, 0, &[], &[range]); }', [pressed('record_create_context')]],
+    ['an activation and its retry in one function', 'fn front(app: Ax, id: u32) { set(app, cfstr(b"AXFrontmost")); spawn_reassert_driver(&STEPS, move |_| step(id)); }', [fronted('"AXFrontmost"'), outside('popup focus retry', 'spawn_reassert_driver')]],
+];
+
+const frontAllowed = [
+    ['the permission a tray grants a plugin', 'fn allow(pid: u32) { unsafe { AllowSetForegroundWindow(pid); } }'],
+    ['a longer identifier', 'fn front(hwnd: HWND) { unsafe { SetForegroundWindowEx(hwnd); } }'],
+    ['reading which window is in front', 'fn front() -> HWND { unsafe { GetForegroundWindow() } }'],
+    ['a comment', '// was AXFrontmost through SetForegroundWindow(hwnd) and wmctrl -ia\nfn f() {}'],
+    ['a token inside a longer string', 'const S: &str = "AXFrontmost was refused"; const T: &str = "wmctrl -ia failed";'],
+    ['a probe tag', 'fn note() { probe("AX_FRONT", "result=ok"); }'],
+    ['the focused window attribute', 'fn focused(app: Ax) -> Ax { copy(app, cfstr(b"AXFocusedWindow")) }'],
+    ['the owner request', 'fn front(id: WindowId) { let _ = qol_windowing::foreground::request(request(id), observer()); }'],
+    ['the owner self front', 'fn front() { let _ = qol_windowing::foreground::front_self(); }'],
+    ['the popup focus owner', 'fn hold() { qol_gpui::popup_window::reassert_focus_until_held(TITLE); }'],
+    ['the desktop owner', 'fn reveal(path: &Path) { let _ = qol_apps::desktop_integration::reveal_in_file_manager(path); }'],
+    ['the press mark', 'fn pressed(mark: &InputMark) -> bool { mark.presses().is_ok_and(|presses| presses.any()) }'],
+    ['the press feed', 'fn watch() -> Option<(PressSubscription, Receiver<PressEvent>)> { qol_platform::watch_presses().ok() }'],
+    ['a longer tap identifier', 'fn at() -> CGEventTapLocation { CGEventTapLocation::Session }'],
+    ['the polled clock named in prose', 'const WHY: &str = "CGEventSourceSecondsSinceLastEventType ticks every 500 ms";'],
+    ['an excepted hook file', 'fn arm() { let _ = LowLevelHooks::arm(on_key, on_mouse, MouseHook::Required); }', 'plugins/keyremap/src/platform/windows/hook.rs'],
+    ['an excepted pointer move monitor', 'fn watch() { let _ = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::MouseMoved, block); }', 'libs/gpui/src/popup_window/platform/macos.rs'],
+];
+
+const frontOwned = [
+    ['the macOS strategy', 'libs/windowing/src/foreground/platform/macos/mod.rs', 'fn front(app: &AxElement) -> bool { app.set_bool(c"AXFrontmost", true) }'],
+    ['the SkyLight loader', 'libs/windowing/src/foreground/platform/macos/skylight.rs', 'const FRONT: &CStr = c"_SLPSSetFrontProcessWithOptions"; fn serial(pid: i32, psn: &mut Psn) { unsafe { GetProcessForPID(pid, psn); } }'],
+    ['the Win32 window', 'libs/windowing/src/platform/windows/mod.rs', 'pub fn raise_to_foreground(self) -> bool { unsafe { AttachThreadInput(1, 2, 1); SetForegroundWindow(self.hwnd) != 0 } }'],
+    ['the active window file', 'libs/windowing/src/platform/linux/active_window.rs', 'const ATOM: &[u8] = b"_NET_ACTIVE_WINDOW"; pub fn post_activation_request() {}'],
+    ['the facade', 'libs/windowing/src/foreground/mod.rs', 'pub fn hand_front_back(pid: u32, observer: impl Observer) {}'],
+    ['the emu guest driver', 'tools/cli/src/commands/emu/workflow.rs', 'const STEP: [&str; 2] = ["xdotool", "windowactivate"];'],
+    ['the gpui retry driver', 'libs/gpui/src/platform/mod.rs', 'pub fn spawn_reassert_driver() {}'],
+    ['the popup that retries its own focus', 'libs/gpui/src/popup_window/mod.rs', 'pub fn reassert_focus_until_held() { spawn_reassert_driver(); }'],
+    ['the desktop owner', 'libs/apps/src/desktop_integration/platform/macos.rs', 'const OPENER: &str = "/usr/bin/open";'],
+    ['the Explorer reveal', 'libs/apps/src/desktop_integration/platform/windows.rs', 'fn select(path: &str) -> String { format!("/select,{path}") }'],
+    ['the macOS press strategy', 'libs/platform/src/presses/platform/macos.rs', 'fn tap() { let port = unsafe { CGEventTapCreate(1, 0, 1, MASK, on_event, null_mut()) }; }'],
+    ['the Linux press strategy', 'libs/platform/src/presses/platform/linux.rs', 'fn select() { let mask = vec![XIEventMask::RAW_BUTTON_PRESS | XIEventMask::RAW_KEY_PRESS]; }'],
+    ['the Windows press strategy', 'libs/platform/src/presses/platform/windows.rs', 'fn arm() { let _ = LowLevelHooks::arm(on_key, on_mouse, MouseHook::Required); }'],
+    ['the Win32 hook primitive', 'libs/platform/src/native/platform/windows/hooks.rs', 'fn arm() { unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on), module, 0) }; }'],
+];
+
+const frontUnseen = [
+    ['wmctrl flags typed apart', 'fn front(id: &str) { let _ = Command::new("wmctrl").args(["-i", "-a", id]).status(); }'],
+    ['an opener found on the search path', 'fn reveal(path: &Path) { let _ = Command::new("open").arg("-R").arg(path).spawn(); }'],
+    ['an opener named in an argument list', 'fn argv(path: &str) -> Vec<&str> { vec!["open", path] }'],
+    ['the calling app activated through gpui', 'fn front(cx: &mut App) { cx.activate(true); }'],
+    ['a client message that reuses an interned atom', 'fn front(conn: &C, root: u32, wid: u32, atoms: &Atoms) { let _ = conn.send_event(false, root, MASK, ClientMessageEvent::new(32, wid, atoms.active, [2, 0, 0, 0, 0])); }'],
+    ['a terminal told to focus one of its windows', 'fn front(id: &str) { let _ = Command::new("kitty").args(["@", "focus-window", "--match", id]).status(); }'],
+    ['a tap symbol built from parts', 'fn tap() { let name = concat!("CGEventTap", "Create"); }'],
+    ['XI2 raw presses selected by their bits', 'fn select() { let mask = vec![XIEventMask::from(1u32 << 15)]; }'],
+    ['a re-exported hook alias used in another file', 'use super::reexport::Hooks;\nfn arm() { let _ = Hooks::arm(a, b, c); }'],
+    ['input devices read straight from evdev', 'fn open() { let _ = std::fs::File::open("/dev/input/event3"); }'],
+];
+
+for (const [name, src, expected] of frontRefused) {
+    test(`foreground refused: ${name}`, () => assert.deepEqual(front(src), expected));
+}
+
+for (const [name, src, at] of frontAllowed) {
+    test(`foreground allowed: ${name}`, () => assert.deepEqual(front(src, at), []));
+}
+
+for (const [name, at, src] of frontOwned) {
+    test(`foreground owner: ${name}`, () => {
+        assert.deepEqual(front(src, at), []);
+        assert.notDeepEqual(front(src), []);
+    });
+}
+
+for (const [name, src] of frontUnseen) {
+    test(`known gap: foreground by ${name} is not caught`, () => assert.deepEqual(front(src), []));
+}
+
+test('an owner that is one file frees that file and not its folder', () => {
+    const src = 'fn atom(conn: &C) -> Option<u32> { intern(conn, b"_NET_ACTIVE_WINDOW") }';
+    assert.deepEqual(front(src, 'libs/windowing/src/platform/linux/active_window.rs'), []);
+    assert.deepEqual(front(src, 'libs/windowing/src/platform/linux/server_time.rs'), [fronted('"_NET_ACTIVE_WINDOW"')]);
+});
+
+test('a foreground exception frees one token of one file', () => {
+    const popup = 'libs/gpui/src/popup_window/platform/macos.rs';
+    const back = 'fn back(pid: u32) { foreground::hand_front_back(pid, note); }';
+    assert.deepEqual(front(back, popup), []);
+    assert.deepEqual(front(back, 'libs/gpui/src/surface/mod.rs'), [fronted('hand_front_back')]);
+    assert.deepEqual(front(`${back}\nfn front(app: Ax) { set(app, cfstr(b"AXFrontmost")); }`, popup), [fronted('"AXFrontmost"')]);
+});
+
+test('each foreground exception holds for its own platform file', () => {
+    const cases = [
+        ['libs/gpui/src/popup_window/platform/linux.rs', 'fn show(active: ActiveWindow) { active.post_activation_request(conn, root, wid, time); }', 'post_activation_request'],
+        ['libs/gpui/src/popup_window/platform/windows.rs', 'fn show(window: Window) { window.raise_to_foreground(); }', 'raise_to_foreground'],
+    ];
+    for (const [file, src, token] of cases) {
+        assert.deepEqual(front(src, file), [], file);
+        for (const [other] of cases.filter(([path]) => path !== file)) {
+            assert.deepEqual(front(src, other), [fronted(token)], `${token} in ${other}`);
+        }
+    }
+});
+
+test('the single-purpose file of an unmoved caller frees its token and no other', () => {
+    const file = 'plugins/window-actions/src/platform/macos/app_front.rs';
+    assert.deepEqual(front('fn front(app: Ax) { set(app, cfstr(b"AXFrontmost")); }', file), []);
+    assert.deepEqual(front('fn load(h: *mut c_void) { let _ = dlsym(h, c"_SLPSSetFrontProcessWithOptions".as_ptr()); }', file), [
+        fronted('"_SLPSSetFrontProcessWithOptions"'),
+    ]);
+    assert.deepEqual(front('fn front(app: Ax) { set(app, cfstr(b"AXFrontmost")); }', 'plugins/window-actions/src/platform/macos/ax.rs'), [
+        fronted('"AXFrontmost"'),
+    ]);
+});
+
+test('the retry driver exception holds for the launcher input hold only', () => {
+    const src = 'fn hold() { qol_gpui::platform::spawn_reassert_driver(&STEPS, retry); }';
+    assert.deepEqual(front(src, 'plugins/launcher/src/ui/platform/linux.rs'), []);
+    assert.deepEqual(front(src, 'plugins/alt-tab/src/actions/platform/macos/mod.rs'), [
+        outside('popup focus retry', 'spawn_reassert_driver'),
+    ]);
+});
+
+test('blocks an activation typed by hand on Write', () => {
+    const file = place(frontRepo(), BY_HAND);
+    const r = write(file, 'fn front(app: Ax) {\n    set(app, cfstr(b"AXFrontmost"));\n}\n');
+    assert.equal(r.exitCode, 2);
+    assert.match(r.stderr, /front\.rs:2 window foreground outside its owner: "AXFrontmost"/);
+    assert.match(r.stderr, /use: qol_windowing::foreground::request/);
+    assert.match(r.stderr, /Enforcement: owner guard/);
+});
+
+test('blocks the retry driver that kept a picked window in front on Write', () => {
+    const file = place(frontRepo(), 'plugins/demo/src/activate.rs');
+    const r = write(file, 'pub fn activate(id: u32) {\n    qol_gpui::platform::spawn_reassert_driver(&STEPS, move |_| step(id));\n}\n');
+    assert.equal(r.exitCode, 2);
+    assert.match(r.stderr, /popup focus retry outside its owner: spawn_reassert_driver/);
+});
+
+test('blocks a wmctrl activation added by an Edit', () => {
+    const file = place(frontRepo(), BY_HAND, 'fn front(id: &str) {\n    let _ = Command::new("wmctrl").args(["-l", id]).status();\n}\n');
+    const r = run({
+        tool_name: 'Edit',
+        tool_input: { file_path: file, old_string: '"-l"', new_string: '"-ia"' },
+        cwd: path.dirname(file),
+    });
+    assert.equal(r.exitCode, 2);
+    assert.match(r.stderr, /foreground by other means outside its owner: "-ia"/);
+});
+
+test('passes a request through the foreground owner on Write', () => {
+    const file = place(frontRepo(), BY_HAND);
+    const r = write(file, 'pub fn front(id: WindowId) {\n    let _ = qol_windowing::foreground::request(request(id), observer());\n}\n');
+    assert.equal(r.exitCode, 0, r.stderr);
+});
+
+test('passes an edit beside an activation that was already there', () => {
+    const before = 'fn front(app: Ax) {\n    set(app, cfstr(b"AXFrontmost"));\n}\n\npub fn steps() -> u8 {\n    1\n}\n';
+    const file = place(frontRepo(), BY_HAND, before);
+    const r = run({
+        tool_name: 'Edit',
+        tool_input: { file_path: file, old_string: '    1\n', new_string: '    2\n' },
+        cwd: path.dirname(file),
+    });
+    assert.equal(r.exitCode, 0, r.stderr);
+});
+
+test('lint reports an activation typed by hand without a base and only the added one with it', () => {
+    const before = 'fn front(app: Ax) {\n    set(app, cfstr(b"AXFrontmost"));\n}\n';
+    const after = `${before}fn top(hwnd: HWND) {\n    unsafe { SetForegroundWindow(hwnd); }\n}\n`;
+    const file = place(frontRepo(), BY_HAND, after);
+    const whole = lintFile(file, after);
+    assert.equal(whole.length, 1);
+    assert.match(whole[0], /front\.rs:2 window foreground outside its owner: "AXFrontmost"/);
+    assert.match(whole[0], /front\.rs:5 window foreground outside its owner: SetForegroundWindow/);
+    const added = lintFile(file, after, before);
+    assert.equal(added.length, 1);
+    assert.match(added[0], /SetForegroundWindow/);
+    assert.doesNotMatch(added[0], /AXFrontmost/);
+});
