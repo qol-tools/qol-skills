@@ -1,5 +1,6 @@
 # Desktop simulation tests
 
+A desktop simulation test is a simulation test ([sim-tests.md](sim-tests.md)) whose simulated world is the desktop.
 Behavior that depends on what other programs on the desktop do, and in which order (focus, activation, a window manager that answers late, an app that grabs focus back), is tested by running our real code against a simulated desktop under every order of events.
 A guest or a live test sees one order per run; the bug in PR #700 (Alt-Tab out of fullscreen WoW landing back in the game) needed one order in a few hundred.
 

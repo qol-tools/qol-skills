@@ -1,6 +1,6 @@
 ---
 name: qol-apps-testing
-description: Use when adding, updating, or reviewing tests for qol apps and plugins in this workspace. Covers when a property test wins, when to use parameterized tests with dense case sets, desktop simulation tests that run focus and window behavior under every order of events (qol-desktop-sim), and how to avoid low-value tests.
+description: Use when adding, updating, or reviewing tests for qol apps and plugins in this workspace. Covers when a property test wins, when to use parameterized tests with dense case sets, simulation tests that run real code on a simulated clock and under every order of events instead of sleeping (qol-sim, qol-desktop-sim), and how to avoid low-value tests.
 ---
 
 # qol-apps-testing
@@ -62,6 +62,8 @@ WHAT IS IT?
 │   -> extract a pure decision fn, table-test all branches
 ├─ I/O orchestrator (reads/writes disk, network, daemon)
 │   -> integration test with TempDir + fake provider
+├─ code that waits (polls, deadlines, backoff, retries) or depends on order
+│   -> simulation test on a simulated clock (sim-tests.md)
 └─ thin wrapper (just delegates)
     -> no test (the inner thing is tested)
 ```
@@ -221,6 +223,7 @@ This is a repeat-offender rule. The user has called it out explicitly.
 ## Never let a passing test race a short clock
 
 A test must never pass only when the code finishes inside a short wall-clock deadline.
+Code that waits on its own clock is better tested with no wall clock at all: [sim-tests.md](sim-tests.md).
 CI runs thousands of tests at once and can stall any step for over a second, so a deadline that holds on a desktop fails there at random.
 PR #72 failed in the merge queue on 2026-10-07 this way: `a_working_modinfo_probe_returns_the_version` took 563 ms against a test-only 300 ms probe timeout.
 
@@ -317,6 +320,7 @@ Reach for `rstest` when an inline `let cases = [...]; for ...` table grows past 
 | Rich/structured output that evolves | `insta` snapshot |
 | Grading "do my tests catch real bugs?" | `cargo-mutants --in-diff` |
 | Large external corpus (RFC suite, recorded payloads) | `tests/fixtures/*` + `include_str!` |
+| Waits, polls, deadlines, or the order of events | simulation test ([sim-tests.md](sim-tests.md)) |
 
 When upgrading older example-tests, follow the picker above. Do not migrate working tests just to use a newer crate - upgrade when the existing test is brittle, opaque, or insufficient.
 
