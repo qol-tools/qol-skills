@@ -59,6 +59,7 @@ const heals = require('./qol-heal-guard.cjs');
 const motion = require('./qol-motion-guard.cjs');
 const framePeriods = require('./qol-frame-period-guard.cjs');
 const polls = require('./qol-poll-guard.cjs');
+const eagerDrops = require('./qol-eager-drop-guard.cjs');
 const ignoredResults = require('./qol-ignored-result-guard.cjs');
 const restoreCallers = require('./qol-restore-caller-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
@@ -1665,6 +1666,17 @@ clipboard) is sampled only while it is shown. Such a poll, or a retry backoff,
 is registered in .qac/polls.json as {path, text, why}, where why names the
 missing event or the failure it retries.`,
         reference: 'Enforcement: poll guard',
+    },
+    {
+        guard: eagerDrops,
+        title: 'eager drop violation',
+        lead: 'This edit builds a value that has a Drop before knowing it is wanted:',
+        fix: `then_some, or, unwrap_or, map_or, ok_or and get_or_insert take a value, not a
+closure, so the value is built even when the condition is false and dropped
+at once. For a guard that releases a handle (CFRelease, ReleaseDC, close),
+that drop runs on a null or borrowed handle. Use the lazy form: then(|| ..),
+or_else, unwrap_or_else, map_or_else, ok_or_else, get_or_insert_with.`,
+        reference: 'Enforcement: eager drop guard',
     },
     {
         guard: restoreCallers,

@@ -1047,6 +1047,14 @@ The OS does not throttle for us: App Nap skips an app that is audible or in fron
 
 Residual: a poll written as recursion (a task that spawns itself after a timer), one hidden in a helper of another file, and a short `recv_timeout` used only to recheck a flag are not seen. An edit that changes the argument of an old poll counts as a new poll. Stale registry entries are not reported.
 
+### Enforcement: eager drop guard
+
+`bool::then_some`, `Option::or`, `unwrap_or`, `map_or`, `ok_or` and `get_or_insert` take their argument by value, so it is built before the condition is read. When that argument is a type with a `Drop`, a false condition builds it and drops it at once. Alt Tab crashed this way on every close by W: `(!created.is_null()).then_some(Self(created))` wrapped a null CF reference, and its drop called `CFRelease(NULL)`, which traps.
+
+`bin/check-qol-arch-code.cjs` enforces this through `bin/qol-eager-drop-guard.cjs`. In production Rust it denies an edit that adds one of those calls whose argument is `Self(..)`, `Self { .. }`, `Name(..)` or `Name { .. }`, where the same file holds `impl Drop for Name` (`Self` resolves to the enclosing `impl`). Use the lazy form: `then(|| ..)`, `or_else`, `unwrap_or_else`, `map_or_else`, `ok_or_else`, `get_or_insert_with`. Only calls the edit adds are judged; test code passes. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+
+Residual: a type whose `Drop` lives in another file, a constructor function (`Name::new(..)`) and a value built in a `let` before the call are not seen.
+
 ### Enforcement: ignored result guard
 
 A loop that awaits a call per item counts only the calls that succeeded. When it drops each result and returns the length of the collection it looped over, a call that failed by returning `undefined`, `false` or an error value is reported as done, and the user reads a count of work that never happened.
