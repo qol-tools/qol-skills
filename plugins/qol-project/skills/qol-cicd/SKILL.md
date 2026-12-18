@@ -127,6 +127,19 @@ capacity, and eviction keeps the top of the workspace graph, which changes with
 every commit. Before adding one again, measure hits on hosted runs first, and
 scope it to crates whose inputs are stable between commits.
 
+## macOS runners
+
+The tests workflow and the build cache run macOS on `macos-26-intel`, GitHub's free Intel pool.
+The arm64 pool leaves jobs unstarted: GitHub cancels such a job after 15 minutes with no steps and the "was not acquired by Runner" annotation, which failed the merge gate of the whole queue entry (30 of 86 macOS jobs in four days before qol-tools/qol#733).
+Versioning candidates and the live test builds stay on `macos-latest`, because they ship arm64 files.
+
+- rustc leaves an Intel test binary unsigned, and the keyremap helper tests need a signature, so the Intel rows add `-C link-arg=-Wl,-adhoc_codesign` to `RUSTFLAGS` in an expression of its own after the shared one. `ci.yml` and `build-cache.yml` state it identically, because its value is part of the cache key.
+- Keep the Intel image on a macOS version the arm64 image also runs. `macos-15-intel` refuses to rename a read-only folder, which `stage_payload` in `libs/dev-env` does, so its payload tests fail there.
+- The icon service of the Intel image never answers. A test that asks it for an app icon is ignored on `x86_64`, never given a longer wait.
+- `release_candidate.py` maps the job names of runs made before the switch, so a release from such a run still verifies. Renaming a required job needs such a mapping.
+- A change of runner, `RUSTFLAGS` or cache namespace lands its `build-cache.yml` half first and alone. A pull request that changes only that file plans no crate, so it lands without compiling, and main saves the new entry before any job needs it. Without a saved entry an Intel job compiles for 40 to over 75 minutes, against the queue's 60-minute check limit. Incident: qol-tools/qol#733 was cancelled at its job limit on an uncached run, and qol-tools/qol#734 saved the entry first.
+- After a third-party dependency change the Intel entry takes about an hour to save again. Queue entries that compile on macOS in that window run uncached and can pass the check limit; a pull request sent back then is queued again once the `warm build cache (macos-26-intel)` job of main has saved.
+
 ## Merge queue
 
 main merges pull requests through a merge queue (ruleset "main merge queue").
@@ -203,6 +216,13 @@ The batch plans a trusted entry's release build against the entry ahead, so its 
 That gap is deliberate (#271): trust trades the link for queue time.
 `release_candidate.py` refuses a reused, batched queue run whose plan lacks the trust step.
 A head pushed and re-armed with `gh pr merge --auto` within seconds can enter the queue before its pull request run exists, so that entry gets no reuse.
+
+### Jobs GitHub never started
+
+GitHub never started a job it cancelled with no steps, no runner and the "was not acquired by Runner" annotation; `unstarted_jobs.py` owns that test, and the release rerun uses it too.
+When every failed job of a queue entry's first attempt is such a job, the queue gate posts no failed `merge gate`, so `queue-eject.yml` leaves the entry queued, and the reconcile job of `queue-batch.yml` reruns the run's failed jobs once (`rerun-failed-jobs`).
+A job that ran and failed, a second attempt, or jobs that cannot be read fail the gate as before.
+The rerun has only what is left of the ruleset's check limit, which counts from when the entry was queued.
 
 ### Squash subject and owner credit
 
