@@ -58,6 +58,7 @@ const quotes = require('./qol-quote-guard.cjs');
 const heals = require('./qol-heal-guard.cjs');
 const motion = require('./qol-motion-guard.cjs');
 const framePeriods = require('./qol-frame-period-guard.cjs');
+const polls = require('./qol-poll-guard.cjs');
 const ignoredResults = require('./qol-ignored-result-guard.cjs');
 const restoreCallers = require('./qol-restore-caller-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
@@ -1650,6 +1651,20 @@ boundary. A chain of on_next_frame alone stalls on an idle Wayland window.`,
 constant is wrong on every display that does not run at that rate. The period
 comes from qol_frame_pacing; vendor/gpui and libs/frame-pacing own the numbers.`,
         reference: 'Enforcement: frame period guard',
+    },
+    {
+        guard: polls,
+        title: 'poll violation',
+        lead: 'This edit adds a wait on a clock inside a loop:',
+        fix: `A loop that sleeps or waits on a timer and then checks again polls. Wait on
+the change instead: a channel whose sender is dropped to stop the worker, a
+watch channel or Condvar for state, an OS notification for OS state, notify on
+a parent directory for files, waitpid-any or tokio::process for a process exit.
+A signal that has no change event (a level meter, CPU load, the macOS
+clipboard) is sampled only while it is shown. Such a poll, or a retry backoff,
+is registered in .qac/polls.json as {path, text, why}, where why names the
+missing event or the failure it retries.`,
+        reference: 'Enforcement: poll guard',
     },
     {
         guard: restoreCallers,

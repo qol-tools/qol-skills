@@ -129,7 +129,9 @@ test('hook: a Write that adds a timer loop is blocked, an Edit passes only once 
     assert.match(blocked.stderr, /request_animation_frame/);
     assert.match(blocked.stderr, /"Enforcement: timer loop guard"/);
     fs.writeFileSync(file, MOTION);
-    assert.equal(editHook(file, 'from_millis(16)', 'from_millis(250)').status, 0);
+    const slower = editHook(file, 'from_millis(16)', 'from_millis(250)');
+    assert.doesNotMatch(slower.stderr, /timer loop violation/);
+    assert.match(slower.stderr, /poll violation/);
     fs.writeFileSync(file, MOTION);
     assert.equal(editHook(file, 'cx.notify()', 'cx.notify(); log()').status, 2);
     assert.equal(editHook(file, 'from_millis(16)', 'from_millis(8)').status, 2);

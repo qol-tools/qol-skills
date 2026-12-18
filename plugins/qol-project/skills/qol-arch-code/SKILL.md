@@ -1013,6 +1013,40 @@ A period that only waits in loops that never draw is not a frame period and pass
 
 Residual: the guard reads names and numbers. A period held as a bare integer (`const POLL_MS: u64 = 16;` then `from_millis(POLL_MS)`), written as `from_millis(1000 / 60)` or float seconds, or built in another crate is not seen, a float `FRAME_*` period with no unit in its name passes, and a `FRAME_*` integer that counts frames or pixels matches the type. A `FRAME_*` constant typed `f32` or `Pixels` is geometry and passes, as layout constants such as the launcher's `FRAME_TOP` are.
 
+### Enforcement: poll guard
+
+A loop that sleeps, or waits on a timer, and then looks again is a poll: it wakes on the clock, not on the change it waits for. Apple's energy guide labels such a loop "Not recommended" and asks for investigation above one idle wakeup per second; Microsoft lists periodic timer wake-ups as a battery anti-pattern. qol waits on the change.
+
+`bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-poll-guard.cjs`. In production Rust it denies an edit that adds, inside a `loop`, `while` or `for` body (the timer loop guard's loop reader), a call to:
+
+- `sleep(`, `sleep_until(` or `sleep_ms(` with any path in front (`std::thread::sleep`, `tokio::time::sleep`), never a method `.sleep(` on a value or a `fn sleep` definition
+- `.timer(` (gpui's executor timer), `Timer::after(`, `Timer::interval(` or `Timer::at(` (smol, async-io)
+- `time::interval(` or `time::interval_at(`
+- `park_timeout(` or `park_timeout_ms(`
+
+Only polls the edit adds are judged: each call is keyed by its callee and argument text, and a file that already held the same call as many times passes, so the 278 polls that predate the guard pass until someone touches their argument. `qac lint` judges against the lint base, as CI does with `--base`. Test code, comments and strings pass, and a blocking receive with a deadline (`recv_timeout`, `wait_timeout`, `wait_timeout_while`) is an event wait, not a poll. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+
+A justified poll goes in `.qac/polls.json` of the repository as `{"allow": [{"path", "text", "why"}]}`: `path` is the repo-relative file, `text` a piece of the call (spaces ignored, `std::thread::sleep(RECONNECT_DELAY)`), and `why` names the event that does not exist or the failure the loop retries. An entry with an empty `why` counts for nothing. Two kinds belong there: a signal with no change event, sampled only while shown, and a retry backoff.
+
+Which wait replaces the poll:
+
+| The loop waits for | Wait on |
+|---|---|
+| a stop request | the drop of the channel feeding the worker (`recv` ends when every sender is gone); `CancellationToken` or a `watch` sender drop in async code |
+| state another thread sets | a `watch` channel, or a `Condvar` with `wait_while` and the predicate under the mutex, never a bare notify |
+| a result for a gpui window | a channel the window awaits in a spawned task, as Zed returns search results, not an `executor.timer` tick |
+| a change in visibility or focus | a send from the code that changes it (the settings sampler is nudged from `render`) |
+| a file or config | `notify` on the parent directory, filtered by path; re-read on every event and on an overflow or rescan flag, since events are hints |
+| a process exit | `tokio::process::Child::wait` for a child; `waitpid-any` (pidfd, kqueue `NOTE_EXIT`, a process handle) for any pid, with ESRCH meaning gone |
+| OS state | the OS notification: Core Audio property listeners, `CGDisplayRegisterReconfigurationCallback`, `NSWorkspace` notifications on the workspace center, `WM_CLIPBOARDUPDATE`, BlueZ `PropertiesChanged`, `ext-data-control-v1` on Wayland |
+| a level meter, CPU load | a sample, only while the surface is shown, at the slowest rate that reads right (Microsoft's peak meter sample uses 125 ms; `sysinfo` needs at least `MINIMUM_CPU_UPDATE_INTERVAL`); registered |
+| the macOS clipboard | a `changeCount` sample, since macOS posts no pasteboard event; registered |
+| a gamepad | `gilrs` `next_event_blocking`, not a sleep loop |
+
+The OS does not throttle for us: App Nap skips an app that is audible or in front, so a meter beside playing audio runs at full rate unless the code stops it.
+
+Residual: a poll written as recursion (a task that spawns itself after a timer), one hidden in a helper of another file, and a short `recv_timeout` used only to recheck a flag are not seen. An edit that changes the argument of an old poll counts as a new poll. Stale registry entries are not reported.
+
 ### Enforcement: ignored result guard
 
 A loop that awaits a call per item counts only the calls that succeeded. When it drops each result and returns the length of the collection it looped over, a call that failed by returning `undefined`, `false` or an error value is reported as done, and the user reads a count of work that never happened.
