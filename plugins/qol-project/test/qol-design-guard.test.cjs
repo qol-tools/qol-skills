@@ -600,7 +600,7 @@ test('blocks every way of turning a pointer into a fraction of a track outside t
         const found = sliderFindings(SURFACE, source);
         assert.strictEqual(found.length, 1, name);
         assert.match(found[0].what, /turns a pointer into a fraction of a track/, name);
-        assert.match(found[0].use, /NumberSlider::compact\(SliderField/, name);
+        assert.match(found[0].use, /CompactSlider::render\(CompactField/, name);
         assert.deepStrictEqual(sliderFindings('libs/gpui/src/settings_panel/number_slider/track.rs', source), [], name);
     }
 });
