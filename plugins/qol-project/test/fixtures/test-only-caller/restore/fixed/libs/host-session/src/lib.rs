@@ -14,7 +14,7 @@ impl SessionStore {
     }
 }
 
-pub fn boot(store: &SessionStore) {
+fn boot(store: &SessionStore) {
     store.recover::<Mutation>("tray", Residency::Portable);
 }
 

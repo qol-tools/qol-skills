@@ -61,7 +61,7 @@ const framePeriods = require('./qol-frame-period-guard.cjs');
 const polls = require('./qol-poll-guard.cjs');
 const eagerDrops = require('./qol-eager-drop-guard.cjs');
 const ignoredResults = require('./qol-ignored-result-guard.cjs');
-const restoreCallers = require('./qol-restore-caller-guard.cjs');
+const testOnlyCallers = require('./qol-test-only-caller-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
 const serde = require('./rust-serde.cjs');
 const toml = require('./toml-lite.cjs');
@@ -1679,15 +1679,17 @@ or_else, unwrap_or_else, map_or_else, ok_or_else, get_or_insert_with.`,
         reference: 'Enforcement: eager drop guard',
     },
     {
-        guard: restoreCallers,
+        guard: testOnlyCallers,
         lintOnly: true,
-        title: 'uncalled restore violation',
-        lead: 'This change adds a public function that restores state and that no production code calls:',
-        fix: `A restore, release, revert, undo, rollback or unwind function that only its own
-tests call restores nothing for the user: the path that should run it (a setting
-turned off, an uninstall, a shutdown, an error unwind) never does. Call it from
-that path in the same change, or drop it until that path exists.`,
-        reference: 'Enforcement: uncalled restore guard',
+        title: 'test-only caller violation',
+        lead: 'This change adds a public function that no production code calls:',
+        fix: `A public function in a library passes rustc's dead code check, so one that only
+tests call ships as API nobody uses, and one that restores state restores
+nothing for the user. Call it from the production path that needs it in the same
+change, or drop it and let the tests use what production uses. A helper that
+only tests need goes behind #[cfg(test)], in a testing module, or in a crate
+that others take only as a dev-dependency.`,
+        reference: 'Enforcement: test-only caller guard',
     },
 ];
 

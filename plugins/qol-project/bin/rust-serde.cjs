@@ -1080,6 +1080,7 @@ module.exports = {
     isTestFile,
     cfgWithoutTest,
     parseType,
+    precedingAttributes,
     fileItems,
     schemaOf,
     serdeSchema,

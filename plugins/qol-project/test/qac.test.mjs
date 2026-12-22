@@ -46,7 +46,7 @@ test("parsePrompt routes the qac verbs and passes other prompts through", () => 
 test("lint reports existing debt that the edit-time hooks would let stand", () => {
   const root = repo({
     ...PLUGIN,
-    "plugins/fixture/src/config/mod.rs": "pub fn paths() {\n    let _ = qol_config::plugin_config_paths(&[ID]);\n}\n",
+    "plugins/fixture/src/config/mod.rs": "fn paths() {\n    let _ = qol_config::plugin_config_paths(&[ID]);\n}\n",
   });
   const result = lint(root);
   assert.equal(result.findings.length, 1);
@@ -65,12 +65,12 @@ function commitAll(root) {
 test("lint --base judges rules about added code against the base revision", () => {
   const config = "plugins/fixture/src/config/mod.rs";
   const raw = "    let _ = qol_config::plugin_config_paths(&[ID]);\n";
-  const root = repo({ ...PLUGIN, [config]: `pub fn paths() {\n${raw}}\n` });
+  const root = repo({ ...PLUGIN, [config]: `fn paths() {\n${raw}}\n` });
   const base = commitAll(root);
   assert.equal(lint(root, [], { base }).findings.length, 0);
 
-  writeFileSync(path.join(root, config), `pub fn paths() {\n${raw}${raw}}\n`);
-  writeFileSync(path.join(root, "plugins/fixture/src/config/fresh.rs"), `pub fn more() {\n${raw}}\n`);
+  writeFileSync(path.join(root, config), `fn paths() {\n${raw}${raw}}\n`);
+  writeFileSync(path.join(root, "plugins/fixture/src/config/fresh.rs"), `fn more() {\n${raw}}\n`);
   const files = lint(root, [], { base }).findings.map(finding => finding.file).sort();
   assert.deepEqual(files, ["plugins/fixture/src/config/fresh.rs", config]);
 });
@@ -78,7 +78,7 @@ test("lint --base judges rules about added code against the base revision", () =
 test("lint --base still judges rules about the code as it stands on every file", () => {
   const root = repo({
     ...PLUGIN,
-    "plugins/fixture/src/feature/mod.rs": "pub fn run() {\n    compile_error!(\"unsupported\");\n}\n",
+    "plugins/fixture/src/feature/mod.rs": "fn run() {\n    compile_error!(\"unsupported\");\n}\n",
   });
   const base = commitAll(root);
   assert.equal(lint(root, [], { base }).findings.length, 1);
@@ -87,13 +87,13 @@ test("lint --base still judges rules about the code as it stands on every file",
 test("lint --base judges only the cfg(target_os) placements a change adds", () => {
   const root = repo({
     ...PLUGIN,
-    "plugins/fixture/src/feature/mod.rs": "#[cfg(target_os = \"linux\")]\npub fn run() {}\n",
+    "plugins/fixture/src/feature/mod.rs": "#[cfg(target_os = \"linux\")]\nfn run() {}\n",
   });
   const base = commitAll(root);
   assert.equal(lint(root, [], { base }).findings.length, 0);
   writeFileSync(
     path.join(root, "plugins/fixture/src/feature/mod.rs"),
-    "#[cfg(target_os = \"linux\")]\npub fn run() {}\n#[cfg(all(debug_assertions, target_os = \"macos\"))]\npub fn probe() {}\n",
+    "#[cfg(target_os = \"linux\")]\nfn run() {}\n#[cfg(all(debug_assertions, target_os = \"macos\"))]\nfn probe() {}\n",
   );
   const findings = lint(root, [], { base }).findings;
   assert.equal(findings.length, 1);
@@ -102,19 +102,19 @@ test("lint --base judges only the cfg(target_os) placements a change adds", () =
 
 test("lint --base reads a moved file's baseline from its old path", () => {
   const raw = "    let _ = qol_config::plugin_config_paths(&[ID]);\n";
-  const root = repo({ ...PLUGIN, "plugins/fixture/src/config/mod.rs": `pub fn paths() {\n${raw}}\n` });
+  const root = repo({ ...PLUGIN, "plugins/fixture/src/config/mod.rs": `fn paths() {\n${raw}}\n` });
   const base = commitAll(root);
   mkdirSync(path.join(root, "plugins/fixture/src/settings"), { recursive: true });
   execFileSync("git", ["mv", "plugins/fixture/src/config/mod.rs", "plugins/fixture/src/settings/mod.rs"], { cwd: root });
   assert.equal(lint(root, [], { base }).findings.length, 0);
 
-  writeFileSync(path.join(root, "plugins/fixture/src/settings/mod.rs"), `pub fn paths() {\n${raw}${raw}}\n`);
+  writeFileSync(path.join(root, "plugins/fixture/src/settings/mod.rs"), `fn paths() {\n${raw}${raw}}\n`);
   const files = lint(root, [], { base }).findings.map(finding => finding.file);
   assert.deepEqual(files, ["plugins/fixture/src/settings/mod.rs"]);
 });
 
 test("lint --base judges layout on files the change leaves alone", () => {
-  const root = repo({ ...PLUGIN, "plugins/fixture/src/loose.rs": "pub fn run() {}\n" });
+  const root = repo({ ...PLUGIN, "plugins/fixture/src/loose.rs": "fn run() {}\n" });
   const base = commitAll(root);
   const findings = lint(root, [], { base }).findings;
   assert.deepEqual(findings.map(finding => finding.file), ["plugins/fixture/src/loose.rs"]);
@@ -123,7 +123,7 @@ test("lint --base judges layout on files the change leaves alone", () => {
 
 test("lint --base passes a path-only move into directory form", () => {
   const raw = "    let _ = qol_config::plugin_config_paths(&[ID]);\n";
-  const root = repo({ ...PLUGIN, "plugins/fixture/src/config/mod.rs": `pub fn paths() {\n${raw}}\n` });
+  const root = repo({ ...PLUGIN, "plugins/fixture/src/config/mod.rs": `fn paths() {\n${raw}}\n` });
   const base = commitAll(root);
   mkdirSync(path.join(root, "plugins/fixture/src/settings/store"), { recursive: true });
   execFileSync("git", ["mv", "plugins/fixture/src/config/mod.rs", "plugins/fixture/src/settings/store/mod.rs"], { cwd: root });
@@ -134,7 +134,7 @@ test("lint reports a platform tree property once, on the file that owns it", () 
   const root = repo({
     "libs/fixture/Cargo.toml": "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\n",
     "libs/fixture/src/feature/platform/mod.rs": "#[cfg(target_os = \"linux\")]\nmod linux;\n#[cfg(target_os = \"linux\")]\npub(crate) use linux::run;\n",
-    "libs/fixture/src/feature/platform/linux.rs": "pub(crate) fn run() {}\n",
+    "libs/fixture/src/feature/platform/linux.rs": "fn run() {}\n",
   });
   const files = lint(root).findings.map(finding => finding.file);
   assert.deepEqual(files, ["libs/fixture/src/feature/platform/mod.rs"]);
@@ -143,7 +143,7 @@ test("lint reports a platform tree property once, on the file that owns it", () 
 test("lint passes clean files and narrows to the given paths", () => {
   const root = repo({
     ...PLUGIN,
-    "plugins/fixture/src/config/mod.rs": "pub fn load() {}\n",
+    "plugins/fixture/src/config/mod.rs": "fn load() {}\n",
     "plugins/other/src/debug.rs": "fn f() { dbg!(1); }\n",
   });
   assert.equal(lint(root, ["plugins/fixture"]).findings.length, 0);
@@ -154,7 +154,7 @@ test("lint never consumes a bypass marker", () => {
   const root = repo({
     ...PLUGIN,
     ".claude/bypass-qol-arch-code": "",
-    "plugins/fixture/src/config/mod.rs": "pub fn f() { let _ = qol_config::config_dir(); }\n",
+    "plugins/fixture/src/config/mod.rs": "fn f() { let _ = qol_config::config_dir(); }\n",
   });
   assert.equal(lint(root).findings.length, 1);
   assert.equal(lint(root).findings.length, 1);
@@ -191,7 +191,7 @@ test("run returns typed exit codes, reports progress and opens the report", () =
 });
 
 test("findings leave the report closed without --open and warn on the status line", () => {
-  const root = repo({ ...PLUGIN, "plugins/fixture/src/config/mod.rs": "pub fn f() { let _ = qol_config::config_dir(); }\n" });
+  const root = repo({ ...PLUGIN, "plugins/fixture/src/config/mod.rs": "fn f() { let _ = qol_config::config_dir(); }\n" });
   const io = quiet();
   const lines = [];
   assert.equal(run(["lint", "--pretty", `--cwd=${root}`], { out: line => lines.push(line), ...io }), EXIT.findings);
@@ -256,7 +256,7 @@ test("locate finds signal lines from the hook's own locators", () => {
 test("lint keeps the source of every flagged file and skips vendor/", () => {
   const root = repo({
     ...PLUGIN,
-    "plugins/fixture/src/config/mod.rs": "pub fn f() {\n    let _ = qol_config::config_dir();\n}\n",
+    "plugins/fixture/src/config/mod.rs": "fn f() {\n    let _ = qol_config::config_dir();\n}\n",
     "vendor/lib/src/debug.rs": "fn f() { dbg!(1); }\n",
   });
   const result = lint(root);
@@ -303,7 +303,7 @@ test("fixBrief ranks files by findings and caps the default batch", () => {
 });
 
 test("run fix returns the brief, or reports nothing to fix", () => {
-  const root = repo({ ...PLUGIN, "plugins/fixture/src/config/mod.rs": "pub fn f() {\n    let _ = qol_config::config_dir();\n}\n" });
+  const root = repo({ ...PLUGIN, "plugins/fixture/src/config/mod.rs": "fn f() {\n    let _ = qol_config::config_dir();\n}\n" });
   const lines = [];
   assert.equal(run(["fix", "--pretty", `--cwd=${root}`], { out: line => lines.push(line), ...quiet() }), EXIT.findings);
   assert.match(lines[0], /^qac fix: 1 findings in 1 files\./);
