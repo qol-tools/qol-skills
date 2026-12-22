@@ -57,13 +57,30 @@ Preview, editor, pinned, and selector surfaces share the qol-gpui surface bounda
 The frame around a selection is `qol_gpui::selection_frame`, which the settings monitor frame draws too, so its look changes there and never in qol-shot.
 Preview, editor, and pinned actions are `Kit::action_circle` rows; the editor chrome
 is `Kit::heading`, `Kit::segmented_group` with `Kit::segment`, and `Kit::hint_bar`,
-never a local button, header, or hint recipe. Shared actions keep one key table
-across surfaces (`c` copy, `p` copy path, `o` open folder, Esc closes); a surface
-adds letters only for actions the others do not offer.
+never a local button, header, or hint recipe. The preview and the pin keep one key
+table (`c` copy, `p` copy path, `o` open folder, Esc closes), and the editor keeps
+the same letters for the actions it shares.
+Every window that shows a capture (preview, pin, a pin made from the editor) is
+placed by `capture_window_token(tracker, size, area)`, which leans it from the
+cursor toward the captured area and flips it only at a monitor edge. The area
+travels with the preview, the pin and the editor; a new capture window takes the
+area and calls it, and never places itself.
 Only the editor is user-resizable: it remembers its size under the `qol-shot-editor`
 window key, its minimum is the action row width by the chrome plus a 160 px image,
 and the screenshot is refitted to the live viewport each render while strokes stay
 in normalized image space.
+
+### Editor commands, tools and sizes
+
+- `EDITOR_KEYS` (`src/ui/editor/keys/`) is the one table of the editor's commands on `qol_gpui::keymap`: a row holds the id, action, default keys, hint and the mode it is live in. Key dispatch, the key bar and rebinding all read it, so a new command is a row, never a key match in the view.
+- `EditorCommand::enabled(mode)` is the one rule for whether a command may run. Keys, hints, buttons and the size slider ask it, so a hint never shows a command its button has disabled.
+- Every rebindable row has an `editor_keys.<id>` string list in `qol-config.toml`, and a test pins the two. An empty list unbinds the command, a list without a readable key keeps the defaults, and two commands on one key are logged. A mode that takes typed input answers the rows its key bar shows, never a hardcoded Enter or Escape.
+- Rows that share one drawn key (left and right) both name it in `shown`, so it goes as soon as either is rebound.
+- Each tool states in `falls_back_to_select` whether it returns to Select after one use: Text does, Draw does not, because a series of strokes would stall.
+- Line thickness and font size are one `CompactSlider` in the header, never presets: thickness for Draw, font size for Text, and the size of the selected drawing or text, whose resize is one undo step. `src/ui/editor/size.rs` owns the ranges. An object can sit outside its range because sizes are normalized to the image, so a step goes through `SizeRange::stepped`, which never moves it the other way.
+- The pen's thickness, font size and color persist through the window's view state (`SurfaceDismisser::view_state`), the owner explorer uses too. Only a color the user picked is stored; without one the pen follows the theme.
+- Anything that can disable the focused button (a tool change, undo, a selection change) calls `resettle_selection` after the state changed.
+
 Capture and recording status messages use the shared `Toast` and `ToastHost`;
 qol-shot owns only stage policy, semantic tone, safety-barrier invocation, and
 trace context. A retained or keepalive window must be compositor-safe,
