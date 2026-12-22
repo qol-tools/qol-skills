@@ -129,11 +129,12 @@ scope it to crates whose inputs are stable between commits.
 
 ## macOS runners
 
-The tests workflow and the build cache run macOS on `macos-26-intel`, GitHub's free Intel pool.
+Every macOS job runs on `macos-26-intel`, GitHub's free Intel pool, and a contract test fails a workflow that asks for another macOS label.
 The arm64 pool leaves jobs unstarted: GitHub cancels such a job after 15 minutes with no steps and the "was not acquired by Runner" annotation, which failed the merge gate of the whole queue entry (30 of 86 macOS jobs in four days before qol-tools/qol#733).
-Versioning candidates and the live test builds stay on `macos-latest`, because they ship arm64 files.
+Versioning candidates and the live test builds cross-compile their arm64 files there (qol-tools/qol#748), so CI runs no test on Apple Silicon.
 
 - rustc leaves an Intel test binary unsigned, and the keyremap helper tests need a signature, so the Intel rows add `-C link-arg=-Wl,-adhoc_codesign` to `RUSTFLAGS` in an expression of its own after the shared one. `ci.yml` and `build-cache.yml` state it identically, because its value is part of the cache key.
+- An Intel Mac has no arm64 OpenSSL, which the arm64 build links statically, so the setup action downloads Homebrew's arm64 bottle, checks its checksum and names it in `AARCH64_APPLE_DARWIN_OPENSSL_DIR` whenever `targets` holds `aarch64-apple-darwin`. `brew fetch --bottle-tag` left no arm64 library on the Intel image, so the step reads the bottle's address from Homebrew's formula API. The bottle tag names the image's macOS version; change both together.
 - Keep the Intel image on a macOS version the arm64 image also runs. `macos-15-intel` refuses to rename a read-only folder, which `stage_payload` in `libs/dev-env` does, so its payload tests fail there.
 - The icon service of the Intel image never answers. A test that asks it for an app icon is ignored on `x86_64`, never given a longer wait.
 - `release_candidate.py` maps the job names of runs made before the switch, so a release from such a run still verifies. Renaming a required job needs such a mapping.
@@ -222,6 +223,7 @@ A head pushed and re-armed with `gh pr merge --auto` within seconds can enter th
 GitHub never started a job it cancelled with no steps, no runner and the "was not acquired by Runner" annotation; `unstarted_jobs.py` owns that test, and the release rerun uses it too.
 When every failed job of a queue entry's first attempt is such a job, the queue gate posts no failed `merge gate`, so `queue-eject.yml` leaves the entry queued, and the reconcile job of `queue-batch.yml` reruns the run's failed jobs once (`rerun-failed-jobs`).
 A job that ran and failed, a second attempt, or jobs that cannot be read fail the gate as before.
+A failed pull request run of `tests` or `live test` is rerun the same way by `pull-rerun.yml` (`pull_rerun.py`), at most twice: only when every failed job besides `merge gate` never started, the branch belongs to this repository, and its head is still the run's commit.
 The rerun has only what is left of the ruleset's check limit, which counts from when the entry was queued.
 
 ### Squash subject and owner credit
