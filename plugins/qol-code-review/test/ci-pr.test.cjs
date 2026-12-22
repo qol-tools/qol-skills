@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
 
-const { reviewReply, appliedFiles, refuseOutside, deniedReads, deniedWrites, parseArgs, lastVerdict, reviewJson, withoutJson, fixStatuses, patchHunks, renderComment, renderQueueComment, jobErrors, logTail, narrate, claude, conversationMarkdown, linkedNumbers, reviewPrompt, CONFIG } = require(path.join(__dirname, '..', 'skills', 'qol-code-review', 'scripts', 'ci-pr.cjs'));
+const { reviewReply, sessionModel, appliedFiles, refuseOutside, deniedReads, deniedWrites, parseArgs, lastVerdict, reviewJson, withoutJson, fixStatuses, patchHunks, renderComment, renderQueueComment, jobErrors, logTail, narrate, claude, conversationMarkdown, linkedNumbers, reviewPrompt, CONFIG } = require(path.join(__dirname, '..', 'skills', 'qol-code-review', 'scripts', 'ci-pr.cjs'));
 
 const HEAD = '177805ca3d66cc5c451f77336320b891bb3ee303';
 const FIX = '00a59666596d3fd41327ce1d3c0ed14b4c13a1ad';
@@ -66,6 +66,7 @@ test('renderComment draws severity lanes, a fold per finding and the fix diff in
     assert.ok(body.includes('<details><summary>Full review</summary>'));
     assert.ok(body.includes(`<sub>qol-code-review · ${CONFIG.model} · head \`177805c\``));
     assert.ok(!body.includes('```json'));
+    assert.ok(renderComment({ ...BASE, markdown: REVIEW, model: 'claude-x-9' }).includes('<sub>qol-code-review · claude-x-9 · head'));
 });
 
 test('renderComment reports a failed fix, a pass and a failed review', () => {
@@ -223,6 +224,12 @@ test('renderQueueComment cautions until a fix is pushed', () => {
     assert.ok(fixed.includes('```diff\n@@ a.yml:12 @@\n-  old\n+  new\n```'));
     assert.ok(fixed.includes('<details><summary>Fix session</summary>\n\nShortened nothing.\n\n</details>'));
     assert.ok(fixed.includes(`<sub>qol-code-review · ${CONFIG.queueFixModel} · head \`177805c\``));
+});
+
+test('the CI models are family aliases and the session names the model it ran', () => {
+    for (const model of [CONFIG.model, CONFIG.queueFixModel]) assert.match(model, /^(sonnet|opus)$/);
+    assert.strictEqual(sessionModel('noise\n{"type":"system","subtype":"init","model":"claude-x-9"}\n'), 'claude-x-9');
+    assert.strictEqual(sessionModel(''), '');
 });
 
 test('narrate prints the conversation and cuts tool calls and results to one short line', () => {

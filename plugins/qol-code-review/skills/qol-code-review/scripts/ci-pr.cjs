@@ -175,14 +175,22 @@ function reviewPrompt(options) {
     ].join('\n');
 }
 
-function reviewReply(stream, key = 'verdict') {
-    const events = String(stream || '').split('\n').filter((line) => line.trim()).flatMap((line) => {
+function streamEvents(stream) {
+    return String(stream || '').split('\n').filter((line) => line.trim()).flatMap((line) => {
         try {
             return [JSON.parse(line)];
         } catch {
             return [];
         }
     });
+}
+
+function sessionModel(stream) {
+    return streamEvents(stream).find((event) => event.type === 'system' && event.subtype === 'init')?.model || '';
+}
+
+function reviewReply(stream, key = 'verdict') {
+    const events = streamEvents(stream);
     const result = events.filter((event) => event.type === 'result').pop() || {};
     if (result.subtype !== 'success' || result.is_error === true) return { result, reply: '' };
     const texts = events
@@ -216,6 +224,7 @@ async function review(options) {
     const replyFile = path.join(options.out, 'reply.md');
     fs.writeFileSync(replyFile, reply);
     const saved = save({ in: replyFile, verdict: lastVerdict(reply), slug: 'pr', outDir: options.out, runId: 'review' }, new Date(), '0000');
+    fs.writeFileSync(path.join(options.out, 'review', 'model.txt'), `${sessionModel(raw)}\n`);
     console.log(`verdict: ${saved.verdict}`);
     if (options.followUp) fs.writeFileSync(path.join(options.out, 'review', 'since.txt'), `${options.since}\n`);
 }
@@ -267,12 +276,14 @@ async function fix(options) {
 async function fixSession(options, prompt, { subject, model, effort }) {
     const dir = path.join(options.out, 'fix');
     fs.mkdirSync(dir, { recursive: true });
-    const { reply } = reviewReply(await claude(prompt, [
+    const raw = await claude(prompt, [
         '--settings', writeSettings(options.out),
         '--dangerously-skip-permissions',
         '--disallowedTools', ...CONFIG.fixDeniedTools, ...deniedReads(), ...deniedWrites(),
         '--output-format', 'stream-json', '--verbose',
-    ], { model, effort }), 'fixes');
+    ], { model, effort });
+    const { reply } = reviewReply(raw, 'fixes');
+    fs.writeFileSync(path.join(dir, 'model.txt'), `${sessionModel(raw)}\n`);
     fs.writeFileSync(path.join(dir, 'reply.md'), reply);
     git(['add', '-A']);
     try {
@@ -557,7 +568,7 @@ function diffBlock(hunks) {
     return ['```diff', ...shown, '```'].join('\n');
 }
 
-function renderComment({ markdown, headSha, runUrl, repoUrl, since, fixSha, fixOutcome, fixRefused, fixReply, patch, withDiffs = true }) {
+function renderComment({ markdown, headSha, runUrl, repoUrl, since, fixSha, fixOutcome, fixRefused, fixReply, patch, model, withDiffs = true }) {
     const short = (sha) => String(sha).slice(0, 7);
     const data = markdown ? reviewJson(markdown) : null;
     if (!data || !data.verdict) {
@@ -611,12 +622,12 @@ function renderComment({ markdown, headSha, runUrl, repoUrl, since, fixSha, fixO
     if (settled.length) parts.push(`#### Settled · ${settled.length}`, ...settled.map(settledItem));
     if (other.length) parts.push('#### Other changes in the fix', diffBlock(other));
     parts.push(`<details><summary>Full review</summary>\n\n${withoutJson(markdown)}\n\n</details>`);
-    parts.push(`<sub>qol-code-review · ${CONFIG.model} · head \`${short(headSha)}\` · [run](${runUrl})</sub>`);
+    parts.push(`<sub>qol-code-review · ${model || CONFIG.model} · head \`${short(headSha)}\` · [run](${runUrl})</sub>`);
     const body = `${parts.filter(Boolean).join('\n\n')}\n`;
-    return body.length > COMMENT_LIMIT && withDiffs ? renderComment({ markdown, headSha, runUrl, repoUrl, since, fixSha, fixOutcome, fixRefused, fixReply, patch, withDiffs: false }) : body;
+    return body.length > COMMENT_LIMIT && withDiffs ? renderComment({ markdown, headSha, runUrl, repoUrl, since, fixSha, fixOutcome, fixRefused, fixReply, patch, model, withDiffs: false }) : body;
 }
 
-function renderQueueComment({ queue, runUrl, repoUrl, fixSha, fixOutcome, fixRefused, fixReply, patch }) {
+function renderQueueComment({ queue, runUrl, repoUrl, fixSha, fixOutcome, fixRefused, fixReply, patch, model }) {
     const short = (sha) => String(sha).slice(0, 7);
     const jobs = queue.jobs.map((job) => `[${job.name}](${job.url})`).join(', ') || 'no job reported';
     const again = 'Push a fix before queueing it again.';
@@ -635,7 +646,7 @@ function renderQueueComment({ queue, runUrl, repoUrl, fixSha, fixOutcome, fixRef
         notes.join('\n'),
         fixSha ? diffBlock(patchHunks(patch)) : '',
         prose ? `<details><summary>Fix session</summary>\n\n${prose}\n\n</details>` : '',
-        `<sub>qol-code-review · ${CONFIG.queueFixModel} · head \`${short(queue.headSha)}\` · [queue run](${queue.runUrl}) · [run](${runUrl})</sub>`,
+        `<sub>qol-code-review · ${model || CONFIG.queueFixModel} · head \`${short(queue.headSha)}\` · [queue run](${queue.runUrl}) · [run](${runUrl})</sub>`,
     ].filter(Boolean).join('\n\n')}\n`;
 }
 
@@ -654,6 +665,7 @@ function comment(options) {
             fixRefused: read(path.join(options.out, 'fix', 'refused.txt')).trim(),
             fixReply: read(path.join(options.out, 'fix', 'reply.md')),
             patch: read(path.join(options.out, 'fix', 'fix.patch')),
+            model: read(path.join(options.out, 'fix', 'model.txt')).trim(),
         }));
         console.log(file);
         return;
@@ -670,6 +682,7 @@ function comment(options) {
         fixRefused: read(path.join(options.out, 'fix', 'refused.txt')).trim(),
         fixReply: read(path.join(options.out, 'fix', 'reply.md')),
         patch: read(path.join(options.out, 'fix', 'fix.patch')),
+        model: read(path.join(options.out, 'review', 'model.txt')).trim(),
     });
     const file = path.join(options.out, 'comment.md');
     fs.writeFileSync(file, body);
@@ -702,4 +715,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { reviewReply, appliedFiles, refuseOutside, deniedReads, deniedWrites, parseArgs, lastVerdict, reviewJson, withoutJson, fixStatuses, patchHunks, renderComment, renderQueueComment, jobErrors, logTail, narrate, claude, conversationMarkdown, linkedNumbers, reviewPrompt, CONFIG };
+module.exports = { reviewReply, sessionModel, appliedFiles, refuseOutside, deniedReads, deniedWrites, parseArgs, lastVerdict, reviewJson, withoutJson, fixStatuses, patchHunks, renderComment, renderQueueComment, jobErrors, logTail, narrate, claude, conversationMarkdown, linkedNumbers, reviewPrompt, CONFIG };

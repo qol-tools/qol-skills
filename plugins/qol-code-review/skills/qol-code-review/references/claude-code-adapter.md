@@ -49,7 +49,8 @@ A review of a git change runs through the review engine, and every job it lists 
 | `qol-code-review:missed-bug-hunter` | hunt job | opus, high |
 | `qol-code-review:review-verifier` | verifier jobs | opus, high |
 
-`src/lenses.mjs` owns this table; the agent files carry it in their frontmatter, and `doctor` and the tests fail when the two differ. No lane runs haiku, fable, sonnet at max, or opus above xhigh.
+`src/lenses.mjs` owns this table; the agent files carry it in their frontmatter, and `doctor` and the tests fail when the two differ. `opus` and `sonnet` are aliases, so every lane runs the newest model of that family the installed Claude Code knows; never write a versioned model id here.
+No lane runs haiku, fable, sonnet at max, or opus above xhigh.
 Each finder job is one lens over the whole reviewable diff, so a stage never lists more than one job per lens.
 All lanes start in fresh context with Read, Glob and Grep only. They read a diff that its author controls, so they have no shell and no write tool, and they write nothing: each replies with one JSON object.
 
