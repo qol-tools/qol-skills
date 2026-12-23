@@ -1071,7 +1071,7 @@ Residual: the guard reads one shape. A count kept in a variable that grows on ev
 
 One function owns how a key is made. When two functions of a package build the same key, a change to the rule, such as trimming a name, lands in one of them, and a lookup that crosses the two misses without an error.
 
-Incident (2026-12-23): kmrh47-skills PR #45 added `refKey(ref)` in `plugins/tasks/core/turn.mjs`, while `partyKey(party)` in `core/tasks.mjs` already returned the same `${kind}:${name.toLowerCase()}`. Its review found it, not qac.
+Incident (2026-12-23): kmrh47-skills PR #45 added `refKey(ref)` in the tasks plugin's `core/turn.mjs`, while `partyKey(party)` in `core/tasks.mjs` already returned the same `${kind}:${name.toLowerCase()}`. Its review found it, not qac.
 
 `bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-key-builder-guard.cjs`, for the same script files as the ignored result guard. It denies an edit that adds a top-level function whose whole body returns a string made of two or more values, when another top-level function in the package returns the same string. Parameter names, unused parameters, destructuring, type annotations, arrow or `function` form, and template, `+` or `[..].join('..')` spelling make no difference. The package is the nearest folder with a `package.json`, `Cargo.toml` or `.claude-plugin/plugin.json`, or the repository. Export the function that exists and call it. When the edit moves the function, delete it at its old place first. `qac lint` also runs this rule in repositories outside qol-tools, where the edit hook stays silent; `--base` reports only what the change adds. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
 
