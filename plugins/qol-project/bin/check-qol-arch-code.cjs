@@ -62,6 +62,7 @@ const polls = require('./qol-poll-guard.cjs');
 const eagerDrops = require('./qol-eager-drop-guard.cjs');
 const ignoredResults = require('./qol-ignored-result-guard.cjs');
 const keyBuilders = require('./qol-key-builder-guard.cjs');
+const staleSnapshots = require('./qol-stale-snapshot-guard.cjs');
 const testOnlyCallers = require('./qol-test-only-caller-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
 const serde = require('./rust-serde.cjs');
@@ -1715,6 +1716,17 @@ as trimming a name, lands in one of them and lookups across the two miss.
 Export the existing function and call it here. When this edit moves the
 function, delete it at its old place first.`,
         reference: 'Enforcement: duplicate key builder guard',
+    },
+    {
+        guard: staleSnapshots,
+        lintsEveryRepo: true,
+        title: 'stale snapshot violation',
+        lead: 'This edit writes a file from a copy read before a slow call:',
+        fix: `While the subprocess or request runs, another process can write the same file,
+and this write then puts the old values back over the new ones. Read the file
+again after the call and merge the result into that copy, or hold the file's
+lock from the read to the write.`,
+        reference: 'Enforcement: stale snapshot guard',
     },
 ];
 

@@ -15,10 +15,39 @@ function blankCode(content) {
     const blank = (from, to) => {
         for (let i = from; i < to; i += 1) if (out[i] !== '\n') out[i] = ' ';
     };
+    const interpolations = [];
+    const templateText = from => {
+        let j = from;
+        while (j < content.length) {
+            if (content[j] === '\\') j += 2;
+            else if (content[j] === '`') {
+                blank(from, j);
+                return j + 1;
+            } else if (content[j] === '$' && content[j + 1] === '{') {
+                blank(from, j + 1);
+                out[j + 1] = '(';
+                interpolations.push(0);
+                return j + 2;
+            } else j += 1;
+        }
+        blank(from, content.length);
+        return content.length;
+    };
     let last = '';
     for (let i = 0; i < content.length; ) {
         const c = content[i];
         const next = content[i + 1];
+        if (interpolations.length > 0 && c === '{') interpolations[interpolations.length - 1] += 1;
+        if (interpolations.length > 0 && c === '}') {
+            if (interpolations[interpolations.length - 1] === 0) {
+                interpolations.pop();
+                out[i] = ')';
+                i = templateText(i + 1);
+                last = '`';
+                continue;
+            }
+            interpolations[interpolations.length - 1] -= 1;
+        }
         if (c === '/' && next === '/') {
             const end = content.indexOf('\n', i);
             const stop = end < 0 ? content.length : end;
@@ -33,11 +62,16 @@ function blankCode(content) {
             i = stop;
             continue;
         }
-        if (c === '"' || c === "'" || c === '`') {
+        if (c === '`') {
+            i = templateText(i + 1);
+            last = content[i - 1] === '{' ? '(' : '`';
+            continue;
+        }
+        if (c === '"' || c === "'") {
             let j = i + 1;
             while (j < content.length && content[j] !== c) {
                 if (content[j] === '\\') j += 1;
-                else if (c !== '`' && content[j] === '\n') break;
+                else if (content[j] === '\n') break;
                 j += 1;
             }
             blank(i + 1, Math.min(j, content.length));
@@ -204,4 +238,4 @@ function newViolations(file, baseline, content) {
     return added.fresh(before, after).sort((a, b) => a.line - b.line);
 }
 
-module.exports = { newViolations, formatViolations: added.formatViolations, blankCode, closing, SCRIPT_FILE, SKIPPED_PATH };
+module.exports = { newViolations, formatViolations: added.formatViolations, blankCode, closing, escape, squash, SCRIPT_FILE, SKIPPED_PATH };

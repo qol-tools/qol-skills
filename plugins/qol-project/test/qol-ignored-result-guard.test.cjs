@@ -162,3 +162,13 @@ test('lint: qac lint reports the slip, and with a base only when the change adde
     assert.equal(lintFile(file, SLIP, FIXED).length, 1);
     assert.deepEqual(lintFile(file, FIXED, null), []);
 });
+
+test('a result read inside a template interpolation counts as read', () => {
+    const content = 'async function run(items) {\n  log(`first: ${await write(items[0])}`)\n  for (const item of items) await write(item)\n  return items.length\n}\n';
+    assert.deepEqual(found(content), ['4:write over items']);
+});
+
+test('a brace, a quote or a template inside an interpolation does not end the template', () => {
+    const content = fn('  const text = `${pick({ a: "}" })} ${`${items}`} it\'s`\n  for (const item of items) await write(item)\n  return items.length\n');
+    assert.deepEqual(found(content), ['5:write over items']);
+});

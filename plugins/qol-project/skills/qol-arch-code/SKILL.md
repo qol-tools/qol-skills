@@ -1079,6 +1079,29 @@ Allowed: another separator, field or normalisation, a string with one value, the
 
 Residual: a key written inline (`const key = ..` inside a function, as `partiesOf` in the same PR did), a method, a nested function, a body with a statement before the `return`, and Rust (`format!`) pass. Review catches those.
 
+### Enforcement: stale snapshot guard
+
+A file read before a slow call is old by the time the call returns.
+While a subprocess or a request runs, another process can write the same file, and a write built from the first read puts the old values back over the new ones.
+Read the file again after the call and merge the result into that copy, or hold the file's lock from the read to the write.
+
+Incident (2026-12-23): kmrh47-skills PR #45 read its link cache into `before`, asked GitHub through a `gh` subprocess that may take five seconds, and then wrote the cache with `answers?.[index] ?? before[key]?.thing`, so a state that another session had stored in between went back to the old one. A review found it, not qac.
+
+`bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-stale-snapshot-guard.cjs`, for the same script files as the ignored result guard.
+Within one function, or the top level of a script, it denies an edit that adds these three steps in this order:
+
+1. `<name> = ..` whose value calls a reader on a file: a function named `read..` or `load..`, or one of the same file that calls such a function.
+2. A blocking call: `spawnSync`, `execSync`, `execFileSync` or `fetch`, a function of the same file that reaches one, or a parameter whose default is one (`ask = askGitHub`).
+3. A writer called with the same file expression: a function named `write..` or `save..`, or one of the same file that calls such a function, whose value uses `<name>`, directly or through variables assigned after the call.
+
+The message "stale snapshot violation" names the write, the read and the blocking call with their lines.
+`qac lint` also runs it in repositories outside qol-tools, because the incident was in one; the edit-time hook stays silent there.
+
+Allowed: `<name>` read again after the call, a lock (`withLock`, `lockSync`, `underLock`) that holds both the read and the write, a function the file calls inside a lock, the unchanged copy written back (a restore), a file piped through the call as its input, an append, a writer of the same file that reads it again before writing, a call on a path that returns, breaks or sits in another branch than the write, and the test files and vendored folders the ignored result guard leaves out.
+Only what the edit adds is judged, and `qac lint --base` reports only what the change added. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+
+Residual: a reader, writer or blocking call that another file wraps under a name that says neither, a file named by two different expressions or inside argument-less `loadState()` and `saveState(..)`, a value derived from the copy before the call and written after it, a destructured read (`const { links } = readJson(file)`), other awaited work such as a promisified `execFile` or a timer, a loop that comes back to the write, a database row, and Rust pass; review catches those.
+
 ### Enforcement: test-only caller guard
 
 A public function is worth its tests only when production code calls it. In a library, rustc's dead code check trusts every reachable `pub`, so a constructor or helper that only tests call passes CI and ships as API nobody uses. When the function restores host state, the cost is the user's: the path that should run it (a setting turned off, an uninstall, a shutdown, an error unwind) never does.
@@ -1197,7 +1220,7 @@ The edit-time hooks only see new violations, so existing debt stays invisible un
 
 The rules come in two kinds, and lint treats them differently.
 Rules about the code as it stands (a target_os cfg on a `use`, facade coverage, source layout, module layers, settings row pointer, setting text, adapter-exclusive helpers, allow attributes, plugin data, plugin identity, file system results thrown away, a process entry point's logger, crate dependency direction, runtime event names) hold or fail on a file alone, so lint checks them on every file.
-Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape, test-only callers) compare a file with its earlier content, which a static file does not have.
+Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape, test-only callers, stale snapshots) compare a file with its earlier content, which a static file does not have.
 Without a base, lint counts every line as added, which turns "do not add X" into "X must never exist".
 `qac lint --base=<rev>` compares those rules with each file at `<rev>` instead: an unchanged file finds nothing, a changed file finds only what it added, a file git sees as moved since `<rev>` compares with its content at the old path, and a file new since `<rev>` counts in full.
 CI runs `qac lint --base=<merge base>` over the whole repo, so rules about the code as it stands hold everywhere and rules about added code judge only the pull request.
