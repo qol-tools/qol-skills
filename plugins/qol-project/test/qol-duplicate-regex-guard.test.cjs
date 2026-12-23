@@ -125,7 +125,7 @@ test('files outside any package share the repository root', () => {
     assert.deepEqual(judge(OWNED, { files: { 'scripts/a.mjs': OWNED }, relative: 'tools/b.mjs' }), ['1:WEB_LINK in ../scripts/a.mjs:1']);
 });
 
-for (const relative of ['tests/tools.mjs', 'core/tools.test.mjs', 'core/tools.d.ts', 'hooks/_kit/tools.mjs', 'node_modules/x/tools.mjs', 'core/tools.rs', 'core/tools.py']) {
+for (const relative of ['tests/tools.mjs', 'core/tools.test.mjs', 'core/tools.d.ts', 'hooks/_kit/input.mjs', 'node_modules/x/tools.mjs', 'core/tools.rs', 'core/tools.py']) {
     test(`not judged: ${relative}`, () => assert.deepEqual(judge(OWNED, { relative: `${PLUGIN}/${relative}` }), []));
 }
 
