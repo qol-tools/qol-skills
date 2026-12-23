@@ -63,6 +63,7 @@ const eagerDrops = require('./qol-eager-drop-guard.cjs');
 const ignoredResults = require('./qol-ignored-result-guard.cjs');
 const keyBuilders = require('./qol-key-builder-guard.cjs');
 const staleSnapshots = require('./qol-stale-snapshot-guard.cjs');
+const duplicateRegexes = require('./qol-duplicate-regex-guard.cjs');
 const testOnlyCallers = require('./qol-test-only-caller-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
 const serde = require('./rust-serde.cjs');
@@ -1728,6 +1729,18 @@ again after the call and merge the result into that copy, or hold the file's
 lock from the read to the write.`,
         reference: 'Enforcement: stale snapshot guard',
     },
+    {
+        guard: duplicateRegexes,
+        lintOnly: true,
+        lintsEveryRepo: true,
+        title: 'duplicate regex violation',
+        lead: 'This change writes a pattern that another file of the same package already names:',
+        fix: `A regex that decides what is valid is a rule, and two copies drift: one file
+accepts what the other refuses after the next change. Export the named regex, or
+better the function that applies it, from the file that owns the rule and import
+it here.`,
+        reference: 'Enforcement: duplicate regex guard',
+    },
 ];
 
 function blockAddedCode(filePath, rule, violations) {
@@ -1748,6 +1761,7 @@ Bypass for this edit only:
 
 function blockScript(cwd, filePath, content, rules) {
     for (const rule of rules) {
+        if (rule.lintOnly && !lintMode.active()) continue;
         const violations = rule.guard.newViolations(filePath, readBaseline(filePath), content);
         if (violations.length > 0 && !consumeBypass(cwd, filePath, crossPlatformBasename(filePath))) {
             blockAddedCode(filePath, rule, violations);

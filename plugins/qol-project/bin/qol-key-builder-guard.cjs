@@ -257,4 +257,4 @@ function newViolations(file, baseline, content) {
     });
 }
 
-module.exports = { newViolations, formatViolations: added.formatViolations };
+module.exports = { newViolations, formatViolations: added.formatViolations, isJudged, siblingsOf };

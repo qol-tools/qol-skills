@@ -1102,6 +1102,27 @@ Only what the edit adds is judged, and `qac lint --base` reports only what the c
 
 Residual: a reader, writer or blocking call that another file wraps under a name that says neither, a file named by two different expressions or inside argument-less `loadState()` and `saveState(..)`, a value derived from the copy before the call and written after it, a destructured read (`const { links } = readJson(file)`), other awaited work such as a promisified `execFile` or a timer, a loop that comes back to the write, a database row, and Rust pass; review catches those.
 
+### Enforcement: duplicate regex guard
+
+A regex that decides what is valid, such as what counts as a link, is a rule with one owner.
+A second copy in the same package drifts: after the next change one file accepts what the other refuses.
+Export the named regex, or better the function that applies it, and import it.
+
+Incident (2026-12-23): kmrh47-skills PR #45 declared `WEB_LINK = /^https?:\/\/\S+$/i` in the tasks plugin's `core/pins.mjs`, where `pinOf` decides what a valid pin is, and again in `core/tools.mjs`, so the typed tools and the command line could accept different pins. A review found it, not qac.
+
+`bin/check-qol-arch-code.cjs` enforces this in `qac lint` only, through `bin/qol-duplicate-regex-guard.cjs`, for the same script files as the ignored result guard.
+It reports a regex literal, named or inline, whose pattern another file of the same package assigns to a top-level `const`, `let` or `var`. The message "duplicate regex violation" names both places.
+Flags that do not change what matches (`g`, `y`, `d`) are ignored.
+The package is the one the duplicate key builder guard uses.
+
+It runs in every git repository `qac lint` is pointed at, not only qol-tools ones, because the incident was outside them.
+It never blocks an edit, because moving a rule to its owner holds two copies until the last file is changed.
+It is a rule about added code: with `--base` it reports only a copy the change added.
+
+Allowed: a pattern too small to be a rule (fewer than three characters or classes, such as `/^\d+$/` or `/\r?\n/`, or fixed text such as `/\.mjs$/`), the same pattern in two packages, test files, vendored `_kit/` copies, `vendor/`, `third_party/`, `node_modules/`, `dist/`, `target/`, hidden folders, and nested packages and repositories.
+
+Residual: the same rule spelled differently (`[/]` for `\/`, `new RegExp(..)`), two inline copies with no named one, a regex named inside a function, a class or an object, two copies in one file, and a check repeated without a regex pass; review catches those.
+
 ### Enforcement: test-only caller guard
 
 A public function is worth its tests only when production code calls it. In a library, rustc's dead code check trusts every reachable `pub`, so a constructor or helper that only tests call passes CI and ships as API nobody uses. When the function restores host state, the cost is the user's: the path that should run it (a setting turned off, an uninstall, a shutdown, an error unwind) never does.
@@ -1220,7 +1241,7 @@ The edit-time hooks only see new violations, so existing debt stays invisible un
 
 The rules come in two kinds, and lint treats them differently.
 Rules about the code as it stands (a target_os cfg on a `use`, facade coverage, source layout, module layers, settings row pointer, setting text, adapter-exclusive helpers, allow attributes, plugin data, plugin identity, file system results thrown away, a process entry point's logger, crate dependency direction, runtime event names) hold or fail on a file alone, so lint checks them on every file.
-Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape, test-only callers, stale snapshots) compare a file with its earlier content, which a static file does not have.
+Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape, test-only callers, stale snapshots, duplicate regexes) compare a file with its earlier content, which a static file does not have.
 Without a base, lint counts every line as added, which turns "do not add X" into "X must never exist".
 `qac lint --base=<rev>` compares those rules with each file at `<rev>` instead: an unchanged file finds nothing, a changed file finds only what it added, a file git sees as moved since `<rev>` compares with its content at the old path, and a file new since `<rev>` counts in full.
 CI runs `qac lint --base=<merge base>` over the whole repo, so rules about the code as it stands hold everywhere and rules about added code judge only the pull request.
