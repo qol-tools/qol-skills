@@ -1127,7 +1127,7 @@ Residual: the same rule spelled differently (`[/]` for `\/`, `new RegExp(..)`), 
 
 A package builds each time format, such as `HH:MM` from a `Date`, in one exported function. A second hand-built copy drifts: one gets seconds, padding or UTC and the other does not, so two lines of the same screen show the same moment differently.
 
-Incident (2026-12-23): kmrh47-skills PR #45 added `localClock` to `plugins/tasks/core/text.mjs`, while `core/tools.mjs` already built the same `HH:MM` with its own `two` helper and kept doing so. Its review found it, not qac.
+Incident (2026-12-23): kmrh47-skills PR #45 added `localClock` to the tasks plugin's `core/text.mjs`, while `core/tools.mjs` already built the same `HH:MM` with its own `two` helper and kept doing so. Its review found it, not qac.
 
 `bin/check-qol-arch-code.cjs` enforces this in `qac lint` only, through `bin/qol-time-format-guard.cjs`, for the script files and the package boundary of "Enforcement: duplicate key builder guard". It reads every place where two or more `Date` getters (`getHours()`, `getUTCMonth()` and the like) are joined into text: a template, `+` with a quoted separator, `[..].join(':')`, or names that hold the getters. It reports one when another file of the package joins the same units, in the same order and zone, with the same separators. A day and a clock in one string count as two formats. The message "duplicate time format violation" names every copy; export one function from the module that owns the package's text helpers and import it.
 
