@@ -175,8 +175,9 @@ test('lint: an earlier guard in the sequence still reports', () => {
     const root = workspace({ ...MANIFEST, [OWNER]: OWNED });
     const content = OWNED + loop;
     const messages = lintFile(place(root, TOOLS, content), content, null);
-    assert.equal(messages.length, 1);
+    assert.equal(messages.length, 2);
     assert.match(messages[0], /ignored result violation/);
+    assert.match(messages[1], /duplicate regex violation/);
 });
 
 test('hook: an edit is not blocked, since a rule moves to its owner one file at a time', () => {

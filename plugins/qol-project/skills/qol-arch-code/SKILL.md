@@ -1123,6 +1123,20 @@ Allowed: a pattern too small to be a rule (fewer than three characters or classe
 
 Residual: the same rule spelled differently (`[/]` for `\/`, `new RegExp(..)`), two inline copies with no named one, a regex named inside a function, a class or an object, two copies in one file, and a check repeated without a regex pass; review catches those.
 
+### Enforcement: duplicate time format guard
+
+A package builds each time format, such as `HH:MM` from a `Date`, in one exported function. A second hand-built copy drifts: one gets seconds, padding or UTC and the other does not, so two lines of the same screen show the same moment differently.
+
+Incident (2026-12-23): kmrh47-skills PR #45 added `localClock` to `plugins/tasks/core/text.mjs`, while `core/tools.mjs` already built the same `HH:MM` with its own `two` helper and kept doing so. Its review found it, not qac.
+
+`bin/check-qol-arch-code.cjs` enforces this in `qac lint` only, through `bin/qol-time-format-guard.cjs`, for the script files and the package boundary of "Enforcement: duplicate key builder guard". It reads every place where two or more `Date` getters (`getHours()`, `getUTCMonth()` and the like) are joined into text: a template, `+` with a quoted separator, `[..].join(':')`, or names that hold the getters. It reports one when another file of the package joins the same units, in the same order and zone, with the same separators. A day and a clock in one string count as two formats. The message "duplicate time format violation" names every copy; export one function from the module that owns the package's text helpers and import it.
+
+It never blocks an edit, because the shared function is written before the copy is removed. `qac lint` also runs it in repositories outside qol-tools, where the incident was; `--base` reports only what the change adds, and no marker silences it.
+
+Allowed: other units, separators or zone, a copy in another package, arithmetic (`getHours() * 60 + getMinutes()`), a `new Date(..)` built from units, comments, strings, and the test, vendored and built files the key builder guard skips.
+
+Residual: two copies in one file, `toISOString().slice(..)`, `toLocaleTimeString` and `Intl` options, a format built from a duration, units read through destructuring or an object, and Rust pass; review catches those. Padding is not compared, so a padded and an unpadded clock count as the same format.
+
 ### Enforcement: test-only caller guard
 
 A public function is worth its tests only when production code calls it. In a library, rustc's dead code check trusts every reachable `pub`, so a constructor or helper that only tests call passes CI and ships as API nobody uses. When the function restores host state, the cost is the user's: the path that should run it (a setting turned off, an uninstall, a shutdown, an error unwind) never does.
@@ -1241,7 +1255,7 @@ The edit-time hooks only see new violations, so existing debt stays invisible un
 
 The rules come in two kinds, and lint treats them differently.
 Rules about the code as it stands (a target_os cfg on a `use`, facade coverage, source layout, module layers, settings row pointer, setting text, adapter-exclusive helpers, allow attributes, plugin data, plugin identity, file system results thrown away, a process entry point's logger, crate dependency direction, runtime event names) hold or fail on a file alone, so lint checks them on every file.
-Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape, test-only callers, stale snapshots, duplicate regexes) compare a file with its earlier content, which a static file does not have.
+Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape, test-only callers, stale snapshots, duplicate regexes, duplicate time formats) compare a file with its earlier content, which a static file does not have.
 Without a base, lint counts every line as added, which turns "do not add X" into "X must never exist".
 `qac lint --base=<rev>` compares those rules with each file at `<rev>` instead: an unchanged file finds nothing, a changed file finds only what it added, a file git sees as moved since `<rev>` compares with its content at the old path, and a file new since `<rev>` counts in full.
 CI runs `qac lint --base=<merge base>` over the whole repo, so rules about the code as it stands hold everywhere and rules about added code judge only the pull request.

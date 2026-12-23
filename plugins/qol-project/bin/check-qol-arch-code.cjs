@@ -64,6 +64,7 @@ const ignoredResults = require('./qol-ignored-result-guard.cjs');
 const keyBuilders = require('./qol-key-builder-guard.cjs');
 const staleSnapshots = require('./qol-stale-snapshot-guard.cjs');
 const duplicateRegexes = require('./qol-duplicate-regex-guard.cjs');
+const timeFormats = require('./qol-time-format-guard.cjs');
 const testOnlyCallers = require('./qol-test-only-caller-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
 const serde = require('./rust-serde.cjs');
@@ -1741,6 +1742,17 @@ better the function that applies it, from the file that owns the rule and import
 it here.`,
         reference: 'Enforcement: duplicate regex guard',
     },
+    {
+        guard: timeFormats,
+        lintsEveryRepo: true,
+        lintOnly: true,
+        title: 'duplicate time format violation',
+        lead: 'This change builds a time format by hand that its package already builds:',
+        fix: `Copies of one format drift: one gets padding, seconds or another zone and the
+other does not. Export one function per format from the module that owns the
+package's text helpers, and import it everywhere else.`,
+        reference: 'Enforcement: duplicate time format guard',
+    },
 ];
 
 function blockAddedCode(filePath, rule, violations) {
@@ -1760,15 +1772,17 @@ Bypass for this edit only:
 }
 
 function blockScript(cwd, filePath, content, rules) {
+    let blocked = false;
     for (const rule of rules) {
         if (rule.lintOnly && !lintMode.active()) continue;
         const violations = rule.guard.newViolations(filePath, readBaseline(filePath), content);
         if (violations.length > 0 && !consumeBypass(cwd, filePath, crossPlatformBasename(filePath))) {
             blockAddedCode(filePath, rule, violations);
-            return true;
+            blocked = true;
+            if (!lintMode.active()) break;
         }
     }
-    return false;
+    return blocked;
 }
 
 function findRowPointers(tool, input, filePath) {
