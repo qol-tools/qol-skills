@@ -1067,6 +1067,18 @@ Allowed: a callee whose value the file never reads, a result kept, assigned, pus
 
 Residual: the guard reads one shape. A count kept in a variable that grows on every pass whatever the call returned (`await f(x); n += 1`), a `Promise.all(items.map(..))` followed by `items.length`, a callee whose value only another file reads, a loop over a copy of the collection (`of [...found]`), and Rust (`let _ = f(x)` in a loop, then `.len()`) pass; review catches those.
 
+### Enforcement: duplicate key builder guard
+
+One function owns how a key is made. When two functions of a package build the same key, a change to the rule, such as trimming a name, lands in one of them, and a lookup that crosses the two misses without an error.
+
+Incident (2026-12-23): kmrh47-skills PR #45 added `refKey(ref)` in `plugins/tasks/core/turn.mjs`, while `partyKey(party)` in `core/tasks.mjs` already returned the same `${kind}:${name.toLowerCase()}`. Its review found it, not qac.
+
+`bin/check-qol-arch-code.cjs` enforces this at edit time through `bin/qol-key-builder-guard.cjs`, for the same script files as the ignored result guard. It denies an edit that adds a top-level function whose whole body returns a string made of two or more values, when another top-level function in the package returns the same string. Parameter names, unused parameters, destructuring, type annotations, arrow or `function` form, and template, `+` or `[..].join('..')` spelling make no difference. The package is the nearest folder with a `package.json`, `Cargo.toml` or `.claude-plugin/plugin.json`, or the repository. Export the function that exists and call it. When the edit moves the function, delete it at its old place first. `qac lint` also runs this rule in repositories outside qol-tools, where the edit hook stays silent; `--base` reports only what the change adds. Bypass one edit with `touch .claude/bypass-qol-arch-code`.
+
+Allowed: another separator, field or normalisation, a string with one value, the same key in another package, two bare parameters under other names (`${row}:${col}` and `${host}:${port}`), a body that reads a name from the file around it, a parameter with a default value, and the test, example, vendored and generated files the guard skips.
+
+Residual: a key written inline (`const key = ..` inside a function, as `partiesOf` in the same PR did), a method, a nested function, a body with a statement before the `return`, and Rust (`format!`) pass. Review catches those.
+
 ### Enforcement: test-only caller guard
 
 A public function is worth its tests only when production code calls it. In a library, rustc's dead code check trusts every reachable `pub`, so a constructor or helper that only tests call passes CI and ships as API nobody uses. When the function restores host state, the cost is the user's: the path that should run it (a setting turned off, an uninstall, a shutdown, an error unwind) never does.

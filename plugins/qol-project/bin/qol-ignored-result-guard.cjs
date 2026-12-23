@@ -204,4 +204,4 @@ function newViolations(file, baseline, content) {
     return added.fresh(before, after).sort((a, b) => a.line - b.line);
 }
 
-module.exports = { newViolations, formatViolations: added.formatViolations, blankCode };
+module.exports = { newViolations, formatViolations: added.formatViolations, blankCode, closing, SCRIPT_FILE, SKIPPED_PATH };

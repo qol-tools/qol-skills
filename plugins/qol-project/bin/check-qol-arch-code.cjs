@@ -61,6 +61,7 @@ const framePeriods = require('./qol-frame-period-guard.cjs');
 const polls = require('./qol-poll-guard.cjs');
 const eagerDrops = require('./qol-eager-drop-guard.cjs');
 const ignoredResults = require('./qol-ignored-result-guard.cjs');
+const keyBuilders = require('./qol-key-builder-guard.cjs');
 const testOnlyCallers = require('./qol-test-only-caller-guard.cjs');
 const rustCfg = require('./rust-cfg.cjs');
 const serde = require('./rust-serde.cjs');
@@ -1693,16 +1694,29 @@ that others take only as a dev-dependency.`,
     },
 ];
 
-const IGNORED_RESULT_RULE = {
-    guard: ignoredResults,
-    title: 'ignored result violation',
-    lead: 'This edit counts calls whose result it drops as successes:',
-    fix: `The loop awaits a call and throws its value away, then returns how many items
+const SCRIPT_GUARDS = [
+    {
+        guard: ignoredResults,
+        title: 'ignored result violation',
+        lead: 'This edit counts calls whose result it drops as successes:',
+        fix: `The loop awaits a call and throws its value away, then returns how many items
 it looped over, so a call that failed by returning undefined, false or an error
 value is reported as done. Keep the result and count only the calls that
 succeeded, or report the ones that failed.`,
-    reference: 'Enforcement: ignored result guard',
-};
+        reference: 'Enforcement: ignored result guard',
+    },
+    {
+        guard: keyBuilders,
+        lintsEveryRepo: true,
+        title: 'duplicate key builder violation',
+        lead: 'This edit adds a function that repeats a key rule this package already has:',
+        fix: `Two functions that build one key drift: a change to how the key is made, such
+as trimming a name, lands in one of them and lookups across the two miss.
+Export the existing function and call it here. When this edit moves the
+function, delete it at its old place first.`,
+        reference: 'Enforcement: duplicate key builder guard',
+    },
+];
 
 function blockAddedCode(filePath, rule, violations) {
     lintMode.report(process.stderr, `qol-arch-code ${rule.title} in ${filePath}.
@@ -1718,6 +1732,17 @@ Reference: qol-project:qol-arch-code skill, "${rule.reference}".
 Bypass for this edit only:
   touch .claude/bypass-qol-arch-code
 `);
+}
+
+function blockScript(cwd, filePath, content, rules) {
+    for (const rule of rules) {
+        const violations = rule.guard.newViolations(filePath, readBaseline(filePath), content);
+        if (violations.length > 0 && !consumeBypass(cwd, filePath, crossPlatformBasename(filePath))) {
+            blockAddedCode(filePath, rule, violations);
+            return true;
+        }
+    }
+    return false;
 }
 
 function findRowPointers(tool, input, filePath) {
@@ -1790,7 +1815,10 @@ function evaluate(payload) {
     const cwd = payload.cwd || process.cwd();
     const filePath = path.isAbsolute(inputPath) ? inputPath : path.resolve(cwd, inputPath);
 
-    if (!inQolRepo(filePath)) return 0;
+    if (!inQolRepo(filePath)) {
+        const everyRepo = SCRIPT_GUARDS.filter(rule => rule.lintsEveryRepo);
+        return lintMode.active() && blockScript(cwd, filePath, input.content, everyRepo) ? 2 : 0;
+    }
 
     const basename = crossPlatformBasename(filePath);
 
@@ -1820,11 +1848,7 @@ function evaluate(payload) {
     }
 
     const scriptContent = filePath.endsWith('.rs') ? '' : extractNewContent(tool, { ...input, file_path: filePath });
-    const ignoredResultViolations = scriptContent ? ignoredResults.newViolations(filePath, readBaseline(filePath), scriptContent) : [];
-    if (ignoredResultViolations.length > 0 && !consumeBypass(cwd, filePath, basename)) {
-        blockAddedCode(filePath, IGNORED_RESULT_RULE, ignoredResultViolations);
-        return 2;
-    }
+    if (scriptContent && blockScript(cwd, filePath, scriptContent, SCRIPT_GUARDS)) return 2;
 
     if (!filePath.endsWith('.rs')) return 0;
 
