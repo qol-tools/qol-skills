@@ -1,6 +1,6 @@
 {
   "name": "qol-plugin-cli-sessions",
-  "version": "0.1.71",
+  "version": "0.1.72",
   "description": "Skills for the qol-cli-sessions plugin: live CLI session overview, per-tool interpretation, and attention status.",
   "author": {
     "name": "KMRH47"
