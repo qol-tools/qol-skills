@@ -219,8 +219,9 @@ it. Mechanics and the agent loop: `qol-project:qol-dev-environments`.
 ## CI builds and tests
 
 In qol-monorepo, builds, tests and clippy run in CI on the pull request, never
-on the user's machine: a local compile of the workspace slows the PC the user is
-working on. Locally run only what compiles nothing, such as `cargo fmt`,
+by an agent on the PC the user is working on: a compile of the workspace slows
+it. CI itself sends its Linux jobs to the owner's build server when that is on,
+so never start the same build by hand beside it. Locally run only what compiles nothing, such as `cargo fmt`,
 `cargo metadata`, `qac lint` and `python3 -m py_compile`, then push and read the
 result from the watcher. Report done with the CI result, never an assumption: a
 green check is evidence, a guess is not. A build runs locally only when the user
