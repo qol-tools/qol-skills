@@ -64,7 +64,14 @@ The hook knows the platform-specific crates from `PLATFORM_CRATES` in `bin/check
 The monorepo builds from a single checkout with workspace path deps; no workflow needs to check out anything else to run `cargo`.
 If a workflow change starts adding extra checkouts or manifest rewrites to make `cargo` resolve, the change is fighting the workspace layout - stop and rethink.
 
-### 5. Every Cargo feature is built by CI
+### 5. No platform waits for another
+
+Each platform tests, merges and releases on its own: a job of one platform never `needs` a job of another, and a gate never waits for a platform by name.
+A slow or broken platform then holds back only itself.
+The one exception is the tray's GitHub download page, which carries the files of all platforms.
+The mechanics are in "One run per platform" of `qol-cicd`.
+
+### 6. Every Cargo feature is built by CI
 
 A `[features]` key of a workspace member that no CI build turns on is code that is never compiled, so it rots until a release needs it.
 `qac lint` fails each such feature when no `cargo` step in `.github/workflows` names it with `--features`/`-F` (or `--all-features`), no workspace member's dependency entry lists it, no `plugin.toml` `[build] features` lists it, and no `default` list or covered feature reaches it.
@@ -88,7 +95,7 @@ layout-sensitive check merely because the script exists.
 
 ## Developer-side parity
 
-CI on the pull request is the parity gate: in qol-monorepo builds, tests and clippy run there, never on the user's machine ("CI builds and tests" in `qol-workflow:qol-monorepo-rules`). There is no `ci-local` equivalent in the `qol` CLI and none is being added. When the user approves a local build, `qol check` runs the affected workspace checks (`qol check help`), and a cross-target clippy (`cargo clippy --target <triple> --all-targets --all-features -- -D warnings`) covers an OS whose toolchain is installed locally.
+CI on the pull request is the parity gate, and where a local build may run is owned by "CI builds and tests" in `qol-workflow:qol-monorepo-rules`. There is no `ci-local` equivalent in the `qol` CLI and none is being added. When the user approves a local build, `qol check` runs the affected workspace checks (`qol check help`), and a cross-target clippy (`cargo clippy --target <triple> --all-targets --all-features -- -D warnings`) covers an OS whose toolchain is installed locally.
 
 ## Build-script dependency boundaries
 
