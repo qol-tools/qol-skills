@@ -6,6 +6,7 @@ const path = require('node:path');
 const serde = require('./rust-serde.cjs');
 const wheel = require('./wheel-steps.cjs');
 const look = require('./one-look.cjs');
+const hints = require('./hint-word.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -59,7 +60,7 @@ const DEPTH_NEEDLES = [
     ['.border_4()', 'a 4 px line', 'px(qol_theme::LINE)'],
     ['.border_8()', 'an 8 px line', 'px(qol_theme::LINE)'],
 ];
-const OPENING_VERB = /(,\s*|Some\(\s*|\.verb\(\s*|=>\s*)"open"|\b(Action|Enter|RowAction)::Open[A-Z(]/;
+const OPENING_VERB = /(,\s*|Some\(\s*|\.verb\(\s*|=>\s*)("open"|Word::OPEN\b)|\b(Action|Enter|RowAction)::Open[A-Z(]/;
 const OPENING_PART = '.opens(';
 const OPENING_USE = 'SettingsRow::opens(true) on the row that enter opens (or settings_block_header(.., opens, ..) on a block row): the kit then draws the open part, the chevron, as its last part';
 const LAUNCHING_ACTION = /\b(Action|Enter|RowAction)::(Launch|Visit)[A-Z(]/;
@@ -78,7 +79,7 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
-const TREE_RULES = new Set(['slider', ...look.TREE_RULES]);
+const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES]);
 const LINE_COMMENT = '/'.repeat(2);
 
 const WEB_ROOT = /^(apps[/]tray[/]ui|plugins[/][^/]+[/]ui)[/]/;
@@ -694,6 +695,7 @@ function rustViolations(relative, content, root) {
     settingsPageRules(relative, body, add);
     sliderRules(relative, content, add);
     for (const drift of look.oneLookViolations(relative, content, ladders)) add(drift.rule, drift.line, drift.what, drift.use);
+    for (const word of hints.hintWordViolations(relative, content, hints.readWords(root))) add(word.rule, word.line, word.what, word.use);
     for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }

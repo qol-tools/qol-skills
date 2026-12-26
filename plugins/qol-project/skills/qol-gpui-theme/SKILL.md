@@ -278,8 +278,8 @@ which one and fill in the words; they never style one by hand.
 | Notice | `kit.notice(NoticeTone, title, detail)` | Attention, Invalid, Done, Quiet; ground + status dot, ListName title, Detail on two lines, keys appended by the caller; a toast is a Notice in a floating window |
 | Chip | `kit.chip(Chip, ground)` | `Chip::Key` / `KeyText` at `KEY_CHIP_HEIGHT` 20 (mono Key, faint, `Alpha::Edge` ink edge); `Count` / `Status` / `Tag` at `CHIP_HEIGHT` 22 on the ground's well, Detail in soft |
 | Empty | `kit.empty(title, detail)` | centred ListName over Detail |
-| Hint | `kit.hint(Key, label)`, `kit.hint_bar()` | a key chip and its label; every hint takes a `qol_gpui::Key` |
-| Hint keys | `kit.hint_keys(&[Key], label)` | one label for several keys: their chips at gap `SPACE_SNUG`, then the label (`← → step`); the hint bar holds keys only, so a wheel or a mouse gesture is never drawn there |
+| Hint | `kit.hint(Key, Word)`, `kit.hint_bar()` | a key chip and its label; every hint takes a `qol_gpui::Key` and a `qol_gpui::Word` (see "Hint words") |
+| Hint keys | `kit.hint_keys(&[Key], Word)` | one label for several keys: their chips at gap `SPACE_SNUG`, then the label (`← → step`); the hint bar holds keys only, so a wheel or a mouse gesture is never drawn there |
 | Hint readout | `kit.hint_readout()` holding `kit.readout_value(text)` and `Chip::Count` chips | the right end of the hint bar (`ml_auto`, gap `SPACE_GUTTER`) for facts about what the window shows, such as a picture's place in its folder and its zoom; a value is the Code style in pane `ink`. A readout states a fact and never a command, so it takes no key |
 | Picture area | `qol_gpui::picture::picture_area(image, source, zoom, pan, see_through, room)` on `kit.picture_ground()` | the one way a window shows a user's own raster picture: the pane ground under a `SHADE_PICTURE` shade, so the picture sits on a ground darker than the window, letterboxed, centered and clipped to the area, with a checkerboard of `CHECKER_SQUARE` squares in the pane `well` under a `see_through` picture. `source` is the real pixel size, never the decoded size; `room` is the shared cell the area writes its bounds to, which zoom and pan read; `Zoom::Fit` never upscales and `ZOOM_STEPS` are the stops. `qol_gpui::pictures` draws spec pictures in ink and is a different part |
 | Focus | `kit.focus_ring(ground, ..)` | see Focused above |
@@ -298,6 +298,32 @@ joiner on macOS; `qol_gpui::Key` is the typed key every hint and chip takes.
 `Key::parse` reads a setting's key name (`Left`, `Ctrl+Left`, `Plus`) and
 `Key::matches(&Keystroke)` tests a pressed key against it, so a window that lets
 the user rebind keys matches through the `Key` and never compares key strings.
+
+### Hint words
+
+The word beside a key comes from one list, `qol_gpui::Word` in
+`libs/gpui/src/word.rs`, so one action reads the same in every window. The parts
+that draw a hint or a row's action word take a `Word`, so typed text does not
+compile.
+
+- One meaning has one word: moving anything with the arrows is `move`, setting a
+  value with them is `change`, `choose` picks from a card, `remove` takes an entry
+  away, `reorder` moves an entry in its list, `flip` turns a switch. Two keys in
+  one bar never say the same word for two things. Look for the meaning in the
+  list first; add a word only when the list lacks the meaning.
+- Escape says one of three words: `back` for one step up (a cleared filter and a
+  closed preview included), `close` for the window, `cancel` for stopping what
+  runs or is being typed or carried. Which one is decided at the hint itself.
+- A tool or a place joins a word: `Word::UNINSTALL.with("Homebrew")`,
+  `Word::OPEN.within(&app)`.
+- Text a plugin's own files declare goes through `HintLabel::from_plugin(text)`,
+  which drops a trailing ellipsis and the first capital. It never holds a literal.
+- Work that runs has no key and says what it does: `SettingsHint::busy("saving")`.
+
+Enforced by the design guard rule `hint-word` (`qac lint`).
+
+Incident (2026-12): 168 hand-typed hint words in 24 files. Escape alone had
+twelve, such as `quit`, `clear`, `restore` and `keep it`.
 
 Every colour has a name in `libs/theme/src`: a palette token, a ground role, a
 wash, a shade of `depth.rs`, a hue of `hues.rs` (tile tones, fact and file
@@ -356,7 +382,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Count chip | `kit.chip(Chip::Count(n, label), row ground)` | the kit Chip |
 | Key chip | `kit.chip(Chip::Key(key), ground)` | the kit Chip |
 | Hint bar | `Kit::hint_bar()` | h `HEIGHT_HINT_BAR`, px `SPACE_PAD`, gap `SPACE_GUTTER`, border_t hairline, bg `washes.fill_hover`, the Hint style |
-| Hint | `Kit::hint(key, label)` | gap `SPACE_SNUG`: key chip + label |
+| Hint | `Kit::hint(key, word)` | gap `SPACE_SNUG`: key chip + label |
 | Cards, band bar, filter field | `components::settings_card`, `floating_card`, `settings_band_bar`, `settings_filter_field`, `settings_filter_overlay`, `rail_scrim_layer`, `rail_item_label`, `settings_swatch`, `settings_accent_dot`, `settings_error_line`, `settings_arrow` | recipes, so the views compose and never style |
 | Slider | `number_slider::CompactSlider::render(CompactField::new(id, at, number), slider, change, cx)` | the one slider: a number field with a bolt thumb that drags, types and steps; it owns its drag, typed entry and key glow and reports only `SliderChange::Preview` and `Commit`; `CompactField::typing(false)` turns typing off for named stops. Inside qol-gpui the settings panel's row slider and a list item's slider draw the same `NumberSlider::compact` parts (`view/card_slider.rs`). Design guard rule `slider` |
 | Buttons | `Kit::button_ghost` | px `SPACE_CELL`, py `SPACE_SNUG` |
