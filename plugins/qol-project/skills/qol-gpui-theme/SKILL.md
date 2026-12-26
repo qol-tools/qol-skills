@@ -191,7 +191,7 @@ and both were shipped bugs.
 | Needs attention | the attention ground + a warning status dot | row, notice, toast | a warm ground and a dot, nothing on the edge |
 | Invalid | the invalid ground + a danger status dot | row, notice, toast, the Remove App bar | a red-tinted ground and a dot, nothing on the edge |
 | Focused | `kit.focus_ring(ground, ..)`: `FOCUS_RING_EDGE` 1.5 px of the ground's `mark` inside a `FOCUS_RING_HALO` 4 px halo of the ground's `halo` | field, key capture, combo, card, pad button | amber on the pane, ink on the band, same part |
-| Hover | the ground's `lift` through `kit.pointable(element, lift)` | row, rule, list entry, button | a lift, never the only signal |
+| Hover | the ground's `lift` through `kit.pointable(element, lift)` | everything that takes a click: row, rule, list entry, button, card, chip, crumb, link (see "Clickable things light up") | a lift, never the only signal |
 | Disabled | `OPACITY_DISABLED` 0.4 | any row | everything fades together |
 | Resting | `OPACITY_REST` 0.6 | a section or card that is not current, a resting chevron | dimmed, never hidden |
 | Window unfocused | `Theme::quiet()` + `Grounds::quiet()` through `kit::enter_window` | every window that takes focus | accent drops to grey, halo goes to zero |
@@ -358,6 +358,31 @@ Incident (2026-12): the Shortcuts page showed `⌫ remove` and `r run` with
 "+ Add shortcut" selected, where both did nothing. 160 hints in 20 files were built
 apart from the key handler.
 
+### Clickable things light up
+
+Everything that takes a click lifts its fill while the pointer is on it, always
+through `kit.pointable` or a kit part that calls it.
+
+- The lift belongs to the fill under the pointer: `ground.lift` on a plain
+  ground, `band.lift` on the chosen row, `ground.well_lift` on a chip or a well,
+  `qol_theme::lift(fill, ink)` on any other solid fill and
+  `qol_theme::lift_rgba(fill, ink)` on a see-through one.
+- It covers exactly the area the click covers. A click on a whole block lights the
+  whole block, never only its header.
+- Two clicks that do different things light up apart: a switch in a row that opens
+  has its own lift (`SettingsToggle::pointable`).
+- In settings, `settings_row_pointable` lifts a row or a block and wakes its
+  chevron and art, and `settings_rail_item` paints and lifts a rail entry.
+- What does nothing on a click stays dark, such as a launcher card that is not a
+  result.
+- An empty area where a click only dismisses stays dark: a confirmation's backdrop,
+  the dimmed rail behind a page card, the room around an open pile of toasts.
+
+Enforced by the design guard rule `click-lift` (`qac lint`).
+
+Incident (2026-12): 20 of 97 clickable parts never answered the pointer, among
+them the launcher's result cards, the crumbs, the settings rail and the picture tiles.
+
 Every colour has a name in `libs/theme/src`: a palette token, a ground role, a
 wash, a shade of `depth.rs`, a hue of `hues.rs` (tile tones, fact and file
 colours) or a mix of `blends.rs` (`Ground::spoken`, `mark_text`, `mark_key`,
@@ -419,7 +444,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Cards, band bar, filter field | `components::settings_card`, `floating_card`, `settings_band_bar`, `settings_filter_field`, `settings_filter_overlay`, `rail_scrim_layer`, `rail_item_label`, `settings_swatch`, `settings_accent_dot`, `settings_error_line`, `settings_arrow` | recipes, so the views compose and never style |
 | Slider | `number_slider::CompactSlider::render(CompactField::new(id, at, number), slider, change, cx)` | the one slider: a number field with a bolt thumb that drags, types and steps; it owns its drag, typed entry and key glow and reports only `SliderChange::Preview` and `Commit`; `CompactField::typing(false)` turns typing off for named stops. Inside qol-gpui the settings panel's row slider and a list item's slider draw the same `NumberSlider::compact` parts (`view/card_slider.rs`). Design guard rule `slider` |
 | Buttons | `Kit::button_ghost` | px `SPACE_CELL`, py `SPACE_SNUG` |
-| Device list | `SettingsDeviceEntry` with `DeviceLight`, `settings_device_kind`, `DEVICE_LIST_WIDTH` | a column `DEVICE_LIST_WIDTH` wide on the rail ground beside the page body, py `SPACE_INSET`, inner corners `RADIUS_CARD - LINE` while the plugin rail is open; a kind is the Label style in rail `faint`, h `DEVICE_KIND_HEIGHT`, pb `SPACE_TIGHT`; an entry is h `HEIGHT_RULE_ROW`, px `SPACE_PAD`, gap `SPACE_CELL`: a `pictures::fitted_image`, ListName over a Detail status in `soft` led by a status dot (`success` when live, `faint` when away, none when fixed); the chosen entry is `paint_rail_selection`, the band while the list has focus and `band_rest_fill` once the body has it; an away entry rests at `OPACITY_REST` |
+| Device list | `SettingsDeviceEntry` with `DeviceLight`, `settings_device_kind`, `DEVICE_LIST_WIDTH` | a column `DEVICE_LIST_WIDTH` wide on the rail ground beside the page body, py `SPACE_INSET`, inner corners `RADIUS_CARD - LINE` while the plugin rail is open; a kind is the Label style in rail `faint`, h `DEVICE_KIND_HEIGHT`, pb `SPACE_TIGHT`; an entry is h `HEIGHT_RULE_ROW`, px `SPACE_PAD`, gap `SPACE_CELL`: a `pictures::fitted_image`, ListName over a Detail status in `soft` led by a status dot (`success` when live, `faint` when away, none when fixed); every entry is a `settings_rail_item`, and the chosen one is the band while the list has focus and `band_rest_fill` once the body has it; an away entry rests at `OPACITY_REST` |
 | Row ground | `components::RowGround` | pane at rest, band when the row is selected with the body focused, band hover through `group_hover(SETTINGS_ROW_GROUP)` |
 | Settings tile | `components::SettingsTile` with `TileArt`, `tile_layout`, `settings_tile_rows` and `TILE_HEIGHT` | `TILE_HEIGHT`, px `SPACE_SNUG`, gap `layout.gap`, rounded `RADIUS_CARD`; art size, gap and name style per row count from `tile_layout`, grid gap from `tile_grid_gap`; tick at top `SPACE_CELL`, right `SPACE_INSET`; `settings_tile_rows` pads the first row by `SPACE_INSET`; `tile_arts` gives each option its valid picture, else `letters_for` letters, else `letters:?`; `choose_step` moves the highlight and stops at every edge; `choose_hints` is `↵ choose` with `←→ move`, or `←→↑↓ move` once the tiles wrap |
 | Hint bar | `components::SettingsHintBar` with `SettingsHint` and `HintTone` | `kit().hint_bar()` with the left hints, a spacer and the right hints, and nothing else: it never carries a question; `hint_tone_color` gives `success` for `Save` and `danger` for `Discard`, each key chip edged in its hue at `Alpha::Veil`; `SettingsHint::busy(label)` draws `settings_action_spinner` at 12 px where the keycap would be, then its label; each key chip is a button that sends its key through `Kit::hint_press` |
@@ -524,7 +549,7 @@ without the user asking for it by name.
    rail obeys the same law: while the cursor is in the body the rail carries
    no accent at all, so its colophons drop to `text_muted` and the selected
    item's fill drops from the band to `qol_theme::band_rest_fill`
-   (`paint_rail_selection`). The rail
+   (`settings_rail_item`). The rail
    section the selection is not in also drops to `RAIL_SECTION_OPACITY`
    (`OPACITY_REST`), which is what makes the live section read as the live one.
 4. **A masthead closes with a hairline, and nothing else in the body has
