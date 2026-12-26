@@ -565,7 +565,9 @@ without the user asking for it by name.
 5. **The trail is lowercase names with slashes.** `qol_gpui::crumb_trail::CrumbTrail`
    in the Heading style: earlier crumbs in the pane's `faint` and truncated at
    `CRUMB_MAX_WIDTH`, the last crumb in `ink`, separators `/` at
-   `SPACE_TIGHT` padding in `faint` at `Alpha::Veil`. A trail too wide for its
+   `SPACE_TIGHT` padding in `faint` at `Alpha::Veil`. A crumb takes a click, and
+   lights, only when it leads somewhere (`CrumbTrail::live_until`); its hover sits
+   behind the word and never changes the layout. A trail too wide for its
    band folds the crumbs after the first into one mark. The band holding it is
    `HEIGHT_SETTING_ROW` tall, not `HEIGHT_BAND`, and it carries the trail and
    nothing else: no count chip, no subtitle, no rule under it.
