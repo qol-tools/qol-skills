@@ -773,8 +773,13 @@ Native gpui surfaces (`libs/gpui/src`, `apps/tray/src`, `plugins/*/src`):
 - Text is `.text(TextStyle::…)`; no `.text_size`, `.font_weight`, `.font_family`, `.line_height`. Headings are `kit.heading`, `kit.heading_title` or `SettingsGroupHeader`.
 - Keys in hints are a `qol_gpui::Key`, never a string.
 - Every non-ASCII character a window draws is in the shipped fonts (the hook reads their cmap tables); anything else is `qol_gpui::icon::icon`.
-- Colour comes from the theme (`kit.grounds.*`, `kit.washes.*`, a kit recipe, a semantic hue); no `rgb(0x…)`, `rgba(…)` or `hsla(…)` literal outside `kit.rs`. `rgba(0)` is transparent and allowed.
-- Heights of 28 px or more, radii and (in settings scope) spacing sit on the ladders read from `libs/theme/src/lib.rs`; settings scope also bans rem helpers such as `.gap_2()` and local spacing constants.
+- Every window looks the same because it cannot look otherwise (`bin/one-look.cjs`, tree rules over the whole file, every file that uses gpui):
+  - `hidden-colour`: a colour is read from the theme (`kit.grounds.*`, `kit.washes.*`, a semantic hue, a named `qol_theme` shade, hue or mix). No hex colour in any spelling, no number inside `rgb`, `rgba`, `hsla`, `Rgba { .. }` or `Hsla { .. }`, no `gpui::white()`, no `mix_rgb`, `scale_rgb` or `rgba_from_rgb`, the kit included. `rgba(0)` is transparent and allowed.
+  - `text-field`: only `libs/gpui/src/text_edit/` draws a text cursor; a window uses `TextFieldElement::on(ground)`.
+  - `kit-part`: only the kit casts `SHADOW_FLOAT` and `SHADOW_RAISED` or draws the focus ring; a window calls `kit.menu`, `kit.floating`, `kit.lifted`, `kit.raised`, `kit.focus_ring` or `kit.ringed`.
+  - `space-name`: a gap, padding or margin is `px(SPACE_*)`: no bare number, no rem helper such as `.gap_2()`, no `rems(..)`, no local constant that repeats a rung of the ladder.
+  - Residual: a colour computed by arithmetic on channels, a number bound to a name without a spacing word before it reaches `.gap(..)`, and a cursor or menu drawn from plain divs under neutral names are not seen. Hex in a `platform/` folder is left alone, because OS masks look the same.
+- Heights of 28 px or more, radii and added spacing constants (rule `spacing`) sit on the ladders read from `libs/theme/src/lib.rs`.
 - Depth comes from the theme: no hand alpha, `BoxShadow`, line width or literal opacity. Chips are `kit.chip`, windows are `kit.window()` and square, every scrolling list ends in `kit.scroll_cue` and tracks a `SelectionScroll` handle, a full-height column of rows scrolls, a running phrase never ends in an ellipsis, and no surface draws a coloured side line.
 - Settings scope composes recipes: no leaf `.bg`, `.text_color`, `.border`, `.rounded` outside the recipe owners, no raw `kit.palette.<field>` beyond the semantic hues, one focus owner, spinners only through the components.
 - A row that opens shows it (rule `opening`, "Rows that open" in `qol-gpui-theme`): a settings file outside the components that names ↵ `open` (`Key::ENTER, "open"`, `.verb("open")`, `Some("open")`, `=> "open"`, `.enter(.., "open")`) or an opening action (`Action::Open…`, `Enter::Open…`, `RowAction::Open…`, whatever the row's verb reads) must call `.opens(` itself when it builds `SettingsRow`s, else a file beside it must; and only the components call `pictures::chevron`. Residual: it checks a file, not each row, so a second opening row in a file that already calls `.opens(` passes, and an action that opens a level without an `Open` name is not seen.
@@ -793,7 +798,7 @@ must:
 - route keys through `intent(..)` and `escape_step(..)` rather than raw key names;
 - open every deeper level as a page card: once `settings_breadcrumbs` can name a crumb, the same file draws that level with `deck::render(kit, card, DeckFrame { .. })` over its page, as Shortcuts and Hotkeys do, and never swaps the page's own rows for the level's rows.
 
-The rules above judge added code, except `slider`, which judges the whole file. A settings rule about the code as it stands, the row pointer, is a tree rule in "Enforcement: settings row pointer".
+The rules above judge added code, except `slider`, `hidden-colour`, `text-field`, `kit-part` and `space-name`, which judge the whole file: an edit that leaves one in the file is denied, and `qac lint` reports every one with or without `--base`. A settings rule about the code as it stands, the row pointer, is a tree rule in "Enforcement: settings row pointer".
 Only violations the edit introduces are reported, counted per rule, so an unrelated
 edit to a file with existing debt passes and a second copy of that debt does not.
 Test files (the shared test filter in "Enforcement: PreToolUse hook"), `*.test.js`,

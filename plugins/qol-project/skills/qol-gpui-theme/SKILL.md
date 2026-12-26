@@ -130,7 +130,7 @@ quiet, and a hidden panel reopens live.
   and value-cell gap, `--s-cell 12` control inset and row label-to-value gap,
   `--padx 16` inner padding, `--gut 20` outer gutter. `--mark 3` is a bar width, not
   a spacing. In gpui code every rung is a `qol_theme::SPACE_*` constant, and gpui's
-  rem helpers (`gap_2`, `px_3`, `py_1` ...) are banned in settings scope because they
+  rem helpers (`gap_2`, `px_3`, `py_1` ...) are banned in every window because they
   hide the number.
 - **Height** `--h-el 28` inline element, `--h-ctl 36` control, `--h-rule 48` rule row,
   `--h-row 52` setting row, `--h-bar 40` hint bar, `--h-band 64` title band
@@ -159,8 +159,9 @@ quiet, and a hidden panel reopens live.
   Tint 14, Halo 16, Edge 24, Veil 40, Strong 70 percent, applied with `translucent(rgb,
   alpha)`; a gradient end uses `clear(rgb)` or `solid(rgb)`. Two shadows,
   `SHADOW_FLOAT` (1/2 at Trace, 8/20 at Wash) for anything above the window and
-  `SHADOW_RAISED` (1/2 and 6/16 at Wash) for a control, through
-  `kit::float_shadow` and `kit::raised_shadow`. Dimming is `OPACITY_DISABLED` 0.4
+  `SHADOW_RAISED` (1/2 and 6/16 at Wash) for a control, cast only by the Lift
+  parts of the kit. A shade laid over a picture or a pane is `SHADE_RECESS`,
+  `SHADE_WELL` or `SHADE_PICTURE`. Dimming is `OPACITY_DISABLED` 0.4
   or `OPACITY_REST` 0.6. A line is `LINE` 1 px; 1.5 px exists only inside the
   focus ring. A status dot is `STATUS_DOT` 7 px with a 3 px halo. Glows are gone.
 - **Motion** `qol_theme::Motion`: `QUICK` 140, `SETTLE` 180, `TRAVEL` 260 and
@@ -282,12 +283,14 @@ which one and fill in the words; they never style one by hand.
 | Hint readout | `kit.hint_readout()` holding `kit.readout_value(text)` and `Chip::Count` chips | the right end of the hint bar (`ml_auto`, gap `SPACE_GUTTER`) for facts about what the window shows, such as a picture's place in its folder and its zoom; a value is the Code style in pane `ink`. A readout states a fact and never a command, so it takes no key |
 | Picture area | `qol_gpui::picture::picture_area(image, source, zoom, pan, see_through, room)` on `kit.picture_ground()` | the one way a window shows a user's own raster picture: the pane ground under a `SHADE_PICTURE` shade, so the picture sits on a ground darker than the window, letterboxed, centered and clipped to the area, with a checkerboard of `CHECKER_SQUARE` squares in the pane `well` under a `see_through` picture. `source` is the real pixel size, never the decoded size; `room` is the shared cell the area writes its bounds to, which zoom and pan read; `Zoom::Fit` never upscales and `ZOOM_STEPS` are the stops. `qol_gpui::pictures` draws spec pictures in ink and is a different part |
 | Focus | `kit.focus_ring(ground, ..)` | see Focused above |
+| Lift | `kit.floating(element)`, `kit.lifted(element)`, `kit.raised(element, strength)` | the only three casts: `floating` is `SHADOW_FLOAT` in the menu cast for a part above the window (`kit.window()` and `kit.menu(..)` already cast it), `lifted` is `SHADOW_FLOAT` in pane ink for a card inside the window, `raised` is `SHADOW_RAISED` for a control, faded by `strength` from 0 to 1 |
+| Typed text | `qol_gpui::text_edit::TextFieldElement` with `.on(ground)`, or `.on_picture(ink, line_height)` over a user's picture; `.focused(bool)`, `.placeholder(text)` | the one place text is typed: a `CARET_WIDTH` 2 px cursor in `Ground::cursor`, which is the ground's `mark` (amber on the pane, ink on the band) moved toward ink only as far as 3:1 needs, the selection wash, the placeholder in `faint`. A window that measures its text adds `text_edit::CARET_WIDTH`, never a number of its own |
 | Busy | `qol_gpui::Busy` | eight drawn dots turning in `MOTION_LOOP`, shown only after `WAIT_BEFORE_BUSY` |
 | Live | `kit.live_dot(id, tone, halo, live)` | the 7 px status dot pulsing in `MOTION_LOOP` |
 | Scroll cue | `kit.scroll_cue(id, ScrollSource, ground)` | fade, chevron and bar at every edge with more; windowed lists keep one row between the chosen row and a faded edge. A list of rows is `SelectionScroll::scroller(id, frame, list, rows, ground)`, which draws this cue itself; the wheel scrolls it by the pixel and never moves the selection (rule `wheel-steps`, "Lists, focus and resizing" in `qol-langs:gpui-conventions`). Every `.overflow_y_scroll()` tracks a `SelectionScroll` handle and follows the chosen row with `SelectionScroll::follow` or `SelectionScroll::reveal`, and a full-height column of rows is a scroller: rows past the window scroll, never squeeze or run under the hint bar. `ScrollSource::Handle { handle, children }` reads a `ScrollHandle`; `ScrollSource::window(first, shown, total, seek)` reads a windowed list and moves it through `seek`. The bar is 3 px at rest and `SPACE_INSET` 8 px while the pointer is within `SPACE_PAD` of the right edge or holds the thumb, growing in `Motion::QUICK` and shrinking in `Motion::SETTLE`; a press on the track centres the thumb there, a press on the thumb drags it from where it was held, and the wheel scrolls through the bar. It is the only scroll bar: no window draws its own, and `qol_gpui::scroll_list::scroll_handle_by` moves a `ScrollHandle` by a clamped step (owner guard entry `scroll geometry` in `qol-arch-code`) |
 | Icon | `qol_gpui::icon::icon(Icon, size, ink)` | drawn SVG for every symbol the shipped fonts lack: enter, tab, backspace, arrows, the mac modifiers, close, tick, more, prompt and the rest |
 | Action circle | `Kit::action_circle(size, state)` inside `Kit::action_row` | `ACTION_CIRCLE_SIZE` 46, `HEIGHT_CONTROL` 36 or `HEIGHT_INLINE` 28, gap `ACTION_CIRCLE_GAP` 14; Resting, Primary, Armed, Disabled |
-| Menu | `kit.menu(width)`, `kit.menu_row(id, name, key, selected)`, `kit.menu_rule()` | a floating column on the menu ground with a `LINE` strong hairline and `float_shadow`, padded `SPACE_TIGHT` and occluding the mouse; each row is `HEIGHT_INLINE` tall with a `ListName` name, an optional key name in soft ink and the band highlight when selected; the rule is a separator hairline inset by `SPACE_INSET`. The crumb trail's folded crumbs and Explorer's pin and folder menus are built from these |
+| Menu | `kit.menu(width)`, `kit.menu_row(id, name, key, selected)`, `kit.menu_rule()` | a floating column on the menu ground with a `LINE` strong hairline and the floating cast, padded `SPACE_TIGHT` and occluding the mouse; each row is `HEIGHT_INLINE` tall with a `ListName` name, an optional key name in soft ink and the band highlight when selected; the rule is a separator hairline inset by `SPACE_INSET`. The crumb trail's folded crumbs, Explorer's pin and folder menus and the launcher's options menu are built from these |
 
 Keys have one namer: `qol_hotkeys::chord::caps` turns a chord into caps, lowercase
 words joined by `+` on Linux and Windows (`win` on Windows) and glyphs with no
@@ -295,6 +298,17 @@ joiner on macOS; `qol_gpui::Key` is the typed key every hint and chip takes.
 `Key::parse` reads a setting's key name (`Left`, `Ctrl+Left`, `Plus`) and
 `Key::matches(&Keystroke)` tests a pressed key against it, so a window that lets
 the user rebind keys matches through the `Key` and never compares key strings.
+
+Every colour has a name in `libs/theme/src`: a palette token, a ground role, a
+wash, a shade of `depth.rs`, a hue of `hues.rs` (tile tones, fact and file
+colours) or a mix of `blends.rs` (`Ground::spoken`, `mark_text`, `mark_key`,
+`mark_toward_ink`, `Grounds::selected_text`, `SystemPalette::lit_card`,
+`tinted_panel`). A window that needs a colour or a mix that has no name adds the
+name there first.
+
+The design guard (`qac lint`) holds four of these for every window, over the
+whole file: `hidden-colour`, `text-field`, `kit-part` and `space-name`
+("Enforcement: design guard" in `qol-arch-code`).
 
 Two components that look alike are one component with a modifier. A second copy of
 a recipe is the drift that produced every visual inconsistency this system was
@@ -355,13 +369,13 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Tick | `pictures::tick` | the locked 16 x 12 markup: a 6 x 11 box with 2 px right and bottom borders turned 45 degrees about its centre; drawn in a tile in `grounds.pane.mark` at rest and `grounds.band.ink` when highlighted |
 | Deck | `deck::render` with `DeckFrame`, `deck::resting`, `deck::edge_alpha` and `deck::rail_opacity` | the front card's rest, each sliver's place and edge, and the rail's dimming are `deck::resting`, `deck::edge_alpha` and `deck::rail_opacity` (`libs/gpui/src/deck.rs`, held by its tests); the sliver mark is `HEIGHT_INLINE` tall, centred on the row that opened the next card; `DeckFrame.on_sliver` takes a click on sliver `i`, and every card, sliver and drawer calls `.occlude()` |
 
-Rules for settings scope:
+Rules for settings scope, of which R1 and R2 hold in every window:
 
 - **R1** No gpui rem spacing helper (`gap_N`, `p_N`, `px_N`, `py_N`, `pt_N`, `pb_N`,
   `pl_N`, `pr_N`, `m_N`, `mx_N`, `my_N`, `mt_N`, `mb_N`, `ml_N`, `mr_N`, including
   the `p5` halves). Every spacing is `px(SPACE_*)`.
 - **R2** No local spacing constant (a `const` whose name contains PAD, GAP, INSET,
-  GUTTER or MARGIN and holds a number). Reference `SPACE_*` directly. Widths and
+  GUTTER, MARGIN or AIR and holds a number). Reference `SPACE_*` directly. Widths and
   sizes (`TOGGLE_TRACK_WIDTH`, `TEXT_FIELD_MIN_WIDTH`, `PANEL_*_WIDTH`,
   `CRUMB_MAX_WIDTH`, `RAIL_CARD_OVERLAP`) are geometry, not spacing, and stay.
 - **R3** One recipe per component. Recipes live in `settings_panel/components/`
@@ -550,7 +564,7 @@ colour, shadow, alpha, time or chip does not build.
   confirmed.
 - **Primary** is `--accsolid` on `--onsolid`, one per window. Ink, not amber.
 - **Elevation** is `--float`, and only something that actually floats casts it.
-  In code that is `kit::float_shadow`, drawn from `SHADOW_FLOAT`. It was
+  In code that is `kit.floating(..)` or `kit.lifted(..)`, drawn from `SHADOW_FLOAT`. It was
   heavier and the user called the glow excessive; keep it a hint of lift.
 - **A control never sizes itself to its content.** A menu chip, its menu and a
   text field sit between a default width and a maximum and truncate what does

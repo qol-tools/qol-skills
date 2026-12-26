@@ -9,6 +9,8 @@ const { spawnSync } = require('node:child_process');
 
 const HOOK = path.join(__dirname, '..', 'bin', 'check-qol-arch-code.cjs');
 const GUARD = path.join(__dirname, '..', 'bin', 'qol-design-guard.cjs');
+const { designViolations, newViolations } = require(GUARD);
+const { oneLookViolations } = require(path.join(__dirname, '..', 'bin', 'one-look.cjs'));
 
 const THEME = `pub const HEIGHT_INLINE: f32 = 28.0;
 pub const HEIGHT_CONTROL: f32 = 36.0;
@@ -225,16 +227,107 @@ fn draw(kit: Kit) -> Div {
     assert.strictEqual(r.exitCode, 0, r.stderr);
 });
 
-test('blocks rem spacing helpers and off-ladder spacing only in settings scope', () => {
-    const root = workspace();
-    const settings = write(root, 'apps/tray/src/settings_surface/platform/native_tools/peers/model.rs', 'fn draw() { div().gap_2().px(px(10.0)); }\n');
-    assert.strictEqual(settings.exitCode, 2, settings.stderr);
-    assert.match(settings.stderr, /uses \.gap_2\(\)/);
-    assert.match(settings.stderr, /sets px to 10/);
-    assert.match(settings.stderr, /SPACE_\*/);
+const LOOK_LADDERS = { heights: [28, 36, 52], lists: [32], radii: [6], spaces: [2, 4, 6, 8, 12, 16, 20] };
 
-    const elsewhere = write(root, SURFACE, 'fn draw() { div().gap_2().px(px(10.0)); }\n');
-    assert.strictEqual(elsewhere.exitCode, 0, elsewhere.stderr);
+function lookFindings(relative, source) {
+    return oneLookViolations(relative, `use gpui::*;\n${source}\n`, LOOK_LADDERS);
+}
+
+const OWN_LOOK = {
+    'hidden-colour': [
+        'const TAG_INK: u32 = 0x16171a;',
+        'const TAG_INK: u32 = 0x16_17_1a;',
+        'const TAG_INK: u32 = 0x16171au32;',
+        'const SHADE: u32 = 0x0000_0029;',
+        'fn draw() { div().bg(rgb(0x1a1b1e)); }',
+        'fn draw() { div().bg(rgb(1710878)); }',
+        'fn draw() { div().bg(hsla(0.1, 0.5, 0.5, 1.0)); }',
+        'fn draw() { div().bg(hsla(\n    .1, 0.5, 0.5, 1.0)); }',
+        'fn draw() { div().bg(gpui::white()); }',
+        'fn draw() { div().bg(black()); }',
+        'fn draw() { let c = Rgba { r: 0.1, g: 0.2, b: 0.3, a: 1.0 }; }',
+        'fn draw() { let c = Hsla { h: 0.1, s: 0.2, l: 0.3, a: 1.0 }; }',
+        'fn draw() { div().bg(rgb(qol_color::mix_rgb(a, b, 0.6))); }',
+        'use qol_color::mix_rgb as blend;',
+        'use qol_color::{contrast, scale_rgb};',
+    ],
+    'text-field': [
+        'const CARET_WIDTH: f32 = 2.0;',
+        'static TEXT_CARET_COLOR: u32 = 1;',
+        'fn draw() { let caret = CaretStyle { width: 2.0 }; }',
+    ],
+    'kit-part': [
+        'fn draw() { div().shadow(qol_gpui::kit::float_shadow(ink)); }',
+        'use qol_gpui::kit::raised_shadow;',
+        'use qol_theme::SHADOW_FLOAT;',
+        'fn draw() { div().border(px(qol_theme::FOCUS_RING_EDGE)); }',
+        'use qol_theme::{FOCUS_RING_HALO, LINE};',
+    ],
+    'space-name': [
+        'fn draw() { div().gap(px(8.0)); }',
+        'fn draw() { div().gap(px(8.)); }',
+        'fn draw() { div().px(gpui::px(12.0)); }',
+        'fn draw() { div().mt(\n    px(4.0),\n); }',
+        'fn draw() { div().mt(-px(4.0)); }',
+        'fn draw() { div().mt(px(-4.0)); }',
+        'fn draw() { div().p(px(10.0)); }',
+        'fn draw() { div().gap_2(); }',
+        'fn draw() { div().py_1p5(); }',
+        'fn draw() { div().p_px(); }',
+        'fn draw() { div().gap(rems(0.5)); }',
+        'const CARD_PAD: f32 = 16.0;',
+        'const APP_GAP: f32 = 8.;',
+        'const APP_GAP: f32 = 8f32;',
+        'const ROW_INSET: Pixels = px(6.0);',
+        'const BAND_AIR: gpui::Pixels = gpui::px(6.0);',
+    ],
+};
+
+for (const [rule, sources] of Object.entries(OWN_LOOK)) {
+    test(`one look: ${rule} catches every spelling and names the shared part`, () => {
+        for (const source of sources) {
+            const found = lookFindings(SURFACE, source);
+            assert.deepStrictEqual([...new Set(found.map(f => f.rule))], [rule], source);
+            assert.ok(found.every(f => f.line >= 2 && f.use.length > 0), source);
+        }
+    });
+
+    test(`one look: ${rule} judges the whole file, so an edit that leaves one is denied`, () => {
+        const existing = `use gpui::*;\n${sources[0]}\n`;
+        const kept = newViolations(SURFACE, existing, `${existing}fn other() {}\n`, workspace());
+        assert.strictEqual(kept.filter(v => v.rule === rule).length, 1);
+        const gone = newViolations(SURFACE, existing, 'use gpui::*;\nfn other() {}\n', workspace());
+        assert.deepStrictEqual(gone.filter(v => v.rule === rule), []);
+    });
+}
+
+test('one look: an off-ladder spacing constant is judged when it is added, not when it stands', () => {
+    const existing = 'use gpui::*;\nconst CARD_AIR: f32 = 22.0;\n';
+    assert.deepStrictEqual(newViolations(SURFACE, existing, `${existing}fn other() {}\n`, workspace()), []);
+    const added = newViolations(SURFACE, 'use gpui::*;\n', existing, workspace());
+    assert.deepStrictEqual(added.map(v => v.rule), ['spacing']);
+});
+
+test('one look: passes the owners and code that takes its look from them', () => {
+    const passing = [
+        ['libs/gpui/src/text_edit/field.rs', 'pub const CARET_WIDTH: f32 = 2.0;'],
+        ['libs/gpui/src/kit.rs', 'pub(crate) fn float_shadow(ink: u32) -> Vec<BoxShadow> { shadow(SHADOW_FLOAT, ink) }'],
+        [SURFACE, 'fn draw() { kit.floating(div()).gap(px(SPACE_INSET)).bg(rgb(kit.grounds.pane.bg)); }'],
+        [SURFACE, 'fn draw() { TextFieldElement::new(field, visible, advance).on(pane).render(); }'],
+        [SURFACE, 'fn draw() { let room = width - text_edit::CARET_WIDTH; }'],
+        [SURFACE, 'use qol_gpui::text_edit::{TextField, CARET_WIDTH};'],
+        [SURFACE, 'fn draw() { div().bg(rgba(0)).p(px(0.0)).left_0().min_w_0().h(px(18.0)); }'],
+        [SURFACE, 'fn red(pixel: u32) -> u32 { (pixel & 0x00ff0000) >> 16 }'],
+        [SURFACE, 'fn draw() { let ink = theme.black(); }'],
+        [SURFACE, 'const PADDING_WIDTH: f32 = 16.0;'],
+        [SURFACE, 'const GAP_COUNT: usize = 8;'],
+        [SURFACE, 'const MESSAGE: &str = "0x16171a";'],
+        [SURFACE, '#[cfg(test)]\nmod tests {\n    const INK: u32 = 0x16171a;\n    const GAP: f32 = 8.0;\n}'],
+        ['plugins/fixture/src/ui/platform/macos.rs', 'const MASK: u32 = 0x100000;'],
+        ['plugins/fixture/tests/look.rs', 'const INK: u32 = 0x16171a;'],
+    ];
+    for (const [relative, source] of passing) assert.deepStrictEqual(lookFindings(relative, source), [], source);
+    assert.deepStrictEqual(oneLookViolations('libs/usb/src/ids.rs', 'const VENDOR: u32 = 0x16171a;\nconst GAP: f32 = 8.0;', LOOK_LADDERS), []);
 });
 
 test('blocks leaf styling and raw palette reads in a core settings page', () => {
@@ -581,7 +674,6 @@ test('the scan command passes a compliant page and flags a non-compliant one', (
     assert.match(flagged.stdout, /2 files scanned, 1 pass, 1 flagged/);
 });
 
-const { designViolations, newViolations } = require(GUARD);
 const sliderFindings = (relative, content) =>
     designViolations(relative, content, null).filter(violation => violation.rule === 'slider');
 

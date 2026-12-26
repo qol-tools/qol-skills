@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const serde = require('./rust-serde.cjs');
 const wheel = require('./wheel-steps.cjs');
+const look = require('./one-look.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -42,12 +43,11 @@ const TEXT_METHODS = ['.text_size(', '.font_weight(', '.font_family(', '.line_he
 const HINT_CALLS = ['.hint("', '.keycap("', 'SettingsHint::new("', 'HintDescriptor::new("', 'HintDescriptor::pinned("'];
 const NOT_DRAWN = ['eprintln!', 'println!', 'probe(', 'log::', 'tracing::', 'anyhow!', 'bail!'];
 const LOGGED = ['log::', 'println!(', 'eprintln!(', 'probe!(', 'bail!(', 'anyhow!(', 'panic!(', 'assert'];
-const SPACE_METHODS = ['gap', 'p', 'px', 'py', 'pt', 'pb', 'pl', 'pr', 'm', 'mx', 'my', 'mt', 'mb', 'ml', 'mr'];
 const HEIGHT_METHODS = ['h', 'min_h', 'max_h', 'size'];
 const RADIUS_METHODS = ['rounded', 'rounded_t', 'rounded_b', 'rounded_l', 'rounded_r', 'rounded_tl', 'rounded_tr', 'rounded_bl', 'rounded_br'];
 const LEAF_METHODS = ['.text_size(', '.text_color(', '.font_weight(', '.font_family(', '.bg(', '.border(', '.border_color(', '.rounded(', '.shadow('];
 const PALETTE_PREFIXES = ['kit.palette.', 'kit().palette', 'shared.palette.'];
-const SEMANTIC_HUES = new Set(['success', 'info', 'warning', 'warning_ink', 'danger', 'accent_ink']);
+const SEMANTIC_HUES = new Set(['success', 'info', 'warning', 'warning_ink', 'danger', 'danger_ink', 'accent_ink']);
 const SIDE_LINES = ['.border_l(', '.border_r(', '.rounded_l(px(qol_theme::RADIUS_TONE', 'SPACE_MARK'];
 const SURFACE_HEIGHT_FLOOR = 28;
 const DEPTH_NEEDLES = [
@@ -78,9 +78,8 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
-const TREE_RULES = new Set(['slider']);
+const TREE_RULES = new Set(['slider', ...look.TREE_RULES]);
 const LINE_COMMENT = '/'.repeat(2);
-const TRANSPARENT = /^rgba\(\s*0(x0+)?\s*\)$/;
 
 const WEB_ROOT = /^(apps[/]tray[/]ui|plugins[/][^/]+[/]ui)[/]/;
 const WEB_VIEWS = 'apps/tray/ui/views/';
@@ -129,14 +128,6 @@ function pxArguments(compactLine, method) {
         if (end < 0) break;
         const text = rest.slice(0, end);
         if (/^-?\d+(\.\d+)?$/.test(text)) found.push(Number(text));
-    }
-    return found;
-}
-
-function remHelpers(compactLine) {
-    const found = [];
-    for (const match of compactLine.matchAll(/\.([a-z]+)_(\d+(?:p\d)?)\(\)/g)) {
-        if (SPACE_METHODS.includes(match[1])) found.push(match[0]);
     }
     return found;
 }
@@ -331,7 +322,7 @@ function lineRules(relative, line, flat, next, add) {
     }
     if (!startsWithAny(relative, TEXT_OWNERS)) {
         for (const method of TEXT_METHODS) {
-            if (line.includes(method)) add('text-style', `sets ${method}`, '.text(TextStyle::…), one of the eleven text styles');
+            if (line.includes(method)) add('text-style', `sets ${method}`, '.text(TextStyle::…), a text style of qol_theme::TextStyle');
         }
     }
     for (const call of HINT_CALLS) {
@@ -349,13 +340,9 @@ function lineRules(relative, line, flat, next, add) {
     for (const method of SIDE_LINES) {
         if (flat.includes(method)) add('side-line', `uses ${method}`, 'a ground and a status dot (law 6: state is a ground, never a line)');
     }
-    const colour = /\b(rgba?|hsla)\(\s*(0x|\d)[^)]*\)?/.exec(line);
-    if (!comment && colour && !TRANSPARENT.test(colour[0]) && relative !== KIT) {
-        add('colour', `writes a colour literal (${colour[0]})`, 'a colour from the theme: kit.grounds.*, kit.washes.*, a kit recipe or a semantic hue');
-    }
 }
 
-function ladderRules(relative, flat, ladders, add) {
+function ladderRules(flat, ladders, add) {
     for (const method of HEIGHT_METHODS) {
         for (const value of pxArguments(flat, method)) {
             if (value >= SURFACE_HEIGHT_FLOOR && !ladders.heights.includes(value)) {
@@ -370,22 +357,9 @@ function ladderRules(relative, flat, ladders, add) {
             }
         }
     }
-    if (!inSettingsScope(relative)) return;
-    for (const method of SPACE_METHODS) {
-        for (const value of pxArguments(flat, method)) {
-            if (!ladders.spaces.includes(Math.abs(value))) {
-                add('spacing', `sets ${method} to ${value}`, `px(qol_theme::SPACE_*), the ladder ${JSON.stringify(ladders.spaces)}`);
-            }
-        }
-    }
 }
 
-function settingsScopeRules(relative, line, flat, add) {
-    for (const call of remHelpers(flat)) add('spacing', `uses ${call}`, 'px(qol_theme::SPACE_*)');
-    const constant = /^\s*(?:pub\s+)?const\s+([A-Z0-9_]+)\s*:\s*f32\s*=\s*(-?\d+(?:\.\d+)?)\s*;/.exec(line);
-    if (constant && /PAD|GAP|INSET|GUTTER|MARGIN/.test(constant[1]) && !/WIDTH|HEIGHT|SIZE/.test(constant[1])) {
-        add('spacing', `declares ${constant[1]} = ${constant[2]}`, 'reference qol_theme::SPACE_* directly');
-    }
+function settingsScopeRules(relative, flat, add) {
     if (!startsWithAny(relative, RECIPE_OWNERS)) {
         for (const method of LEAF_METHODS) {
             if (flat.includes(method)) {
@@ -399,7 +373,7 @@ function settingsScopeRules(relative, line, flat, add) {
             while (at >= 0) {
                 const field = flat.slice(at + prefix.length).replace(/^\./, '').match(/^[A-Za-z0-9_]*/)[0];
                 if (!SEMANTIC_HUES.has(field)) {
-                    add('palette', `reads ${prefix}${field}`, 'kit.grounds.*, kit.washes.*, a kit recipe or a semantic hue (success, info, warning, warning_ink, danger, accent_ink)');
+                    add('palette', `reads ${prefix}${field}`, 'kit.grounds.*, kit.washes.*, a kit recipe or a semantic hue (success, info, warning, warning_ink, danger, danger_ink, accent_ink)');
                     break;
                 }
                 at = flat.indexOf(prefix, at + 1);
@@ -696,8 +670,8 @@ function rustViolations(relative, content, root) {
         const at = (rule, what, use) => add(rule, index + 1, what, use);
         const flat = compacts[index];
         lineRules(relative, line, flat, compacts[index + 1] || '', at);
-        if (ladders) ladderRules(relative, flat, ladders, at);
-        if (inSettingsScope(relative)) settingsScopeRules(relative, line, flat, at);
+        if (ladders) ladderRules(flat, ladders, at);
+        if (inSettingsScope(relative)) settingsScopeRules(relative, flat, at);
         const window = compacts.slice(index, index + 8).join('');
         if (flat.includes('.absolute()')
             && (window.includes('.left_0()') || window.includes('.right_0()'))
@@ -719,6 +693,7 @@ function rustViolations(relative, content, root) {
     factRules(relative, body, add);
     settingsPageRules(relative, body, add);
     sliderRules(relative, content, add);
+    for (const drift of look.oneLookViolations(relative, content, ladders)) add(drift.rule, drift.line, drift.what, drift.use);
     for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }
