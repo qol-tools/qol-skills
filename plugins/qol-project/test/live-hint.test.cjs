@@ -146,6 +146,12 @@ test('a table in a keys folder is answered by the window above it', () => {
     assert.deepStrictEqual(liveHintViolations(keys, table([REMOVE]), root), []);
 });
 
+test('a file beside the window that cannot be read stops no finding', () => {
+    const root = workspace({ 'plugins/fixture/src/ui/other.rs/kept.txt': '' });
+    fs.symlinkSync(path.join(root, 'gone.rs'), path.join(root, 'plugins/fixture/src/ui/linked.rs'));
+    assert.match(liveHintViolations(KEYS, table([REMOVE]), root)[0].what, /no key press asks/);
+});
+
 test('the owners draw hints and code that draws no window is left alone', () => {
     const body = 'fn draw() { HintDescriptor::new(key, label, 1); }';
     assert.deepStrictEqual(findings(body, DRAWER), []);

@@ -90,18 +90,23 @@ function rustUnder(directory) {
     return entries.flatMap(entry => {
         const full = path.join(directory, entry.name);
         if (entry.isDirectory()) return rustUnder(full);
-        return entry.name.endsWith('.rs') ? [full] : [];
+        return entry.isFile() && entry.name.endsWith('.rs') ? [full] : [];
     });
+}
+
+function skeletonOf(root, file) {
+    try {
+        return serde.production(path.relative(root, file), fs.readFileSync(file, 'utf8'))?.skeleton || '';
+    } catch {
+        return '';
+    }
 }
 
 function windowSources(root, relative, code) {
     const folder = path.dirname(relative);
     const window = path.basename(folder) === 'keys' ? path.dirname(folder) : folder;
     const own = path.join(root, relative);
-    const beside = rustUnder(path.join(root, window)).filter(file => file !== own).map(file => {
-        const source = serde.production(path.relative(root, file), fs.readFileSync(file, 'utf8'));
-        return source ? source.skeleton : '';
-    });
+    const beside = rustUnder(path.join(root, window)).filter(file => file !== own).map(file => skeletonOf(root, file));
     return [code, ...beside].map(withoutConditions);
 }
 
