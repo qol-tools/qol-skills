@@ -278,7 +278,7 @@ which one and fill in the words; they never style one by hand.
 | Notice | `kit.notice(NoticeTone, title, detail)` | Attention, Invalid, Done, Quiet; ground + status dot, ListName title, Detail on two lines, keys appended by the caller; a toast is a Notice in a floating window |
 | Chip | `kit.chip(Chip, ground)` | `Chip::Key` / `KeyText` at `KEY_CHIP_HEIGHT` 20 (mono Key, faint, `Alpha::Edge` ink edge); `Count` / `Status` / `Tag` at `CHIP_HEIGHT` 22 on the ground's well, Detail in soft |
 | Empty | `kit.empty(title, detail)` | centred ListName over Detail |
-| Hint | `kit.hint(Key, Word)`, `kit.hint_bar()` | a key chip and its label; every hint takes a `qol_gpui::Key` and a `qol_gpui::Word` (see "Hint words") |
+| Hint | `Keymap::legend_bar`, `legend_in`, `legend_buttons`, `settings_hints` | a key chip and its label, drawn from the window's key table (see "Hints that are true"); every hint takes a `qol_gpui::Key` and a `qol_gpui::Word` (see "Hint words") |
 | Hint keys | `kit.hint_keys(&[Key], Word)` | one label for several keys: their chips at gap `SPACE_SNUG`, then the label (`← → step`); the hint bar holds keys only, so a wheel or a mouse gesture is never drawn there |
 | Hint readout | `kit.hint_readout()` holding `kit.readout_value(text)` and `Chip::Count` chips | the right end of the hint bar (`ml_auto`, gap `SPACE_GUTTER`) for facts about what the window shows, such as a picture's place in its folder and its zoom; a value is the Code style in pane `ink`. A readout states a fact and never a command, so it takes no key |
 | Picture area | `qol_gpui::picture::picture_area(image, source, zoom, pan, see_through, room)` on `kit.picture_ground()` | the one way a window shows a user's own raster picture: the pane ground under a `SHADE_PICTURE` shade, so the picture sits on a ground darker than the window, letterboxed, centered and clipped to the area, with a checkerboard of `CHECKER_SQUARE` squares in the pane `well` under a `see_through` picture. `source` is the real pixel size, never the decoded size; `room` is the shared cell the area writes its bounds to, which zoom and pan read; `Zoom::Fit` never upscales and `ZOOM_STEPS` are the stops. `qol_gpui::pictures` draws spec pictures in ink and is a different part |
@@ -324,6 +324,39 @@ Enforced by the design guard rule `hint-word` (`qac lint`).
 
 Incident (2026-12): 168 hand-typed hint words in 24 files. Escape alone had
 twelve, such as `quit`, `clear`, `restore` and `keep it`.
+
+### Hints that are true
+
+A window shows a key hint only while that key does something. The hint and the key
+press come from one row of one table, so they cannot disagree.
+
+- A window's keys are a `&[Binding<Command, Moment>]` in its `keys.rs`. A row holds
+  the keys, the command, the hint and `when` it applies. `Moment` is a small struct
+  read from the view: what is selected, what runs, which page is open.
+- `Command::enabled(self, &Moment)` repeats every guard of the handler. A handler
+  that returns early for a state makes the command disabled in that state.
+- The key handler asks `keymap.action(&event.keystroke, &moment)` and matches the
+  command. The bar draws the same keymap with the same moment: `legend_bar` or
+  `legend_in` for a window, `settings_hints` for a settings page,
+  `legend_buttons` where each hint is a button.
+- A word that depends on the state is `Hint::asks(|now| .., priority)`; `None` hides
+  the hint. `Hint::pinned(word)` sits at the right end. `.toned(..)` colours save and
+  discard.
+- A key that works without a hint is a row with `hint: None`.
+- A chord names its modifiers `Ctrl`, `Alt`, `Shift`, `Platform` (Super or Cmd) and
+  `Secondary` (Ctrl or Cmd). `Super+W` is no key name, and `Keymap::fixed` stops a
+  debug build on it, so test every chord of a table.
+- A hint without a command is only for typing, dragging, the wheel and a held
+  modifier (`Key::TYPE`, `DRAG`, `WHEEL`, `CTRL`, `SHIFT`).
+- Questions and tile pages own their tables: `SettingsQuestion::on_key` and
+  `hints`, `ChooseMoment::on_key` and `hints`.
+- Test the states: for each one, a key whose hint is hidden gives no command.
+
+Enforced by the design guard rule `live-hint` (`qac lint`).
+
+Incident (2026-12): the Shortcuts page showed `⌫ remove` and `r run` with
+"+ Add shortcut" selected, where both did nothing. 160 hints in 20 files were built
+apart from the key handler.
 
 Every colour has a name in `libs/theme/src`: a palette token, a ground role, a
 wash, a shade of `depth.rs`, a hue of `hues.rs` (tile tones, fact and file
@@ -382,7 +415,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Count chip | `kit.chip(Chip::Count(n, label), row ground)` | the kit Chip |
 | Key chip | `kit.chip(Chip::Key(key), ground)` | the kit Chip |
 | Hint bar | `Kit::hint_bar()` | h `HEIGHT_HINT_BAR`, px `SPACE_PAD`, gap `SPACE_GUTTER`, border_t hairline, bg `washes.fill_hover`, the Hint style |
-| Hint | `Kit::hint(key, word)` | gap `SPACE_SNUG`: key chip + label |
+| Hint | `Kit::hint(key, word)`, called by the keymap's legend | gap `SPACE_SNUG`: key chip + label |
 | Cards, band bar, filter field | `components::settings_card`, `floating_card`, `settings_band_bar`, `settings_filter_field`, `settings_filter_overlay`, `rail_scrim_layer`, `rail_item_label`, `settings_swatch`, `settings_accent_dot`, `settings_error_line`, `settings_arrow` | recipes, so the views compose and never style |
 | Slider | `number_slider::CompactSlider::render(CompactField::new(id, at, number), slider, change, cx)` | the one slider: a number field with a bolt thumb that drags, types and steps; it owns its drag, typed entry and key glow and reports only `SliderChange::Preview` and `Commit`; `CompactField::typing(false)` turns typing off for named stops. Inside qol-gpui the settings panel's row slider and a list item's slider draw the same `NumberSlider::compact` parts (`view/card_slider.rs`). Design guard rule `slider` |
 | Buttons | `Kit::button_ghost` | px `SPACE_CELL`, py `SPACE_SNUG` |

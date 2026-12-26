@@ -7,6 +7,7 @@ const serde = require('./rust-serde.cjs');
 const wheel = require('./wheel-steps.cjs');
 const look = require('./one-look.cjs');
 const hints = require('./hint-word.cjs');
+const live = require('./live-hint.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -79,7 +80,7 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
-const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES]);
+const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES]);
 const LINE_COMMENT = '/'.repeat(2);
 
 const WEB_ROOT = /^(apps[/]tray[/]ui|plugins[/][^/]+[/]ui)[/]/;
@@ -696,6 +697,7 @@ function rustViolations(relative, content, root) {
     sliderRules(relative, content, add);
     for (const drift of look.oneLookViolations(relative, content, ladders)) add(drift.rule, drift.line, drift.what, drift.use);
     for (const word of hints.hintWordViolations(relative, content, hints.readWords(root))) add(word.rule, word.line, word.what, word.use);
+    for (const hint of live.liveHintViolations(relative, content, root)) add(hint.rule, hint.line, hint.what, hint.use);
     for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }
