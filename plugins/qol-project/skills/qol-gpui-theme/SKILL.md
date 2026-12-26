@@ -435,9 +435,17 @@ without the user asking for it by name.
    default, name and colophon both in the pane's `faint`, and a caller earns the ink
    name and the accent colophon by declaring the cursor with `.current(true)`:
    the body holds focus and this group holds the selection. Both halves are
-   required, so no page accents a head while the cursor is in the rail, and a
-   core tool page passes its own `body_focused`. One amber place per page,
-   and a head that forgets to ask reads as quiet instead of as the cursor.
+   required, so no page accents a head from the keyboard while the cursor is in
+   the rail, and a core tool page passes its own `body_focused`. One amber place
+   per page, and a head that forgets to ask reads as quiet instead of as the
+   cursor.
+   The mouse is a cursor too. While it is used, the section under it is the lit
+   one, whatever `.current(..)` says and even while the rail holds focus, and the
+   rail captions go quiet; the band stays on the selected row. A key press, or a
+   mouse outside every section, gives the light back to the section of the
+   selected row. The empty space under the last row counts as the last section.
+   `settings_panel/section_pointer.rs` owns this for every settings page, so a
+   page never asks where the mouse is. The user asked for it on 2026-12-26.
    The masthead name carries `line_height(relative(1.15))`, which is what
    keeps a descender ("plugins") off the clip edge. The
    rail obeys the same law: while the cursor is in the body the rail carries
