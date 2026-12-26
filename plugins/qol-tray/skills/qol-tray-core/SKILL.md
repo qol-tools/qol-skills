@@ -335,6 +335,13 @@ compile time by `src/tray/icon.rs`, which picks the light or dark, idle or
 update variant at the platform's icon size and checks each file is square RGBA
 of that size.
 
+A panel may draw application icons larger than the symbolic icons beside them.
+On Cinnamon the tray reads both sizes of the panel zone that holds the tray
+applet and adds a clear margin, so the art matches its neighbours; on every
+other desktop, and when the sizes cannot be read, the art fills its slot.
+`src/tray/tone/platform/` owns this. Never fix a wrong size by scaling the art:
+that changes the icon on every other machine too.
+
 ## Verification
 
 Builds, tests and clippy for core work run in CI on the pull request, never on

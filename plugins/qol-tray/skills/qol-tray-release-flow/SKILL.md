@@ -147,7 +147,9 @@ is released as one "release unit" alongside the bundled `plugins/*`.
 - The host is built and packaged by the release lanes' candidate jobs;
   `qol-tray-release.yml` only verifies and publishes. It is NOT a thin caller
   to `qol-cicd`.
-- Linux: a `.deb` (cargo-deb) plus `qol-tray-linux-<arch>.tar.gz`.
+- Linux: a `.deb` (cargo-deb) plus `qol-tray-linux-<arch>.tar.gz`, both listed in the plugin index.
+  A tray that dpkg owns updates itself from the `.deb`, checked against the signed index and installed with apt after the password window; any other install takes the archive.
+  Both files are therefore part of the update path: a release without the `.deb` offers no update to Debian installs.
 - macOS: a universal (aarch64 + x86_64) `.app` bundle, ad-hoc codesigned
   (`codesign --sign -`), shipped as `qol-tray-macos-universal.tar.gz`. macOS is
   always built; there is no Apple-signing-secret gate and no `.dmg`.
