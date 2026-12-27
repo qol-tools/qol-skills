@@ -16,9 +16,7 @@ const findings = (body, relative = WINDOW) => typePointerViolations(relative, so
 const root = () => fs.mkdtempSync(path.join(os.tmpdir(), 'type-pointer-'));
 
 const REFUSED = {
-    'a field with the arrow': 'fn draw() { div().child(TextFieldElement::new(&field, 9, 8.0).render()) }',
-    'a fitted field with the arrow': 'fn draw() { div().child(TextFieldElement :: fit(&field, 9.0, 8.0).render()) }',
-    'the bare cursor bar': 'fn draw() { div().child(text).child(text_edit::caret_bar()) }',
+    'a field with the arrow': 'fn draw() { div().child(text_edit::caret_bar()) }',
     'an underscore for a cursor': 'fn draw() { div().child(format!("{}_", field.text())) }',
     'a named underscore': 'fn draw() { div().child(format!("{text}_")) }',
     'a bar letter for a cursor': 'fn draw() { div().child(format!("{}|", field.text())) }',
@@ -26,20 +24,21 @@ const REFUSED = {
     'the pointer by its name': 'fn draw() { div().cursor(CursorStyle::IBeam) }',
     'the pointer by its full path': 'fn draw() { div().cursor(gpui::CursorStyle::IBeam) }',
     'the pointer from an import': 'use gpui::CursorStyle::IBeam;',
-    'a helper that one caller leaves bare': 'fn text() -> Div { TextFieldElement::new(&field, 9, 8.0).render() }\nfn draw() { kit.typable(div().child(text())) }\nfn other() { div().child(text()) }',
-    'a field beside another function that is right': 'fn draw() { div().child(TextFieldElement::new(&field, 9, 8.0).render()) }\nfn other() { kit.typable(div()) }',
+    'a helper that one caller leaves bare': 'fn text() -> Div { text_edit::caret_bar() }\nfn draw() { kit.typable(div().child(text())) }\nfn other() { div().child(text()) }',
+    'a field beside another function that is right': 'fn draw() { div().child(text_edit::caret_bar()) }\nfn other() { kit.typable(div()) }',
 };
 
 const FINE = {
-    'the kit pointer around the field': 'fn draw() { kit.typable(div()).child(TextFieldElement::new(&field, 9, 8.0).render()) }',
-    'a helper whose callers all wrap it': 'fn text() -> Div { TextFieldElement::new(&field, 9, 8.0).render() }\nfn draw() { kit.typable(div().child(text())) }',
-    'a helper two calls down': 'fn text() -> Div { TextFieldElement::new(&field, 9, 8.0).render() }\nfn line() -> Div { div().child(text()) }\nfn draw() { kit.typable(line()) }',
-    'the settings field': 'fn draw() { values.child(SettingsTextField::live(field, ground, kit)) }',
+    'the kit pointer around the field': 'fn draw() { kit.typable(div()).child(text_edit::caret_bar()) }',
+    'a helper whose callers all wrap it': 'fn text() -> Div { text_edit::caret_bar() }\nfn draw() { kit.typable(div().child(text())) }',
+    'a helper two calls down': 'fn text() -> Div { text_edit::caret_bar() }\nfn line() -> Div { div().child(text()) }\nfn draw() { kit.typable(line()) }',
+    'the shared field, which has the pointer': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(on_caret, |text| div().child(text)) }',
+    'the settings field': 'fn draw() { values.child(SettingsTextField::live(field, ground, kit, on_caret)) }',
     'an import of the field': 'use qol_gpui::text_edit::TextFieldElement;',
     'another pointer': 'fn draw() { div().cursor(CursorStyle::Crosshair) }',
     'a name with an underscore inside': 'fn key() -> String { format!("{}_{}", a, b) }',
     'a string that names it': 'fn draw() { div().child(".cursor_text(") }',
-    'test code': '#[cfg(test)]\nmod tests { fn draw() { TextFieldElement::new(&field, 9, 8.0) } }',
+    'test code': '#[cfg(test)]\nmod tests { fn draw() { caret_bar() } }',
 };
 
 test('text that is typed without the text pointer is refused', () => {
@@ -57,14 +56,14 @@ test('fields inside the kit pointer and other uses of the words pass', () => {
 
 test('the kit sets the pointer and the field draws the cursor', () => {
     assert.deepStrictEqual(findings(REFUSED['the pointer by its name'], OWNER), []);
-    assert.deepStrictEqual(findings(REFUSED['the bare cursor bar'], FIELD), []);
+    assert.deepStrictEqual(findings(REFUSED['a field with the arrow'], FIELD), []);
     assert.strictEqual(findings(REFUSED['the pointer by its name'], FIELD).length, 1);
 });
 
 test('only the listed drag controls type under another pointer', () => {
     for (const area of DRAGS) {
         assert.ok(area.why.length > 0);
-        assert.deepStrictEqual(findings(REFUSED['the bare cursor bar'], area.path), []);
+        assert.deepStrictEqual(findings(REFUSED['a field with the arrow'], area.path), []);
         assert.strictEqual(findings(REFUSED['the pointer by its method'], area.path).length, 1);
     }
 });
@@ -74,7 +73,7 @@ test('code that draws no window is left alone', () => {
 });
 
 test('the finding names the line of the field', () => {
-    assert.strictEqual(findings('fn draw() {\n    div()\n        .child(TextFieldElement::new(&field, 9, 8.0))\n}')[0].line, 5);
+    assert.strictEqual(findings('fn draw() {\n    div()\n        .child(caret_bar())\n}')[0].line, 5);
 });
 
 test('an edit that leaves a bare field in the file is denied', () => {

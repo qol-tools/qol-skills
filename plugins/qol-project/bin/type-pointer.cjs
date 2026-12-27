@@ -9,11 +9,11 @@ const DRAGS = [
     { path: 'libs/gpui/src/settings_panel/components/number_field.rs', why: 'the number sits on a slider that is dragged, which shows the sideways arrows' },
 ];
 const BY_HAND = /\.\s*cursor_text\s*\(|\b(?:CursorStyle\s*::\s*)?IBeam\b/g;
-const TYPED = /\bTextFieldElement\s*::\s*\w+\s*\(|(?<!\bfn\s+)\bcaret_bar\s*\(/g;
+const TYPED = /(?<!\bfn\s+)\bcaret_bar\s*\(/g;
 const FAKE = /^\{\w*\}[_|\u2502\u258f\u2588]$/;
 const TYPABLE = /\btypable\s*\(/;
 const DEPTH = 4;
-const USE = 'kit.typable(element) around the whole field, which shows the text pointer; a settings row types through SettingsTextField::live(field, ground, kit), which has it';
+const USE = 'TextFieldElement::render(on_caret, shell) or SettingsTextField::live(field, ground, kit, on_caret), which put kit.typable(element) around the whole field';
 
 function shows(fn, fns, depth, seen) {
     if (TYPABLE.test(fn.body)) return true;
