@@ -9,8 +9,8 @@ const UNLIT = [
     { path: 'libs/gpui/src/settings_panel/view/mod.rs', id: 'settings-rail-back', why: 'the dimmed rail behind a page card, where a click goes back' },
     { path: 'libs/gpui/src/toast/slab/view.rs', id: 'toast-fold', why: 'the empty room around an open pile, where a click folds it' },
 ];
-const USE = 'kit.pointable(element, lift) with the lift of the ground it sits on (kit.grounds.<ground>.lift), or kit.highlight(row, selected) for a row that can be chosen, or kit.lit and kit.highlight_pick where a click only selects; an empty area where a click only dismisses is listed in UNLIT in bin/click-lift.cjs with its reason';
-const PARTS = called(['pointable', 'lit', 'highlight', 'highlight_pick', 'hint_press', 'hint_button', 'menu_row', 'button_ghost', 'button_solid', 'window_control', 'segment', 'action_circle']);
+const USE = 'kit.pointable(element, lift) with the lift of the ground it sits on (kit.grounds.<ground>.lift), or kit.word_press(element) with kit.lit_words(..) for bare words, or kit.highlight(row, selected) for a row that can be chosen, or kit.lit and kit.highlight_pick where a click only selects; an empty area where a click only dismisses is listed in UNLIT in bin/click-lift.cjs with its reason';
+const PARTS = called(['pointable', 'lit', 'word_press', 'highlight', 'highlight_pick', 'hint_press', 'hint_button', 'menu_row', 'button_ghost', 'button_solid', 'window_control', 'segment', 'action_circle']);
 const LIFTS = new RegExp(PARTS.source + '|\\.\\s*hover\\s*\\(\\s*(?:move\\s*)?\\|');
 
 function follows(chain, code, own) {

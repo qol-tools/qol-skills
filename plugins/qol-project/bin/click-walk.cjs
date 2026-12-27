@@ -272,4 +272,4 @@ function walker(parts, passes, follows) {
     };
 }
 
-module.exports = { OWNER, SHARED, called, closing, own, walker };
+module.exports = { OWNER, SHARED, called, chainEnd, closing, functions, own, walker };

@@ -10,6 +10,7 @@ const hints = require('./hint-word.cjs');
 const live = require('./live-hint.cjs');
 const lifts = require('./click-lift.cjs');
 const hands = require('./click-hand.cjs');
+const words = require('./click-words.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -82,7 +83,7 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
-const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES]);
+const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...words.TREE_RULES]);
 const LINE_COMMENT = '/'.repeat(2);
 
 const WEB_ROOT = /^(apps[/]tray[/]ui|plugins[/][^/]+[/]ui)[/]/;
@@ -322,7 +323,7 @@ function lineRules(relative, line, flat, next, add) {
         }
     }
     if (!startsWithAny(relative, HOVER_OWNERS) && (flat.includes('.hover(') || flat.includes('group_hover('))) {
-        add('hover', 'styles its own hover', 'kit.pointable(element, lift), the one hover lift');
+        add('hover', 'styles its own hover', 'kit.pointable(element, lift), the one hover lift, or kit.word_press(element) with kit.lit_words(..) for bare words');
     }
     if (!startsWithAny(relative, TEXT_OWNERS)) {
         for (const method of TEXT_METHODS) {
@@ -702,6 +703,7 @@ function rustViolations(relative, content, root) {
     for (const hint of live.liveHintViolations(relative, content, root)) add(hint.rule, hint.line, hint.what, hint.use);
     for (const click of lifts.clickLiftViolations(relative, content, root)) add(click.rule, click.line, click.what, click.use);
     for (const click of hands.clickHandViolations(relative, content, root)) add(click.rule, click.line, click.what, click.use);
+    for (const click of words.clickWordsViolations(relative, content, root)) add(click.rule, click.line, click.what, click.use);
     for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }

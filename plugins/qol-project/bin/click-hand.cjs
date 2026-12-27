@@ -14,9 +14,9 @@ const SELECTS = [
     { path: 'plugins/explorer/src/ui/view/clash.rs', id: 'explorer-clash', why: 'a click moves the cursor to the row, its buttons choose' },
     { path: 'plugins/launcher/src/ui/flow_pane/mod.rs', id: 'launcher-flow-card', why: 'a click moves the cursor to the card, enter runs it' },
 ];
-const HAND = 'kit.pointable(element, lift), kit.highlight(row, selected) or kit.pressable(element)';
+const HAND = 'kit.pointable(element, lift), kit.word_press(element), kit.highlight(row, selected) or kit.pressable(element)';
 const ARROW = 'kit.lit(element, lift) or kit.highlight_pick(row, selected)';
-const HANDS = called(['pointable', 'pressable', 'highlight', 'hint_press', 'hint_button', 'menu_row', 'button_ghost', 'button_solid', 'window_control', 'segment', 'action_circle']);
+const HANDS = called(['pointable', 'word_press', 'pressable', 'highlight', 'hint_press', 'hint_button', 'menu_row', 'button_ghost', 'button_solid', 'window_control', 'segment', 'action_circle']);
 const BY_HAND = /\.\s*cursor_pointer\s*\(|\b(?:CursorStyle\s*::\s*)?PointingHand\b/g;
 const types = (chain, _code, own) => /\.\s*cursor_text\s*\(/.test(own(chain));
 const clicks = walker(HANDS, HANDS, types);

@@ -191,7 +191,7 @@ and both were shipped bugs.
 | Needs attention | the attention ground + a warning status dot | row, notice, toast | a warm ground and a dot, nothing on the edge |
 | Invalid | the invalid ground + a danger status dot | row, notice, toast, the Remove App bar | a red-tinted ground and a dot, nothing on the edge |
 | Focused | `kit.focus_ring(ground, ..)`: `FOCUS_RING_EDGE` 1.5 px of the ground's `mark` inside a `FOCUS_RING_HALO` 4 px halo of the ground's `halo` | field, key capture, combo, card, pad button | amber on the pane, ink on the band, same part |
-| Hover | the ground's `lift` through `kit.pointable(element, lift)` | everything that takes a click: row, rule, list entry, button, card, chip, crumb, link (see "Clickable things light up") | a lift, never the only signal |
+| Hover | the ground's `lift` through `kit.pointable(element, lift)`; bare words light to the ground's `ink` through `kit.word_press(element)` | everything that takes a click: row, rule, list entry, button, card, chip lift their ground; crumb, key hint, link light their words (see "Clickable things light up") | a lift, never the only signal |
 | Disabled | `OPACITY_DISABLED` 0.4 | any row | everything fades together |
 | Resting | `OPACITY_REST` 0.6 | a section or card that is not current, a resting chevron | dimmed, never hidden |
 | Window unfocused | `Theme::quiet()` + `Grounds::quiet()` through `kit::enter_window` | every window that takes focus | accent drops to grey, halo goes to zero |
@@ -363,8 +363,9 @@ apart from the key handler.
 If one click opens or does something, the mouse shows the hand. If one click only
 selects, it keeps the arrow. The kit owns the hand, and nothing else sets it.
 
-- `kit.pointable(element, lift)` and `kit.highlight(row, selected)` light up and
-  show the hand, and so does every kit button. `kit.pressable(element)` shows the
+- `kit.pointable(element, lift)`, `kit.word_press(element)` and
+  `kit.highlight(row, selected)` light up and show the hand, and so does every kit
+  button. `kit.pressable(element)` shows the
   hand alone, for an element whose light is drawn by a part inside it.
 - `kit.lit(element, lift)` and `kit.highlight_pick(row, selected)` light up and
   keep the arrow, for what one click only selects: an Explorer row, which a double
@@ -383,9 +384,19 @@ or interact with like buttons should have that hand pointer".
 
 ### Clickable things light up
 
-Everything that takes a click lifts its fill while the pointer is on it, always
-through `kit.pointable`, `kit.lit` or a kit part that calls one.
+Everything that takes a click lights up while the pointer is on it. What has a box
+at rest (a row, a button, a chip, a card, a well) lifts that box, always through
+`kit.pointable`, `kit.lit` or a kit part that calls one. What is only words (a
+crumb, a key hint, a link, "Clear all") lights the words and never gets a box
+behind them.
 
+- Words light through two parts together: `kit.word_press(element)` on what takes
+  the click, and `kit.lit_words(rest, ink, |ink| ..)` inside it, which draws the
+  words, and an icon that belongs to them, in `rest` and under the pointer in the
+  ground's `ink`. A hover `text_color` alone does nothing: gpui fixes the colour of
+  a text when it lays it out, before it knows where the pointer is.
+- Words that are already `ink` have nothing to light, so they are not a button. The
+  last crumb names where you are: a click on it does what the empty band does.
 - The lift belongs to the fill under the pointer: `ground.lift` on a plain
   ground, `band.lift` on the chosen row, `ground.well_lift` on a chip or a well,
   `qol_theme::lift(fill, ink)` on any other solid fill and
@@ -401,7 +412,10 @@ through `kit.pointable`, `kit.lit` or a kit part that calls one.
 - An empty area where a click only dismisses stays dark: a confirmation's backdrop,
   the dimmed rail behind a page card, the room around an open pile of toasts.
 
-Enforced by the design guard rule `click-lift` (`qac lint`).
+Enforced by the design guard rules `click-lift` and `click-words` (`qac lint`).
+
+The user set the words rule on 2026-12-27, about the path in Explorer: "Why not
+light up the text instead of the entire container?"
 
 Incident (2026-12): 20 of 97 clickable parts never answered the pointer, among
 them the launcher's result cards, the crumbs, the settings rail and the picture tiles.
@@ -589,8 +603,8 @@ without the user asking for it by name.
    in the Heading style: earlier crumbs in the pane's `faint` and truncated at
    `CRUMB_MAX_WIDTH`, the last crumb in `ink`, separators `/` at
    `SPACE_TIGHT` padding in `faint` at `Alpha::Veil`. A crumb takes a click, and
-   lights, only when it leads somewhere (`CrumbTrail::live_until`); its hover sits
-   behind the word and never changes the layout. A trail too wide for its
+   lights, only when it leads somewhere, so never the last one; its word
+   lights to the pane's `ink` and never changes the layout. A trail too wide for its
    band folds the crumbs after the first into one mark. The band holding it is
    `HEIGHT_SETTING_ROW` tall, not `HEIGHT_BAND`, and it carries the trail and
    nothing else: no count chip, no subtitle, no rule under it.
@@ -668,7 +682,8 @@ colour, shadow, alpha, time or chip does not build.
   otherwise lands on the chosen source's page with no cards open.
 - **Arrow keys** move the amber bar. The bar is the cursor and it never lives in two
   lists at once.
-- **Clickable** means a border or a fill. Flat text is never a button.
+- **Clickable** means a border or a fill. Flat text is never a button: a crumb, a key
+  hint or a link lights its words (see "Clickable things light up").
 - **Destructive** is red text on a red hairline, never a red fill, and always
   confirmed.
 - **Primary** is `--accsolid` on `--onsolid`, one per window. Ink, not amber.
