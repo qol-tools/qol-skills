@@ -65,7 +65,7 @@ three states: light, dark, and unfocused (a token swap over either theme).
 | `--hair` | `rgba(60,48,26,.12)` | `rgba(255,250,240,.09)` | default hairline |
 | `--hair2` | `rgba(60,48,26,.2)` | `rgba(255,250,240,.16)` | hairline on a control |
 | `--sep` | `rgba(60,48,26,.085)` | `rgba(255,250,240,.075)` | list separator |
-| `--fill` | `rgba(90,72,34,.055)` | `rgba(255,250,240,.052)` | hover wash |
+| `--fill` | `rgba(90,72,34,.055)` | `rgba(255,250,240,.052)` | hint bar and quiet strips |
 | `--fill2` | `rgba(90,72,34,.095)` | `rgba(255,250,240,.09)` | resting control fill |
 | `--accsoft` | `rgba(184,134,11,.34)` | `rgba(224,172,63,.38)` | focused border |
 | `--acchalo` | `rgba(184,134,11,.22)` | `rgba(224,172,63,.22)` | focus halo |
@@ -187,11 +187,11 @@ and both were shipped bugs.
 
 | State | Defined once as | Reused by | How you tell it apart |
 |---|---|---|---|
-| Current | the band ground through `kit.highlight(row, selected)`: the accent mixed `RAIL_FILL_MIX` (45%) over `accent_fill_base`, hovered as the band hover ground | every list, menu, card and rail in every window, Alt Tab's selected card included | a filled band edge to edge, square, no bar; the accent turns to ink |
+| Current | the band ground through `kit.highlight(row, selected)`: the accent mixed `RAIL_FILL_MIX` (45%) over `accent_fill_base`, its words lit under the pointer | every list, menu, card and rail in every window, Alt Tab's selected card included | a filled band edge to edge, square, no bar; the accent turns to ink |
 | Needs attention | the attention ground + a warning status dot | row, notice, toast | a warm ground and a dot, nothing on the edge |
 | Invalid | the invalid ground + a danger status dot | row, notice, toast, the Remove App bar | a red-tinted ground and a dot, nothing on the edge |
 | Focused | `kit.focus_ring(ground, ..)`: `FOCUS_RING_EDGE` 1.5 px of the ground's `mark` inside a `FOCUS_RING_HALO` 4 px halo of the ground's `halo` | field, key capture, combo, card, pad button | amber on the pane, ink on the band, same part |
-| Hover | the ground's `lift` through `kit.pointable(element, lift)`; bare words light to the ground's `ink` through `kit.word_press(element)` | everything that takes a click: row, rule, list entry, button, card, chip lift their ground; crumb, key hint, link light their words (see "Clickable things light up") | a lift, never the only signal |
+| Hover | words and icons light to `ink` through `kit.pointable(element)` or `kit.lit(element)`; no box appears, changes or moves | everything that takes a click, in every window (see "Hover lights the words") | brighter words, never the only signal |
 | Disabled | `OPACITY_DISABLED` 0.4 | any row | everything fades together |
 | Resting | `OPACITY_REST` 0.6 | a section or card that is not current, a resting chevron | dimmed, never hidden |
 | Window unfocused | `Theme::quiet()` + `Grounds::quiet()` through `kit::enter_window` | every window that takes focus | accent drops to grey, halo goes to zero |
@@ -221,11 +221,12 @@ Locked 2026-09-13 on sheet 17. Four laws:
    cut-out knob instead of violet on violet.
 3. **Wells are ink, not surfaces.** A chip, a track or a number well is a
    translucent ink wash, so it shows up on any ground instead of melting into one.
-4. **Hover lifts a ground, it never replaces it.** Hovering the current row
-   deepens the band; it cannot remove it.
+4. **Hover never touches a ground.** It lights the words and icons that sit on it
+   (see "Hover lights the words"). A ground says what is chosen or wrong, never
+   where the pointer is.
 
-Every ground resolves the same eight roles: `ink`, `soft`, `faint`, `well`,
-`edge`, `mark`, `on mark` and `lift`.
+Every ground resolves the same seven roles: `ink`, `soft`, `faint`, `well`,
+`edge`, `mark` and `on mark`.
 
 | Ground | `bg` | `soft` | `mark` |
 |---|---|---|---|
@@ -235,26 +236,23 @@ Every ground resolves the same eight roles: `ink`, `soft`, `faint`, `well`,
 | attention | `mix(system.surface_elevated, system.warning, washes.wash_attention.alpha_milli)` | `system.text_secondary` | `system.warning` |
 | invalid | `mix(system.surface_elevated, system.danger, washes.wash_invalid.alpha_milli)` | `system.text_secondary` | `system.danger` |
 | band | `mix(system.accent_fill_base, system.accent, RAIL_FILL_MIX)` | `floored_mix(bg, ink, 820, 4.5)` | `ink` |
-| band hover | `band.lift` | `floored_mix(bg, ink, 820, 4.5)` | `ink` |
 
 A surface ground (pane, rail, menu, attention, invalid) resolves `ink` as
 `system.text_primary`, `faint` as `system.text_muted`, `well` as
-`washes.fill_resting`, `edge` as `washes.hairline`, `on mark` as its own `bg`,
-and `lift` as `mix(bg, ink, 50)`.
+`washes.fill_resting`, `edge` as `washes.hairline` and `on mark` as its own `bg`.
 
-A ground mixed from the accent (band and band hover) resolves `ink` as
+The band, the one ground mixed from the accent, resolves `ink` as
 `system.text_primary`, `faint` as `floored_mix(bg, ink, 660, 3.0)`, `well` as
 `css_rgba_milli(ink, 140)`, `edge` as `css_rgba_milli(ink, 240)`, `mark` as
-`ink`, `on mark` as its own `bg`, and `lift` as `mix(bg, ink, 80)`.
+`ink` and `on mark` as its own `bg`.
 
 `floored_mix(bg, ink, permille, floor)` is `mix(bg, ink, p)` for the smallest `p`
 starting at `permille` and rising in steps of 10 up to 1000 whose WCAG contrast
 against `bg` reaches `floor`, or `ink` when none does. The floor only moves
 `soft` and `faint` where the locked 820 and 660 fall short: dark green and dark
-cyan at rest, and dark amber, green and cyan on hover. Violet, blue, magenta and
+cyan. Violet, blue, magenta and
 every light preset keep the locked values exactly. Ink and soft clear 4.5:1 and
-faint clears 3:1 on every ground, in every accent preset of both themes, at
-rest and on hover.
+faint clears 3:1 on every ground, in every accent preset of both themes.
 
 Components read roles from the ground they sit on, so the same switch paints
 itself correctly on the pane and on the band. The code home is `Grounds` in
@@ -274,7 +272,7 @@ which one and fill in the words; they never style one by hand.
 |---|---|---|
 | Window | `kit.window()` | square, pane ground, `LINE` edge hairline, `SHADOW_FLOAT` |
 | Heading | `kit.heading(title, colophon)`, `kit.heading_title(style, title, colophon, live)` | Heading or Masthead over a Colophon in accent ink, `HEADER_HEIGHT` bar, faint when not live |
-| Highlight | `kit.highlight(row, selected)` | the band ground, lift on hover |
+| Highlight | `kit.highlight(row, selected)` | the band ground when selected, words lit on hover |
 | Notice | `kit.notice(NoticeTone, title, detail)` | Attention, Invalid, Done, Quiet; ground + status dot, ListName title, Detail on two lines, keys appended by the caller; a toast is a Notice in a floating window |
 | Chip | `kit.chip(Chip, ground)` | `Chip::Key` / `KeyText` at `KEY_CHIP_HEIGHT` 20 (mono Key, faint, `Alpha::Edge` ink edge); `Count` / `Status` / `Tag` at `CHIP_HEIGHT` 22 on the ground's well, Detail in soft |
 | Empty | `kit.empty(title, detail)` | centred ListName over Detail |
@@ -363,11 +361,10 @@ apart from the key handler.
 If one click opens or does something, the mouse shows the hand. If one click only
 selects, it keeps the arrow. The kit owns the hand, and nothing else sets it.
 
-- `kit.pointable(element, lift)`, `kit.word_press(element)` and
-  `kit.highlight(row, selected)` light up and show the hand, and so does every kit
+- `kit.pointable(element)` and `kit.highlight(row, selected)` light up and show the hand, and so does every kit
   button. `kit.pressable(element)` shows the
   hand alone, for an element whose light is drawn by a part inside it.
-- `kit.lit(element, lift)` and `kit.highlight_pick(row, selected)` light up and
+- `kit.lit(element)` and `kit.highlight_pick(row, selected)` light up and
   keep the arrow, for what one click only selects: an Explorer row, which a double
   click opens, or the row of a name clash, whose buttons choose.
 - In settings, `SettingsRow::only_selects(true)` keeps the arrow on a row whose
@@ -382,40 +379,46 @@ Enforced by the design guard rule `click-hand` (`qac lint`).
 The user set it on 2026-12-27, about a file in Explorer: "Only single click to open
 or interact with like buttons should have that hand pointer".
 
-### Clickable things light up
+### Hover lights the words
 
-Everything that takes a click lights up while the pointer is on it. What has a box
-at rest (a row, a button, a chip, a card, a well) lifts that box, always through
-`kit.pointable`, `kit.lit` or a kit part that calls one. What is only words (a
-crumb, a key hint, a link, "Clear all") lights the words and never gets a box
-behind them.
+Pointing at something that takes a click lights its words and icons, in every
+window. No box appears behind them, and no fill, border or shadow changes. There
+are no exceptions by kind: a list row, a settings row, a button, a chip, a card, a
+crumb, a key hint and a link all answer the same way.
 
-- Words light through two parts together: `kit.word_press(element)` on what takes
-  the click, and `kit.lit_words(rest, ink, |ink| ..)` inside it, which draws the
-  words, and an icon that belongs to them, in `rest` and under the pointer in the
-  ground's `ink`. A hover `text_color` alone does nothing: gpui fixes the colour of
-  a text when it lays it out, before it knows where the pointer is.
-- Words that are already `ink` have nothing to light, so they are not a button. The
-  last crumb names where you are: a click on it does what the empty band does.
-- The lift belongs to the fill under the pointer: `ground.lift` on a plain
-  ground, `band.lift` on the chosen row, `ground.well_lift` on a chip or a well,
-  `qol_theme::lift(fill, ink)` on any other solid fill and
-  `qol_theme::lift_rgba(fill, ink)` on a see-through one.
+- One owner: `kit.lit(element)` in `libs/gpui/src/kit.rs`. `kit.pointable(element)`
+  is the same light plus the hand, and `kit.highlight`, `kit.menu_row`,
+  `kit.hint_press` and every kit button go through it. An element says that it can
+  be pointed at and never says what happens then.
+- The colours come from `Grounds::word_tones` in `libs/theme/src/blends.rs`: `soft`
+  and `faint` of every ground light to `ink`, a coloured word moves half way to
+  `ink`, and the words on a filled button go from `on_mark_soft` or `solid_soft` to
+  their full colour. A new word colour is added there, or it will not light.
+- It works on everything inside the element, however deep, because the patched gpui
+  swaps the colours at paint (`Styled::relight`, `vendor/gpui/MODIFICATIONS.md`).
+  Never draw a second, lit copy of a word. A drawing of your own asks
+  `window.relit(color)` for its colour, as `qol_gpui::icon` does.
+- Words that already rest in `ink` have nothing to light. A part whose only words
+  are `ink` rests them in `soft`; a row with a name in `ink` lights what stands
+  beside the name.
 - It covers exactly the area the click covers. A click on a whole block lights the
   whole block, never only its header.
-- Two clicks that do different things light up apart: a switch in a row that opens
-  has its own lift (`SettingsToggle::pointable`).
-- In settings, `settings_row_pointable` lifts a row or a block and wakes its
-  chevron and art, and `settings_rail_item` paints and lifts a rail entry.
-- What does nothing on a click stays dark, such as a launcher card that is not a
-  result.
-- An empty area where a click only dismisses stays dark: a confirmation's backdrop,
-  the dimmed rail behind a page card, the room around an open pile of toasts.
+- Two clicks that do different things light up apart: a button inside a row lights
+  only while the pointer is on the button.
+- What does nothing on a click stays as it is, such as a launcher card that is not a
+  result, the last crumb, a confirmation's backdrop, the dimmed rail behind a page
+  card and the room around an open pile of toasts.
+- Two things move with a settings row under the pointer and are not boxes: the open
+  arrow steps and the chosen picture wakes (see "Choice values").
 
-Enforced by the design guard rules `click-lift` and `click-words` (`qac lint`).
+Enforced by the design guard rules `hover` and `click-lift` (`qac lint`), and by
+`every_hover_lights_words_through_the_kit` in the monorepo.
 
-The user set the words rule on 2026-12-27, about the path in Explorer: "Why not
-light up the text instead of the entire container?"
+The user set it on 2026-12-27. First about the path in Explorer: "Why not light up
+the text instead of the entire container?" Then, when only bare words followed and
+the settings list still drew a box: "what does the rule say? u suck at generalizing
+thematic global qol ui rules". A rule about looks holds for every window from the
+start; it never begins as a special case.
 
 Incident (2026-12): 20 of 97 clickable parts never answered the pointer, among
 them the launcher's result cards, the crumbs, the settings rail and the picture tiles.
@@ -482,7 +485,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Slider | `number_slider::CompactSlider::render(CompactField::new(id, at, number), slider, change, cx)` | the one slider: a number field with a bolt thumb that drags, types and steps; it owns its drag, typed entry and key glow and reports only `SliderChange::Preview` and `Commit`; `CompactField::typing(false)` turns typing off for named stops. Inside qol-gpui the settings panel's row slider and a list item's slider draw the same `NumberSlider::compact` parts (`view/card_slider.rs`). Design guard rule `slider` |
 | Buttons | `Kit::button_ghost` | px `SPACE_CELL`, py `SPACE_SNUG` |
 | Device list | `SettingsDeviceEntry` with `DeviceLight`, `settings_device_kind`, `DEVICE_LIST_WIDTH` | a column `DEVICE_LIST_WIDTH` wide on the rail ground beside the page body, py `SPACE_INSET`, inner corners `RADIUS_CARD - LINE` while the plugin rail is open; a kind is the Label style in rail `faint`, h `DEVICE_KIND_HEIGHT`, pb `SPACE_TIGHT`; an entry is h `HEIGHT_RULE_ROW`, px `SPACE_PAD`, gap `SPACE_CELL`: a `pictures::fitted_image`, ListName over a Detail status in `soft` led by a status dot (`success` when live, `faint` when away, none when fixed); every entry is a `settings_rail_item`, and the chosen one is the band while the list has focus and `band_rest_fill` once the body has it; an away entry rests at `OPACITY_REST` |
-| Row ground | `components::RowGround` | pane at rest, band when the row is selected with the body focused, band hover through `group_hover(SETTINGS_ROW_GROUP)` |
+| Row ground | `components::RowGround` | pane at rest, band when the row is selected with the body focused, never changed by the pointer |
 | Settings tile | `components::SettingsTile` with `TileArt`, `tile_layout`, `settings_tile_rows` and `TILE_HEIGHT` | `TILE_HEIGHT`, px `SPACE_SNUG`, gap `layout.gap`, rounded `RADIUS_CARD`; art size, gap and name style per row count from `tile_layout`, grid gap from `tile_grid_gap`; tick at top `SPACE_CELL`, right `SPACE_INSET`; `settings_tile_rows` pads the first row by `SPACE_INSET`; `tile_arts` gives each option its valid picture, else `letters_for` letters, else `letters:?`; `choose_step` moves the highlight and stops at every edge; `choose_hints` is `↵ choose` with `←→ move`, or `←→↑↓ move` once the tiles wrap |
 | Hint bar | `components::SettingsHintBar` with `SettingsHint` and `HintTone` | `kit().hint_bar()` with the left hints, a spacer and the right hints, and nothing else: it never carries a question; `hint_tone_color` gives `success` for `Save` and `danger` for `Discard`, each key chip edged in its hue at `Alpha::Veil`; `SettingsHint::busy(label)` draws `settings_action_spinner` at 12 px where the keycap would be, then its label; each key chip is a button that sends its key through `Kit::hint_press` |
 | Question card | `components::SettingsQuestion` with `SettingsAnswer` and `QuestionKey` | a card one level deeper: `SettingsGroupHeader` with the question's title and colophon, then one `SettingsRow::setting` per answer, a label group over its detail and its verb as a tag at the row end; a `Save` answer's label is `success`, a `Discard` answer's `danger` and its row `destroys`; the running answer swaps its detail for its busy detail and its tag for `settings_action_spinner` at 12 px, and no other row takes a click; `hints()` gives `↵ <verb>`, `↑↓ move` and `esc back`, or the busy hint alone |
@@ -654,7 +657,7 @@ colour, shadow, alpha, time or chip does not build.
   `settings_surfaces_take_colour_from_the_settings_palette`,
   `every_chip_badge_and_pill_is_the_kit_chip`,
   `every_heading_notice_and_empty_list_is_a_kit_part`,
-  `every_window_frame_is_kit_window`, `every_hover_is_the_kit_pointable_lift`.
+  `every_window_frame_is_kit_window`, `every_hover_lights_words_through_the_kit`.
 - Text, keys, symbols: `every_text_takes_a_text_style`, `every_hint_takes_a_key`,
   `every_character_a_window_draws_is_in_the_shipped_fonts`.
 - Windows and state: `every_window_is_square`, `no_surface_draws_a_coloured_side_line`,
@@ -682,8 +685,8 @@ colour, shadow, alpha, time or chip does not build.
   otherwise lands on the chosen source's page with no cards open.
 - **Arrow keys** move the amber bar. The bar is the cursor and it never lives in two
   lists at once.
-- **Clickable** means a border or a fill. Flat text is never a button: a crumb, a key
-  hint or a link lights its words (see "Clickable things light up").
+- **Clickable** shows at rest as a border, a fill, a row of a list, a crumb, a key hint
+  or a link, and lights its words under the pointer (see "Hover lights the words").
 - **Destructive** is red text on a red hairline, never a red fill, and always
   confirmed.
 - **Primary** is `--accsolid` on `--onsolid`, one per window. Ink, not amber.
@@ -980,7 +983,7 @@ above, both sides are named here so the delta is visible instead of argued about
 `libs/theme/src/lib.rs` owns the palette as `SystemPalette`, built from
 `LIGHT_REFERENCE` / `DARK_REFERENCE`. That is the SSOT for colour; never introduce
 a colour literal in `libs/gpui`. The same file owns the ground table as `Grounds`:
-the six grounds plus band hover, each with its eight roles and its halo.
+the six grounds, each with its seven roles and its halo.
 `libs/theme/src/css.rs` renders every token as generated CSS too (`qol-theme-css`): the text styles
 as `--qol-text-*` and `.qol-text-*` classes, spacing, radii, motion, the alpha
 ladder, opacities, the line, the status dot, both shadows and the focus ring,

@@ -406,7 +406,7 @@ table.plan td .n { font-family: "IBM Plex Mono", ui-monospace, monospace; font-s
 .region .sel2 { position: absolute; left: 76px; top: 56px; width: 250px; height: 138px; box-shadow: 0 0 0 1.5px var(--primary), 0 0 0 5px var(--primary-halo), 0 0 0 9999px rgba(12,12,14,.46); border-radius: 0; }
 .region .rd { position: absolute; left: 76px; top: 204px; font-size: 11.5px; font-family: "SF Mono", ui-monospace, monospace; color: #fff; background: rgba(12,12,14,.78); padding: 5px 10px; border-radius: 999px; }
 .strip32 { height: 32px; flex-direction: row; display: flex; align-items: center; gap: 10px; padding: 0 13px; }
-.row.hov, .rule.hov, .lrow.hov { background: var(--fill); }
+.row.hov *, .rule.hov *, .lrow.hov * { color: var(--ink); }
 .foc, .wcard.sel, .chip.open, .kc.capt, .btn.foc, .cta.foc, .addrow.foc, .scope.foc,
 .rail .item.foc, .dd .it.foc { border-color: var(--primary-edge) !important; box-shadow: var(--ring) !important; }
 .chip.open { background: var(--pane); }
@@ -640,7 +640,7 @@ no literal colour in a component<br>
         <tr><td>Needs attention</td><td><span class="n">--wash-wrn + --wrn bar</span></td><td>row, rule, list entry, warning bar, busy dot</td><td>Orange bar over a warm wash, no frame.</td></tr>
         <tr><td>Invalid</td><td><span class="n">--wash-neg + --neg bar</span></td><td>row, rule, list entry, field, failure bar</td><td>Red bar and a red frame around the whole row.</td></tr>
         <tr><td>Focused</td><td><span class="n">--primary-edge border + --ring</span></td><td>field, keycap capture, combo, chip, card, pad button</td><td>A solid amber edge inside a soft halo. Nothing else halos.</td></tr>
-        <tr><td>Hover</td><td><span class="n">--fill</span></td><td>row, rule, list entry</td><td>A wash with no bar. Never the only signal. A crumb, a key hint or a link lights its words to --ink instead.</td></tr>
+        <tr><td>Hover</td><td><span class="n">--ink</span></td><td>everything that takes a click</td><td>The words and icons light up. No box appears or changes. Never the only signal.</td></tr>
         <tr><td>Disabled</td><td><span class="n">opacity .4</span></td><td>any row</td><td>Everything fades together, so no colour reads as live.</td></tr>
         <tr><td>Window unfocused</td><td><span class="n">.unfoc token swap</span></td><td>every surface</td><td>Accent drops to grey, halo goes to zero.</td></tr>
         <tr><td>Running / failed</td><td><span class="n">--pos / --neg + halo</span></td><td>status dot, toast edge, session row</td><td>Semantic hue, never the user's accent.</td></tr>
@@ -2029,7 +2029,7 @@ one value &middot; &crarr; edits in place<br>
           <div class="srow" style="align-items:flex-start;flex-wrap:wrap;gap:14px">
             <span class="snm" style="padding-top:14px">row</span>
             <span class="cell g132"><span class="row w100"><span class="lab fmd">Rest</span></span><span class="stlab">no marker</span></span>
-            <span class="cell g132"><span class="row hov w100"><span class="lab fmd">Hover</span></span><span class="stlab">wash only</span></span>
+            <span class="cell g132"><span class="row hov w100"><span class="lab fmd">Hover</span></span><span class="stlab">lit words only</span></span>
             <span class="cell g132"><span class="row sel w100"><span class="lab fmd">Selected</span></span><span class="stlab">amber marker</span></span>
             <span class="cell g132"><span class="row warn w100"><span class="lab fmd">Shadowed</span></span><span class="stlab">warn marker</span></span>
             <span class="cell g132"><span class="row bad w100"><span class="lab fmd">Invalid</span></span><span class="stlab">error marker</span></span>

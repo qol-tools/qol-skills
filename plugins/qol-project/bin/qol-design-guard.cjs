@@ -10,7 +10,7 @@ const hints = require('./hint-word.cjs');
 const live = require('./live-hint.cjs');
 const lifts = require('./click-lift.cjs');
 const hands = require('./click-hand.cjs');
-const words = require('./click-words.cjs');
+const hover = require('./hover-words.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -31,7 +31,6 @@ const RECIPE_OWNERS = [
 const KIT = 'libs/gpui/src/kit.rs';
 const COMPONENTS = 'libs/gpui/src/settings_panel/components/';
 const MOTION_OWNER = 'libs/gpui/src/motion.rs';
-const HOVER_OWNERS = [KIT, COMPONENTS];
 const TEXT_OWNERS = ['libs/gpui/src/text.rs', 'libs/gpui/src/pictures/', 'libs/gpui/src/gamepad/diagram/'];
 const HEADING_OWNERS = [KIT, 'libs/gpui/src/settings_panel/components/mod.rs', 'plugins/launcher/src/ui/view.rs'];
 const FOCUS_OWNER = 'libs/gpui/src/settings_panel/view/mod.rs';
@@ -83,7 +82,7 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
-const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...words.TREE_RULES]);
+const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...hover.TREE_RULES]);
 const LINE_COMMENT = '/'.repeat(2);
 
 const WEB_ROOT = /^(apps[/]tray[/]ui|plugins[/][^/]+[/]ui)[/]/;
@@ -321,9 +320,6 @@ function lineRules(relative, line, flat, next, add) {
                 at = line.indexOf(pattern, at + 1);
             }
         }
-    }
-    if (!startsWithAny(relative, HOVER_OWNERS) && (flat.includes('.hover(') || flat.includes('group_hover('))) {
-        add('hover', 'styles its own hover', 'kit.pointable(element, lift), the one hover lift, or kit.word_press(element) with kit.lit_words(..) for bare words');
     }
     if (!startsWithAny(relative, TEXT_OWNERS)) {
         for (const method of TEXT_METHODS) {
@@ -703,7 +699,7 @@ function rustViolations(relative, content, root) {
     for (const hint of live.liveHintViolations(relative, content, root)) add(hint.rule, hint.line, hint.what, hint.use);
     for (const click of lifts.clickLiftViolations(relative, content, root)) add(click.rule, click.line, click.what, click.use);
     for (const click of hands.clickHandViolations(relative, content, root)) add(click.rule, click.line, click.what, click.use);
-    for (const click of words.clickWordsViolations(relative, content, root)) add(click.rule, click.line, click.what, click.use);
+    for (const style of hover.hoverViolations(relative, content)) add(style.rule, style.line, style.what, style.use);
     for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }

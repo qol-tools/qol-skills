@@ -35,35 +35,35 @@ const DARK = {
     'a bare element': `fn draw() { div().id("a")${CLICK} }`,
     'a pointer shape alone': `fn draw() { div().id("a").cursor_pointer()${CLICK} }`,
     'spaces and lines in the call': 'fn draw() { div().id("a")\n    . on_click (|_, _, _| {}) }',
-    'a lit child among others': `fn draw() { div().id("a").child(kit.pointable(div(), lift)).child(label)${CLICK} }`,
+    'a lit child among others': `fn draw() { div().id("a").child(kit.pointable(div())).child(label)${CLICK} }`,
     'a bound element': `fn draw() { let row = div().id("a"); row${CLICK} }`,
     'a click added in when': `fn draw() { div().id("a").when(ready, |row| row${CLICK}) }`,
     'a click added in when_some': `fn draw() { div().id("a").when_some(open, |row, open| row.on_click(open)) }`,
     'a click added in map': `fn draw() { div().id("a").map(|row| row${CLICK}) }`,
     'a helper that does not light': `fn row() -> Div { div().px(px(SPACE_CELL)) }\nfn draw() { row().id("a")${CLICK} }`,
     'a listener that names pointable': 'fn draw() { div().id("a").on_click(|_, _, _| pointable(1)) }',
-    'a remark that names it': `fn draw() { div().id("a") /* kit.pointable(row, lift) */${CLICK} }`,
+    'a remark that names it': `fn draw() { div().id("a") /* kit.pointable(row) */${CLICK} }`,
     'a string that names it': `fn draw() { div().id("pointable(")${CLICK} }`,
-    'another element that lights': `fn draw() { let other = kit.pointable(div(), lift); let row = div().id("a"); row${CLICK} }`,
-    'one of two parts that lights': `fn draw() { let part = match kind { A => { let part = kit.pointable(div(), lift); part } B => { let part = div(); part } }; div().id("a").child(part)${CLICK} }`,
+    'another element that lights': `fn draw() { let other = kit.pointable(div()); let row = div().id("a"); row${CLICK} }`,
+    'one of two parts that lights': `fn draw() { let part = match kind { A => { let part = kit.pointable(div()); part } B => { let part = div(); part } }; div().id("a").child(part)${CLICK} }`,
 };
 
-DARK['a wrapper named like the lit part inside it'] = `fn draw() { let card = match kind { A => { let card = kit.pointable(div(), lift); card } B => { let card = div(); card } }; let card = div().id("a")${CLICK}.child(card); card }`;
+DARK['a wrapper named like the lit part inside it'] = `fn draw() { let card = match kind { A => { let card = kit.pointable(div()); card } B => { let card = div(); card } }; let card = div().id("a")${CLICK}.child(card); card }`;
 
 const LIT = {
-    'pointable around it': `fn draw() { kit.pointable(div(), rgb(ground.lift)).id("a")${CLICK} }`,
-    'pointable over the click': `fn draw() { kit.pointable(div().id("a")${CLICK}, rgb(ground.lift)) }`,
-    'pointable in map': `fn draw() { div().id("a").map(|row| kit.pointable(row, lift))${CLICK} }`,
-    'pointable on several lines': `fn draw() { qol_gpui::kit::kit()\n    .pointable(\n        div(),\n        lift,\n    )\n    .id("a")${CLICK} }`,
+    'pointable around it': `fn draw() { kit.pointable(div()).id("a")${CLICK} }`,
+    'pointable over the click': `fn draw() { kit.pointable(div().id("a")${CLICK}) }`,
+    'pointable in map': `fn draw() { div().id("a").map(|row| kit.pointable(row))${CLICK} }`,
+    'pointable on several lines': `fn draw() { qol_gpui::kit::kit()\n    .pointable(\n        div(),\n    )\n    .id("a")${CLICK} }`,
     'a highlighted row': `fn draw() { kit.highlight(div().id("a"), selected)${CLICK} }`,
     'a kit button': `fn draw() { kit.button_ghost("a", label)${CLICK} }`,
-    'a bound element lit before': `fn draw() { let row = kit.pointable(div(), lift).id("a"); row${CLICK} }`,
-    'a bound element lit after': `fn draw() { let row = div().id("a")${CLICK}; kit.pointable(row, lift) }`,
-    'a click added in when': `fn draw() { kit.pointable(div().id("a"), lift).when(ready, |row| row${CLICK}) }`,
-    'a helper that lights': `fn row(kit: Kit) -> Div { kit.pointable(div(), lift) }\nfn draw() { row(kit).id("a")${CLICK} }`,
-    'a helper that calls one': `fn inner(kit: Kit) -> Div { kit.pointable(div(), lift) }\nfn row(kit: Kit) -> Div { inner(kit).px(px(SPACE_CELL)) }\nfn draw() { row(kit).id("a")${CLICK} }`,
-    'one part that fills it': `fn draw() { div().id("a").child(kit.pointable(div(), lift))${CLICK} }`,
-    'a layer over the whole': `fn draw() { div().id("a").child(label).child(kit.pointable(div().absolute().inset_0(), lift))${CLICK} }`,
+    'a bound element lit before': `fn draw() { let row = kit.pointable(div()).id("a"); row${CLICK} }`,
+    'a bound element lit after': `fn draw() { let row = div().id("a")${CLICK}; kit.pointable(row) }`,
+    'a click added in when': `fn draw() { kit.pointable(div().id("a")).when(ready, |row| row${CLICK}) }`,
+    'a helper that lights': `fn row(kit: Kit) -> Div { kit.pointable(div()) }\nfn draw() { row(kit).id("a")${CLICK} }`,
+    'a helper that calls one': `fn inner(kit: Kit) -> Div { kit.pointable(div()) }\nfn row(kit: Kit) -> Div { inner(kit).px(px(SPACE_CELL)) }\nfn draw() { row(kit).id("a")${CLICK} }`,
+    'one part that fills it': `fn draw() { div().id("a").child(kit.pointable(div()))${CLICK} }`,
+    'a layer over the whole': `fn draw() { div().id("a").child(label).child(kit.pointable(div().absolute().inset_0()))${CLICK} }`,
     'a click that only stops': 'fn draw() { div().id("a").on_click(|_, _, cx| cx.stop_propagation()) }',
     'a row the pointer selects': `fn draw() { div().id("a").on_mouse_move(cx.listener(move |view, _, _, cx| view.select(index, cx)))${CLICK} }`,
     'a text field': `fn draw() { div().id("a").cursor_text()${CLICK} }`,
@@ -90,10 +90,10 @@ test('the finding names the line of the click', () => {
 
 test('a helper in another file is followed by its module', () => {
     const body = `fn draw() { parts::row(kit).id("a")${CLICK} }`;
-    const lights = workspace({ [PARTS]: source('pub fn row(kit: Kit) -> Div { kit.pointable(div(), lift) }') });
+    const lights = workspace({ [PARTS]: source('pub fn row(kit: Kit) -> Div { kit.pointable(div()) }') });
     const dark = workspace({
         [PARTS]: source('pub fn row(kit: Kit) -> Div { div() }'),
-        'plugins/fixture/src/ui/other.rs': source('pub fn row(kit: Kit) -> Div { kit.pointable(div(), lift) }'),
+        'plugins/fixture/src/ui/other.rs': source('pub fn row(kit: Kit) -> Div { kit.pointable(div()) }'),
     });
     assert.deepStrictEqual(findings(body, WINDOW, lights), []);
     assert.strictEqual(findings(body, WINDOW, dark).length, 1);
@@ -102,7 +102,7 @@ test('a helper in another file is followed by its module', () => {
 test('a part that fills the element counts by what its render draws', () => {
     const body = `fn draw() { div().id("a").child(Tile::new(kit))${CLICK} }`;
     const tile = drawn => workspace({ [PARTS]: source(`impl RenderOnce for Tile { fn render(self) -> impl IntoElement { ${drawn} } }`) });
-    assert.deepStrictEqual(findings(body, WINDOW, tile('self.kit.pointable(div(), lift)')), []);
+    assert.deepStrictEqual(findings(body, WINDOW, tile('self.kit.pointable(div())')), []);
     assert.strictEqual(findings(body, WINDOW, tile('div()')).length, 1);
 });
 
