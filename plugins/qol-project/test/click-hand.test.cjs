@@ -59,7 +59,7 @@ const HAND = {
     'a helper that presses': `fn row(kit: Kit) -> Div { kit.pressable(div()) }\nfn draw() { row(kit).id("a")${CLICK} }`,
     'one part that fills it': `fn draw() { div().id("a").child(kit.pointable(div()))${CLICK} }`,
     'a click that only stops': 'fn draw() { div().id("a").on_click(|_, _, cx| cx.stop_propagation()) }',
-    'a text field': `fn draw() { div().id("a").cursor_text()${CLICK} }`,
+    'a text field': `fn draw() { kit.typable(div().id("a"))${CLICK} }`,
     'a drag that shows another shape': 'fn draw() { div().id("a").cursor(CursorStyle::OpenHand) }',
     'a part from another file': `fn draw() { SettingsRow::setting(kit)${CLICK} }`,
     'test code': `#[cfg(test)]\nmod tests { fn draw() { div().id("a").cursor_pointer()${CLICK} } }`,

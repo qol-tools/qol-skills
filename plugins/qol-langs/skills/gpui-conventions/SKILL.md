@@ -145,7 +145,7 @@ wrapper.
 Text input is `qol_gpui::text_edit::{TextField, TextFieldElement}`. One field
 owns cursor, anchor, motion, delete and paste; the element renders the caret,
 selection, placeholder and horizontal window. Editable settings fields compose
-`SettingsTextField::editable` so the chrome stays in the shared component.
+`SettingsTextField::live` so the chrome stays in the shared component.
 Never write a second cursor or selection model in a plugin.
 
 ## Ghost popup architecture (per-monitor, never cross-monitor move)

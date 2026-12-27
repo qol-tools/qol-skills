@@ -17,7 +17,7 @@ function follows(chain, _code, own) {
         const open = match.index + match[0].length - 1;
         if (/\.\s*(?:select|point)\s*\(/.test(chain.slice(open, closing(chain, open)))) return true;
     }
-    return /\.\s*cursor_text\s*\(/.test(own(chain));
+    return /\btypable\s*\(/.test(own(chain));
 }
 
 const clicks = walker(PARTS, PARTS, follows);

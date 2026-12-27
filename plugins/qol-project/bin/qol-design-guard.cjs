@@ -11,6 +11,7 @@ const live = require('./live-hint.cjs');
 const lifts = require('./click-lift.cjs');
 const hands = require('./click-hand.cjs');
 const hover = require('./hover-words.cjs');
+const types = require('./type-pointer.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -82,7 +83,7 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
-const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...hover.TREE_RULES]);
+const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...hover.TREE_RULES, ...types.TREE_RULES]);
 const LINE_COMMENT = '/'.repeat(2);
 
 const WEB_ROOT = /^(apps[/]tray[/]ui|plugins[/][^/]+[/]ui)[/]/;
@@ -700,6 +701,7 @@ function rustViolations(relative, content, root) {
     for (const click of lifts.clickLiftViolations(relative, content, root)) add(click.rule, click.line, click.what, click.use);
     for (const click of hands.clickHandViolations(relative, content, root)) add(click.rule, click.line, click.what, click.use);
     for (const style of hover.hoverViolations(relative, content)) add(style.rule, style.line, style.what, style.use);
+    for (const field of types.typePointerViolations(relative, content)) add(field.rule, field.line, field.what, field.use);
     for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }

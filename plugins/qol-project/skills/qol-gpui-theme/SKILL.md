@@ -371,13 +371,32 @@ selects, it keeps the arrow. The kit owns the hand, and nothing else sets it.
   click does nothing but move the cursor there, such as a slider or a status. Read
   it from the same fact that gives the row its ↵ word, never from a second list.
 - `kit.unpressable(element)` gives the arrow back to a part that is disabled.
-- A text field keeps the text pointer, and a drag, a slider and a window edge keep
-  their own shapes.
+- A text field shows the text pointer ("Text you can type in"), and a drag, a slider
+  and a window edge keep their own shapes.
 
 Enforced by the design guard rule `click-hand` (`qac lint`).
 
 The user set it on 2026-12-27, about a file in Explorer: "Only single click to open
 or interact with like buttons should have that hand pointer".
+
+### Text you can type in
+
+Where a click or a key puts text, the mouse shows the text pointer, over the whole
+field and not only over the letters.
+
+- One owner: `kit.typable(element)` in `libs/gpui/src/kit.rs`, around the frame of
+  the field. A chip or a button inside the frame keeps its own pointer.
+- Typed text is always the shared field, so the text cursor looks the same
+  everywhere: `TextFieldElement` in a window, `SettingsTextField::live(field, row,
+  kit)` in a settings row and `SettingsFilterField` for the settings search. Never
+  an underscore or a drawn bar for a cursor.
+- A number on a slider keeps the sideways arrows, because the mouse drags it.
+
+Enforced by the design guard rule `type-pointer` (`qac lint`).
+
+Incident (2026-12): of the places where text is typed, only the Explorer path and
+the screenshot text tool showed the text pointer. Naming a linked device drew an
+underscore as its cursor, and so did every text setting of a plugin.
 
 ### Hover lights the words
 
@@ -481,7 +500,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Key chip | `kit.chip(Chip::Key(key), ground)` | the kit Chip |
 | Hint bar | `Kit::hint_bar()` | h `HEIGHT_HINT_BAR`, px `SPACE_PAD`, gap `SPACE_GUTTER`, border_t hairline, bg `washes.fill_hover`, the Hint style |
 | Hint | `Kit::hint(key, word)`, called by the keymap's legend | gap `SPACE_SNUG`: key chip + label |
-| Cards, band bar, filter field | `components::settings_card`, `floating_card`, `settings_band_bar`, `settings_filter_field`, `settings_filter_overlay`, `rail_scrim_layer`, `rail_item_label`, `settings_swatch`, `settings_accent_dot`, `settings_error_line`, `settings_arrow` | recipes, so the views compose and never style |
+| Cards, band bar, filter field | `components::settings_card`, `floating_card`, `settings_band_bar`, `SettingsFilterField`, `settings_filter_overlay`, `rail_scrim_layer`, `rail_item_label`, `settings_swatch`, `settings_accent_dot`, `settings_error_line`, `settings_arrow` | recipes, so the views compose and never style |
 | Slider | `number_slider::CompactSlider::render(CompactField::new(id, at, number), slider, change, cx)` | the one slider: a number field with a bolt thumb that drags, types and steps; it owns its drag, typed entry and key glow and reports only `SliderChange::Preview` and `Commit`; `CompactField::typing(false)` turns typing off for named stops. Inside qol-gpui the settings panel's row slider and a list item's slider draw the same `NumberSlider::compact` parts (`view/card_slider.rs`). Design guard rule `slider` |
 | Buttons | `Kit::button_ghost` | px `SPACE_CELL`, py `SPACE_SNUG` |
 | Device list | `SettingsDeviceEntry` with `DeviceLight`, `settings_device_kind`, `DEVICE_LIST_WIDTH` | a column `DEVICE_LIST_WIDTH` wide on the rail ground beside the page body, py `SPACE_INSET`, inner corners `RADIUS_CARD - LINE` while the plugin rail is open; a kind is the Label style in rail `faint`, h `DEVICE_KIND_HEIGHT`, pb `SPACE_TIGHT`; an entry is h `HEIGHT_RULE_ROW`, px `SPACE_PAD`, gap `SPACE_CELL`: a `pictures::fitted_image`, ListName over a Detail status in `soft` led by a status dot (`success` when live, `faint` when away, none when fixed); every entry is a `settings_rail_item`, and the chosen one is the band while the list has focus and `band_rest_fill` once the body has it; an away entry rests at `OPACITY_REST` |

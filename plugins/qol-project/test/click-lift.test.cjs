@@ -66,7 +66,7 @@ const LIT = {
     'a layer over the whole': `fn draw() { div().id("a").child(label).child(kit.pointable(div().absolute().inset_0()))${CLICK} }`,
     'a click that only stops': 'fn draw() { div().id("a").on_click(|_, _, cx| cx.stop_propagation()) }',
     'a row the pointer selects': `fn draw() { div().id("a").on_mouse_move(cx.listener(move |view, _, _, cx| view.select(index, cx)))${CLICK} }`,
-    'a text field': `fn draw() { div().id("a").cursor_text()${CLICK} }`,
+    'a text field': `fn draw() { kit.typable(div().id("a"))${CLICK} }`,
     'a part from another file': `fn draw() { SettingsRow::setting(kit)${CLICK} }`,
     'test code': `#[cfg(test)]\nmod tests { fn draw() { div().id("a")${CLICK} } }`,
 };

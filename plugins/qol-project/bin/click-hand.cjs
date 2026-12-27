@@ -18,7 +18,7 @@ const HAND = 'kit.pointable(element), kit.highlight(row, selected) or kit.pressa
 const ARROW = 'kit.lit(element) or kit.highlight_pick(row, selected)';
 const HANDS = called(['pointable', 'pressable', 'highlight', 'hint_press', 'hint_button', 'menu_row', 'button_ghost', 'button_solid', 'window_control', 'segment', 'action_circle']);
 const BY_HAND = /\.\s*cursor_pointer\s*\(|\b(?:CursorStyle\s*::\s*)?PointingHand\b/g;
-const types = (chain, _code, own) => /\.\s*cursor_text\s*\(/.test(own(chain));
+const types = (chain, _code, own) => /\btypable\s*\(/.test(own(chain));
 const clicks = walker(HANDS, HANDS, types);
 
 function setByHand(relative, content) {

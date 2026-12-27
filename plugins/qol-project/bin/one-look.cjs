@@ -5,6 +5,7 @@ const serde = require('./rust-serde.cjs');
 
 const KIT_FILES = ['libs/gpui/src/kit.rs', 'libs/gpui/src/kit/', 'libs/gpui/src/deck.rs', 'libs/gpui/src/settings_panel/components/'];
 const TEXT_FIELD_OWNER = 'libs/gpui/src/text_edit/';
+const RING_FILES = ['libs/gpui/src/kit.rs', 'libs/gpui/src/kit/'];
 const TREE_RULES = ['hidden-colour', 'text-field', 'kit-part', 'space-name'];
 
 const COLOUR_USE = 'a named colour, shade or mix in qol_theme (libs/theme/src), read through kit.grounds.*, kit.washes.*, a semantic hue or a qol_theme constant';
@@ -20,7 +21,7 @@ const CARET = /\bCaretStyle\b|\b(?:const|static)\s+\w*CARET\w*/g;
 const KIT_PARTS = [
     [/\b(float_shadow|SHADOW_FLOAT)\b/g, 'casts the floating shadow itself', 'kit.menu(width), kit.window() or kit.floating(element) for a part above the window, kit.lifted(element) for a card inside it'],
     [/\b(raised_shadow|SHADOW_RAISED)\b/g, 'casts the raised shadow itself', 'kit.raised(element, strength)'],
-    [/\b(FOCUS_RING_EDGE|FOCUS_RING_HALO)\b/g, 'draws its own focus ring', 'kit.focus_ring(ground, radius, border) or kit.ringed(element, ground, radius)'],
+    [/\b(FOCUS_RING_EDGE|FOCUS_RING_HALO)\b/g, 'draws its own focus ring', 'kit.focus_ring(ground, radius, border) or kit.ringed(element, ground, radius)', RING_FILES],
 ];
 
 const SPACE_USE = 'px(qol_theme::SPACE_*)';
@@ -71,8 +72,8 @@ function textFieldRules(relative, code, at) {
 }
 
 function kitPartRules(relative, code, at) {
-    if (KIT_FILES.some(owner => relative.startsWith(owner))) return;
-    for (const [pattern, what, use] of KIT_PARTS) {
+    for (const [pattern, what, use, owners = KIT_FILES] of KIT_PARTS) {
+        if (owners.some(owner => relative.startsWith(owner))) continue;
         for (const match of code.matchAll(pattern)) at('kit-part', match.index, `${what} (${match[1]})`, use);
     }
 }
