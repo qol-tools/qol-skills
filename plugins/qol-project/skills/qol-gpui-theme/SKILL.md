@@ -358,10 +358,33 @@ Incident (2026-12): the Shortcuts page showed `⌫ remove` and `r run` with
 "+ Add shortcut" selected, where both did nothing. 160 hints in 20 files were built
 apart from the key handler.
 
+### The hand means one click acts
+
+If one click opens or does something, the mouse shows the hand. If one click only
+selects, it keeps the arrow. The kit owns the hand, and nothing else sets it.
+
+- `kit.pointable(element, lift)` and `kit.highlight(row, selected)` light up and
+  show the hand, and so does every kit button. `kit.pressable(element)` shows the
+  hand alone, for an element whose light is drawn by a part inside it.
+- `kit.lit(element, lift)` and `kit.highlight_pick(row, selected)` light up and
+  keep the arrow, for what one click only selects: an Explorer row, which a double
+  click opens, or the row of a name clash, whose buttons choose.
+- In settings, `SettingsRow::only_selects(true)` keeps the arrow on a row whose
+  click does nothing but move the cursor there, such as a slider or a status. Read
+  it from the same fact that gives the row its ↵ word, never from a second list.
+- `kit.unpressable(element)` gives the arrow back to a part that is disabled.
+- A text field keeps the text pointer, and a drag, a slider and a window edge keep
+  their own shapes.
+
+Enforced by the design guard rule `click-hand` (`qac lint`).
+
+The user set it on 2026-12-27, about a file in Explorer: "Only single click to open
+or interact with like buttons should have that hand pointer".
+
 ### Clickable things light up
 
 Everything that takes a click lifts its fill while the pointer is on it, always
-through `kit.pointable` or a kit part that calls it.
+through `kit.pointable`, `kit.lit` or a kit part that calls one.
 
 - The lift belongs to the fill under the pointer: `ground.lift` on a plain
   ground, `band.lift` on the chosen row, `ground.well_lift` on a chip or a well,
