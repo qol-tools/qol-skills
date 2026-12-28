@@ -505,6 +505,27 @@ Enforced by the design guard rule `escape-back` (`qac lint`).
 Incident (2026-12): Escape saved the colour under the wheel, closed Remove App with the
 search still typed, and left settings empty after a search because the filter stayed on.
 
+### Sizes and ages read one way
+
+A size, an age and a time span read the same in every window. All of them come from
+`qol_config::text`, which `qol_gpui` exports too.
+
+- A size is `format_bytes(bytes)`: `612 B`, `4.2 KB`, `200 KB`, `1.5 MB`. Units step by
+  1000.
+- An age in a narrow column is `format_age(seconds)`: `now` under a minute, then
+  `5 min`, `2 h`, `3 days`, `2 months`, `1 year`.
+- An age in a sentence or a value is `format_ago(seconds)`: `just now`, `5 min ago`. At
+  the start of a value it goes through `capitalised`.
+- A time span, such as time left, is `format_duration(seconds)`: `45 s`, `9 min`,
+  `4 h 12 min`.
+- An exact date, a clock time and the length of a video (`3:05`) are none of these and
+  keep their form.
+
+Enforced by the design guard rule `plain-units` (`qac lint`).
+
+Incident (2026-12): five minutes read `5 min`, `5m` and `5 minutes` in three windows, and
+a 200 KB item read `195 KB` in Clipboard and `200 kB` in Update Manager.
+
 ### Hover lights the words
 
 Pointing at something that takes a click lights its words and icons, in every
