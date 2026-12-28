@@ -485,6 +485,26 @@ Enforced by the design guard rule `list-keys` (`qac lint`).
 Incident (2026-12): the launcher's options menu wrapped around while every other list
 stopped, and page up and page down worked in the Explorer's list only.
 
+### Escape takes one step back
+
+Escape undoes the innermost thing and never keeps a change. Only Enter, a click or
+leaving a field keeps one.
+
+- A typed search is cleared before the window or page closes:
+  `TextField::step_back()` clears it and answers true when there was text, and that
+  Escape is used up. The launcher setting "Esc clears text before closing" may turn
+  this off there. A search held as an `Option` closes with `take()`.
+- A value shown while it is being picked goes back to the one it had when the picker
+  opened. `ColorWheelPopup` shows the opened colour again and calls the leave callback
+  of `WheelCallbacks`, which each window must give.
+- The hint says `cancel` where Escape drops a value being picked, else `back` or
+  `close` ("Hint words").
+
+Enforced by the design guard rule `escape-back` (`qac lint`).
+
+Incident (2026-12): Escape saved the colour under the wheel, closed Remove App with the
+search still typed, and left settings empty after a search because the filter stayed on.
+
 ### Hover lights the words
 
 Pointing at something that takes a click lights its words and icons, in every
