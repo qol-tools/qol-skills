@@ -82,6 +82,21 @@ test('the step may sit in another file of the same crate', t => {
     assert.deepStrictEqual(findings(state, WINDOW, root), []);
 });
 
+test('a link that leads nowhere is skipped', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'escape-back-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const folder = path.join(root, 'plugins/fixture/src/ui');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.symlinkSync(path.join(root, 'gone.rs'), path.join(folder, 'link.rs'));
+    assert.strictEqual(findings(holder('query: TextField', ''), WINDOW, root).length, 1);
+});
+
+test('a long condition with no arrow is read at once', () => {
+    const started = Date.now();
+    findings(`fn on_key(key: &str) { match key { "escape" if ${'a=='.repeat(28)}`);
+    assert.ok(Date.now() - started < 1000);
+});
+
 test('the field itself is the owner', () => {
     assert.deepStrictEqual(findings(holder('query: TextField', ''), FIELD_OWNER), []);
 });

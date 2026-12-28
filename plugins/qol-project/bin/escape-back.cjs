@@ -41,7 +41,7 @@ function bodyEnd(skeleton, from) {
 
 function armOf({ clean, skeleton }, string) {
     const after = clean.slice(string.end, string.end + 400);
-    const arm = after.match(/^\s*(?:\|\s*"[^"]*"\s*)*(?:,(?:[^()=]|\([^()]*\))*\)\s*(?:\|[^=]*)?)?(?:if\b(?:[^=]|==|=(?!>))*?)?=>/);
+    const arm = after.match(/^\s*(?:\|\s*"[^"]*"\s*)*(?:,(?:[^()=]|\([^()]*\))*\)\s*(?:\|[^=]*)?)?(?:if\b(?:[^=]|=(?!>))*)?=>/);
     if (!arm) return null;
     const before = clean.slice(Math.max(0, string.start - 200), string.start).match(/(?:"[^"]*"\s*\|\s*)*$/)[0];
     const start = string.end + arm[0].length;
@@ -73,6 +73,14 @@ function sameMeaning({ pattern, body }) {
     return CONFIRMS.test(pattern) && keys.every(key => DECIDING.test(key)) && !INERT.test(body.trim());
 }
 
+function textOf(file) {
+    try {
+        return fs.readFileSync(file, 'utf8');
+    } catch {
+        return '';
+    }
+}
+
 function crateText(relative, content, root) {
     const crate = relative.match(/^(?:libs|apps|plugins)\/[^/]+\/src(?=\/)/);
     if (!root || !crate) return content;
@@ -87,7 +95,7 @@ function crateText(relative, content, root) {
         for (const entry of entries) {
             const file = path.join(dir, entry.name);
             if (entry.isDirectory()) walk(file);
-            else if (entry.name.endsWith('.rs') && file !== path.join(root, relative)) found.push(fs.readFileSync(file, 'utf8'));
+            else if (entry.isFile() && entry.name.endsWith('.rs') && file !== path.join(root, relative)) found.push(textOf(file));
         }
     };
     walk(path.join(root, crate[0]));
