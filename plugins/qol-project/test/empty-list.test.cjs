@@ -19,6 +19,10 @@ const BY_HAND = {
     'the right words by hand in a row': 'fn rows() { rows.push(Row::new("No paired phones", "Pair one", None)); }',
     'yet through the shared part': 'fn list() { kit.empty(no("moves yet"), None) }',
     'a full stop through the shared part': 'fn list() { kit.empty(qol_runtime::no("moves."), None) }',
+    'a bare word for a count of zero': 'fn count_label(count: usize) -> String { match count { 0 => "Empty".to_string(), _ => format!("{count} items") } }',
+    'none for a count of zero': 'fn count_label(count: usize) -> String { match count { 0 => "none".to_string(), _ => format!("{count} items") } }',
+    'a bare word in a tag': 'fn row() { settings_tag("Empty", SettingsValueTone::Muted, ground, kit) }',
+    'a bare word for a plugin list with no text': 'fn text() -> String { empty_message.clone().unwrap_or_else(|| "None".to_string()) }',
     'no said twice': 'fn list() { kit.empty(no("No moves"), None) }',
 };
 
@@ -26,6 +30,10 @@ const FINE = {
     'the shared part': 'fn list() { kit.empty(no("sessions running"), Some("Sessions you start will appear here.".into())) }',
     'the shared part in a row': 'fn rows() { rows.push(Row::new(no("backups"), "One is saved before sync", None)); }',
     'a name in the detail of a row': 'fn rows() { rows.push(Row::new("Phones", "No phone answered", None)); }',
+    'an empty text field': 'fn field() { SettingsTextField::new(text, true, ground, kit).placeholder("Empty") }',
+    'nothing ticked on a choice row': 'fn word() -> String { if chosen.is_empty() { "none".to_string() } else { chosen.join(", ") } }',
+    'a value that is none': 'fn attributes() -> String { "None".to_string() }',
+    'a code that is zero': 'fn kind(code: u32) -> &str { match code { 10 => "none", _ => "some" } }',
     'a search that found nothing': 'fn list() { kit.nothing_matches(typed) }',
     'a refused action': 'fn undo() { Message::info("Nothing to undo", "") }',
     'an action with nothing left': 'fn run() { return Err("Nothing here is left to remove".into()); }',
@@ -47,6 +55,13 @@ for (const [name, body] of Object.entries(BY_HAND)) {
 for (const [name, body] of Object.entries(FINE)) {
     test('fine: ' + name, () => assert.deepStrictEqual(findings(body), []));
 }
+
+test('a settings count goes through the shared label', () => {
+    const body = 'fn tag() { settings_tag(format!("{} {}", values.len(), plural(values.len(), "item")), tone, ground, kit) }';
+    assert.strictEqual(findings(body, 'libs/gpui/src/settings_panel/view/mod.rs').length, 1);
+    assert.deepStrictEqual(findings(body), []);
+    assert.deepStrictEqual(findings('fn tag() { settings_tag(count_label(values.len(), noun), tone, ground, kit) }', 'libs/gpui/src/settings_panel/view/mod.rs'), []);
+});
 
 test('the owner, the command line, the doctor and test files keep their own words', () => {
     const body = BY_HAND['not yet'];

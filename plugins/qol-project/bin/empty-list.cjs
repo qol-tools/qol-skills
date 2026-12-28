@@ -13,10 +13,16 @@ const WORDED = [
     /^No (?:[\w-]+ ){1,3}(?:is|are) (?:open|connected|running|waiting|here|saved|installed|paired|found)\b/,
     /^This [\w -]+ is empty[.!]?$/,
 ];
+const BARE = /^(?:empty|none)[.!]?$/i;
+const NOTHING_LEFT = /(?:(?<![\w.)\]]\s*)\b0\s*=>|\bempty_message\b[\w.()\s]*\.unwrap_or(?:_else)?\(\s*(?:\|\|)?)\s*$/;
+const COUNTED = /\bformat!\(\s*"[^"]*"\s*,\s*[\w.]+\.len\(\)\s*,\s*plural\(/g;
+const SETTINGS = /^(?:libs\/gpui\/src\/settings_panel|apps\/tray\/src\/settings_surface)\//;
 const NAMED = /^No [a-z]/;
 const LOOSE = /\byet\b|[.!]$|^No\b|^\s*$/i;
 const TOLD = /^(?:bail|anyhow|ensure|panic|unreachable|todo|assert\w*|debug_assert\w*|e?println|e?print|probe\w*|trace|debug|info|warn|error|expect|context|with_context|cancel|fault)$/;
 const USE = 'no("saved lights") from qol_runtime: "No" plus what is missing, with no "yet" and no full stop, given to kit.empty(..), settings_empty(..) or a row; how to fill the list goes on the second line';
+
+const COUNT_USE = 'count_label(count, noun) from settings_panel/entry_form.rs: "No folders", "1 folder", "3 folders"';
 
 function caller(skeleton, from) {
     let depth = 0;
@@ -44,9 +50,16 @@ function emptyListViolations(relative, content) {
         if (TOLD.test(name.split('::').pop())) continue;
         const loose = /^(?:qol_runtime::)?no$/.test(name) && LOOSE.test(value);
         const row = first && /(?:^|::)Row::new$/.test(name) && NAMED.test(value);
-        if (!loose && !row && !WORDED.some(form => form.test(value))) continue;
+        const bare = BARE.test(value) && (/(?:^|::)settings_tag$/.test(name) && first || NOTHING_LEFT.test(skeleton.slice(Math.max(0, string.start - 160), string.start)));
+        if (!loose && !row && !bare && !WORDED.some(form => form.test(value))) continue;
         const line = skeleton.slice(0, string.start).split('\n').length;
         if (!found.has(line)) found.set(line, { rule: 'empty-list', line, what: 'words an empty list by hand ("' + value + '")', use: USE });
+    }
+    if (SETTINGS.test(relative)) {
+        for (const match of skeleton.matchAll(COUNTED)) {
+            const line = skeleton.slice(0, match.index).split('\n').length;
+            if (!found.has(line)) found.set(line, { rule: 'empty-list', line, what: 'counts a list by hand, so an empty one reads "0 items"', use: COUNT_USE });
+        }
     }
     return [...found.values()].sort((a, b) => a.line - b.line);
 }

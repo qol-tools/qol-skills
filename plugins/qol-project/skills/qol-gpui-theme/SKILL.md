@@ -556,6 +556,9 @@ line has no full stop.
 - A whole list goes through `kit.empty(no("moves"), detail)`, which takes nothing else, so
   typed text does not compile. A row in a page takes `no(..)` as its label.
 - How to fill the list goes on the second line: "Link one from the nearby list".
+- A count of an editable list goes through `count_label(count, noun)` in
+  `settings_panel/entry_form.rs`, with the noun the field's own `item_label`: `No folders`,
+  `1 folder`, `3 folders`. Only an empty text box still shows `Empty`.
 - A plugin's `empty_message` holds both in one text: `No presets saved`, or
   `No lights paired. Find lights to pair one.`
 - A list that failed to load is a failure: `kit.could_not(&failure)` or
@@ -565,7 +568,8 @@ Enforced by the design guard rule `empty-list` and the contract lint rule `empty
 (`qac lint`).
 
 Incident (2026-12): Explorer said "This folder is empty", its moves page "No moves yet",
-Bluetooth "Nothing here yet" and a settings card "Nothing to choose from".
+Bluetooth "Nothing here yet" and a settings card "Nothing to choose from". Editable lists in
+settings said "Empty", "none" or "0 items".
 
 ### A failure says "Could not"
 
