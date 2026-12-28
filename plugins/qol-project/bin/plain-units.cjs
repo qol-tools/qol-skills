@@ -14,7 +14,8 @@ const TAIL = new RegExp('^ (?:(?:' + TIME + '|' + BYTES + ')(?: ago| left)?|ago)
 const LADDER = new RegExp('^' + BYTES + '$');
 const SPLIT = /\/\s*(?:60|3_?600|86_?400|MINUTE|HOUR|DAY|WEEK|MONTH|YEAR)\b[^;{}]{0,24}$/;
 const AGED = /\{[^{}]*\}\s+ago\b|^just now$/i;
-const LIMIT = /\bwithin\b|\btimed? ?out\b|\bexpects?\b|\blarger than\b/i;
+const TYPED = /(?<![=\w.,-])\d[\d.,]*(?:\s?(?:seconds?|secs?|minutes?|mins|hours?|hrs?|kB|[KMGT]iB)|min|[KMGT]B)\b/;
+const LIMIT = /\bwithin\b|\blimit\b|\btimed? ?out\b|\bexpects?\b|\blarger than\b/i;
 const HELP = /^plugins\/[^/]+\/src\/cli\.rs$/;
 const TIMED = /^(?:$|:|\d)|sec|elapsed|left|remaining|wait|after|age|time|total/i;
 const TOLD = /^(?:bail|anyhow|ensure|panic|unreachable|todo|assert\w*|debug_assert\w*|e?println|e?print|probe\w*|trace|debug|info|warn|error|Err|expect|context|with_context|map_err|other|msg)$/;
@@ -86,12 +87,14 @@ function plainUnitsViolations(relative, content) {
         const piece = pieced(skeleton, string);
         const hit = counted(string.value);
         const aged = AGED.test(string.value);
-        if (!noun && !piece && !hit && !aged) continue;
+        const typed = string.value.match(TYPED);
+        if (!noun && !piece && !hit && !aged && !typed) continue;
         const around = callers(skeleton, string.start);
         if (around.some(name => TOLD.test(name))) continue;
         if (hit && hit.kind === 'size') add(string.start, 'writes a size by hand (' + hit.text + ')', SIZE_USE);
         else if (hit) add(string.start, 'writes a time by hand (' + hit.text + ')', TIME_USE);
         else if (aged) add(string.start, 'writes an age by hand', TIME_USE);
+        else if (typed) add(string.start, 'types a size or a time in another form (' + typed[0] + ')', SIZE_USE + '; ' + TIME_USE);
         else if (piece) add(string.start, 'builds a size or a time by hand ("' + string.value.trim() + '" ' + piece + ')', SIZE_USE + '; ' + TIME_USE);
         else if (around.includes('plural')) add(string.start, 'writes a time by hand ("' + string.value + '")', TIME_USE);
     }

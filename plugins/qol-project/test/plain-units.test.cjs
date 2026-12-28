@@ -24,6 +24,10 @@ const BY_HAND = {
     'just now': 'fn age(secs: u64) -> String { if secs < 60 { return "just now".to_string(); } rest(secs) }',
     'kilobytes': 'fn size(bytes: u64) -> String { format!("{} kB", bytes / 1_000) }',
     'binary megabytes': 'fn size(bytes: u64) -> String { format!("{:.1} MiB", bytes as f64 / MIB) }',
+    'minutes typed into a sentence': 'const CHECKS: &str = "looks for a newer build every 10 minutes";',
+    'hours typed into a sentence': 'const CHECKS: &str = "3 hours after each startup";',
+    'a typed size in steps of 1024': 'const HELD: &str = "holds about 160 MiB";',
+    'a typed size without its space': 'const HELD: &str = "holds about 160MB";',
     'a list of units': 'const UNITS: [&str; 3] = ["KB", "MB", "GB"];',
 };
 
@@ -32,6 +36,10 @@ const FINE = {
     'a clock': 'fn at(time: NaiveDateTime) -> String { time.format("%H:%M").to_string() }',
     'a media length': 'fn length(secs: u64) -> String { format!("{}:{:02}", secs / 60, secs % 60) }',
     'a plural name': 'fn names(name: &str) -> String { format!("{name}s and {kind}s") }',
+    'a typed time and size in the shared form': 'const CHECKS: &str = "every 10 min, 5 h or 3 days, about 160 MB";',
+    'a clock with 24 hours': 'const CLOCK: &str = "use 24-hour time";',
+    'a typed setting of another program': 'const LINE: &str = "OnStartupSec=60min";',
+    'a typed limit': 'const LONG: &str = "passed the 1 MiB output limit";',
     'another count': 'fn rows(count: usize) -> String { plural(count, "row", "rows") }',
     'a size on screen': 'fn wide(w: u32, h: u32) -> String { format!("{w} × {h}") }',
     'a log line': 'fn tell(ms: u64) { log::info!("took {} s", ms / 1000); }',

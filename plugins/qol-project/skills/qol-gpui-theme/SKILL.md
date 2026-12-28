@@ -518,6 +518,8 @@ A size, an age and a time span read the same in every window. All of them come f
   the start of a value it goes through `capitalised`.
 - A time span, such as time left, is `format_duration(seconds)`: `45 s`, `9 min`,
   `4 h 12 min`.
+- A number typed into a sentence takes the same form: `every 10 min`, `3 h after each
+  startup`.
 - An exact date, a clock time and the length of a video (`3:05`) are none of these and
   keep their form.
 
