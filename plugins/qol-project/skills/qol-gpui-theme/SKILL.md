@@ -545,6 +545,28 @@ Enforced by the design guard rule `no-match` (`qac lint`).
 Incident (2026-12): settings, Explorer and the launcher went blank when a search found
 nothing, and Remove App and the device list each said it in other words.
 
+### A failure says "Could not"
+
+Every failure a person reads is "Could not" plus what failed, then one sentence on why or
+what to do: "Could not save the hotkey. Try again." It never shows the program's raw error
+text.
+
+- One owner: `could_not(what)` in `libs/runtime/src/could_not.rs`. `what` is a verb and its
+  object: "open the folder", "restart Discord".
+- `.caused_by(&error)` sends the raw error to the log and keeps "Try again."; `.logged(error)`
+  does the same for an error that is only text.
+- `.because("It no longer exists")` gives a reason written for people.
+- Code below the window that knows such a reason returns `Refusal::new("..")` as its error,
+  and `.caused_by` shows that text instead of "Try again."
+- A window puts `.title()` and `.detail()` in a notice, a pop-up goes through
+  `send_failure(&failure)`, and a one-line place takes the whole text with `.into()`.
+- The command line, the doctor and the log keep the raw error.
+
+Enforced by the design guard rule `could-not` (`qac lint`).
+
+Incident (2026-12): Explorer said "Could not open settings", Updates "Couldn't check for
+updates" and Plugins "Install failed", and several windows showed the raw error.
+
 ### Hover lights the words
 
 Pointing at something that takes a click lights its words and icons, in every
@@ -868,8 +890,8 @@ colour, shadow, alpha, time or chip does not build.
   once. A cached `Kit` is how half a panel kept the old accent.
 - **Separation** is a `--sep` hairline, suppressed beside any washed row so it never
   cuts a state in half.
-- **Errors** never show a raw error string. No errno, no status code, no stack. Say
-  what happened and what the user can do.
+- **Errors** never show a raw error string. No errno, no status code, no stack. They read
+  "Could not" plus what failed (see `A failure says "Could not"`).
 - **A group arrives with its head.** Scrolling to the first row of a group
   reveals that group's masthead too: `SelectionScroll::follow` takes the head
   as a lead item and scrolls up to it unless the row would leave the viewport.
