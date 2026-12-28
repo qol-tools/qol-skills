@@ -436,6 +436,30 @@ Incident (2026-12): the Explorer path and the screenshot text tool each found th
 clicked letter by hand, a click in every other field did nothing, and no field could
 select text with the mouse.
 
+### The keys in typed text
+
+The same keys edit every text box: typing, backspace and delete, the arrows, home and
+end, a word at a time, shift to select, select all, copy, cut, paste, undo and redo.
+
+- One owner: `text_edit::apply_edit_key(field, keystroke, clipboard)`. It answers
+  `EditKey::Changed` when the text changed, `Handled` when the key only moved,
+  selected or copied, and `Ignored` when the key is not for text. A window reacts to
+  the answer, such as by filtering its list again, and never to the key.
+- The keys that a window needs for itself, such as enter, escape, tab, up and down,
+  come first, through its keymap. Everything else goes to the owner.
+- A number box takes the same keys through `number_slider::edit_key`, except that
+  left, right, home and end change the number. It refuses a key or a paste that adds
+  a character no number has, and stops at the highest value.
+- The methods of `TextField` that edit are private to `qol-gpui`, so another crate
+  cannot edit text key by key. `TextField::with_text` and `set_text` start a text.
+
+Enforced by the design guard rule `type-keys` (`qac lint`).
+
+Incident (2026-12): the launcher, Remove App, the settings text rows and the number
+boxes each had keys of their own. Undo worked in some boxes only, a settings text took
+nothing but letters and backspace, and only letters, digits and `-_.` could be typed
+in the launcher.
+
 ### Hover lights the words
 
 Pointing at something that takes a click lights its words and icons, in every

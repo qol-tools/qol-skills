@@ -14,6 +14,7 @@ const hover = require('./hover-words.cjs');
 const types = require('./type-pointer.cjs');
 const carets = require('./type-caret.cjs');
 const selects = require('./type-select.cjs');
+const keys = require('./type-keys.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -85,7 +86,7 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
-const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...hover.TREE_RULES, ...types.TREE_RULES, ...carets.TREE_RULES, ...selects.TREE_RULES]);
+const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...hover.TREE_RULES, ...types.TREE_RULES, ...carets.TREE_RULES, ...selects.TREE_RULES, ...keys.TREE_RULES]);
 const LINE_COMMENT = '/'.repeat(2);
 
 const WEB_ROOT = /^(apps[/]tray[/]ui|plugins[/][^/]+[/]ui)[/]/;
@@ -706,6 +707,7 @@ function rustViolations(relative, content, root) {
     for (const field of types.typePointerViolations(relative, content)) add(field.rule, field.line, field.what, field.use);
     for (const field of carets.typeCaretViolations(relative, content, root)) add(field.rule, field.line, field.what, field.use);
     for (const field of selects.typeSelectViolations(relative, content, root)) add(field.rule, field.line, field.what, field.use);
+    for (const field of keys.typeKeysViolations(relative, content)) add(field.rule, field.line, field.what, field.use);
     for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }
