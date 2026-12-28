@@ -161,6 +161,8 @@ pub struct FieldSpec {
     pub kind: FieldKind,
     pub label: String,
     #[serde(default)]
+    pub empty_message: Option<String>,
+    #[serde(default)]
     pub config_key: Option<String>,
     #[serde(default)]
     pub default: Option<toml::Value>,
@@ -289,7 +291,7 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
     }
     let _ = (&config.schema_version, &config.title, &config.description, &config.section);
     for field in config.field.values() {
-        let _ = (&field.kind, &field.label, &field.config_key, &field.default, &field.query, &field.active_query, &field.section, &field.platforms, &field.label_map, &field.tone_map, &field.hide_values, &field.min, &field.max, &field.variant, &field.hidden);
+        let _ = (&field.kind, &field.label, &field.empty_message, &field.config_key, &field.default, &field.query, &field.active_query, &field.section, &field.platforms, &field.label_map, &field.tone_map, &field.hide_values, &field.min, &field.max, &field.variant, &field.hidden);
     }
     for section in config.section.values() {
         let _ = (&section.label, &section.description, &section.actions, &section.platforms);
@@ -689,6 +691,15 @@ test('a status field that never hides is denied, one that hides its normal state
     assert.match(reason, /list the normal states in hide_values/);
     denial(write(repo, 'plugins/demo/qol-config.toml', `${CONFIG}${loud}hide_values = []\n`));
     allowed(write(repo, 'plugins/demo/qol-config.toml', `${CONFIG}${loud}hide_values = ["ok"]\n`));
+});
+
+test('an empty list says No plus what is missing', () => {
+    const repo = fixture();
+    const list = text => `${CONFIG}\n[field.found]\ntype = "status"\nlabel = "Found"\nquery = "status"\nhide_values = ["ok"]\nempty_message = "${text}"\n`;
+    const reason = denial(write(repo, 'plugins/demo/qol-config.toml', list('Start an app to see it here.')));
+    assert.match(reason, /Empty list does not name what is missing: \[field\.found\] words its empty list "Start an app to see it here\."/);
+    for (const text of ['Nothing here yet', 'No devices yet', 'No devices.', 'No devices. Find one']) denial(write(repo, 'plugins/demo/qol-config.toml', list(text)));
+    for (const text of ['No devices', 'No devices. Find one to pair it.']) allowed(write(repo, 'plugins/demo/qol-config.toml', list(text)));
 });
 
 test('a number with a min and a max is denied until it names a slider variant', () => {

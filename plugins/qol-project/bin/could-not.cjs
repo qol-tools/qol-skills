@@ -18,7 +18,7 @@ const WORDED = [
 const TOLD = /^(?:bail|anyhow|ensure|panic|unreachable|todo|assert\w*|debug_assert\w*|e?println|e?print|probe\w*|trace|debug|info|warn|error|expect|context|with_context|cancel|fault)$|Result::fail$/;
 const RAW = /\b(?:error|err|cause|e)\s*\.\s*to_string\s*\(\s*\)/g;
 const HOLE = /\{(?:error|err|cause|e)(?::[^}]*)?\}/;
-const SHOWS = /^(?:notice|empty|because|could_not|tell|fail|notify|toast|timed|banner_line|settings_message|settings_error_line|send_(?:activatable_)?notification\w*|send_banner|set_\w*error|show_\w+|SettingsFeedback::new|Refusal::new|Notification::new|Toast::\w+)$/;
+const SHOWS = /^(?:notice|empty|because|could_not|tell|fail|notify|toast|timed|banner_line|settings_failure|settings_error_line|send_(?:activatable_)?notification\w*|send_banner|set_\w*error|show_\w+|SettingsFeedback::new|Refusal::new|Notification::new|Toast::\w+)$/;
 const KEPT = /\b\w*(?:error|failure|message|notice)\s*=\s*(?:Some\s*\(\s*)?$/;
 const USE = 'could_not("save the hotkey") from qol_runtime: "Could not" plus what failed, .caused_by(&error) or .logged(error) to send the raw error to the log, .because(..) or a Refusal for a reason written for people, and send_failure(&..) for a pop-up';
 

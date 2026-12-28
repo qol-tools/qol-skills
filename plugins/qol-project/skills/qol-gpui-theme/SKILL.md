@@ -275,7 +275,7 @@ which one and fill in the words; they never style one by hand.
 | Highlight | `kit.highlight(row, selected)` | the band ground when selected, words lit on hover |
 | Notice | `kit.notice(NoticeTone, title, detail)` | Attention, Invalid, Done, Quiet; ground + status dot, ListName title, Detail on two lines, keys appended by the caller; a toast is a Notice in a floating window |
 | Chip | `kit.chip(Chip, ground)` | `Chip::Key` / `KeyText` at `KEY_CHIP_HEIGHT` 20 (mono Key, faint, `Alpha::Edge` ink edge); `Count` / `Status` / `Tag` at `CHIP_HEIGHT` 22 on the ground's well, Detail in soft |
-| Empty | `kit.empty(title, detail)`, `kit.nothing_matches(typed)` | centred Name over Detail, each on one line; the second is for a search that found nothing |
+| Empty | `kit.empty(no(what), detail)`, `kit.nothing_matches(typed)`, `kit.could_not(&failure)` | centred Name over Detail, each on one line; the second is for a search that found nothing, the third for a list that failed to load |
 | Hint | `Keymap::legend_bar`, `legend_in`, `legend_buttons`, `settings_hints` | a key chip and its label, drawn from the window's key table (see "Hints that are true"); every hint takes a `qol_gpui::Key` and a `qol_gpui::Word` (see "Hint words") |
 | Hint keys | `kit.hint_keys(&[Key], Word)` | one label for several keys: their chips at gap `SPACE_SNUG`, then the label (`← → step`); the hint bar holds keys only, so a wheel or a mouse gesture is never drawn there |
 | Hint readout | `kit.hint_readout()` holding `kit.readout_value(text)` and `Chip::Count` chips | the right end of the hint bar (`ml_auto`, gap `SPACE_GUTTER`) for facts about what the window shows, such as a picture's place in its folder and its zoom; a value is the Code style in pane `ink`. A readout states a fact and never a command, so it takes no key |
@@ -535,8 +535,8 @@ where the rows were.
 
 - One owner: `kit.nothing_matches(typed)` in `libs/gpui/src/kit.rs`. A window gives it
   the typed text and adds nothing: the hint bar already says what Escape does.
-- A list that is empty before anything is typed keeps its own words through
-  `kit.empty(title, detail)`, such as `This folder is empty`.
+- A list that is empty before anything is typed says what is missing (see `An empty list
+  says "No" plus what is missing`).
 - It shows only once the search has an answer. While a list still loads, it stays as it is.
 - A word too long for the list ends in an ellipsis.
 
@@ -544,6 +544,28 @@ Enforced by the design guard rule `no-match` (`qac lint`).
 
 Incident (2026-12): settings, Explorer and the launcher went blank when a search found
 nothing, and Remove App and the device list each said it in other words.
+
+### An empty list says "No" plus what is missing
+
+A list, page or picker with nothing in it says "No" plus what is missing: "No backups",
+"No sessions running". It never says "yet", "Nothing here" or "This folder is empty", and the
+line has no full stop.
+
+- One owner: `no(what)` in `libs/runtime/src/absent.rs`. `what` is a plural noun, with a
+  word on its state when that helps: `no("open windows")`.
+- A whole list goes through `kit.empty(no("moves"), detail)`, which takes nothing else, so
+  typed text does not compile. A row in a page takes `no(..)` as its label.
+- How to fill the list goes on the second line: "Link one from the nearby list".
+- A plugin's `empty_message` holds both in one text: `No presets saved`, or
+  `No lights paired. Find lights to pair one.`
+- A list that failed to load is a failure: `kit.could_not(&failure)` or
+  `settings_failure(text, kit)`.
+
+Enforced by the design guard rule `empty-list` and the contract lint rule `emptyList`
+(`qac lint`).
+
+Incident (2026-12): Explorer said "This folder is empty", its moves page "No moves yet",
+Bluetooth "Nothing here yet" and a settings card "Nothing to choose from".
 
 ### A failure says "Could not"
 
@@ -664,7 +686,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Modifier chip | `SettingsModifierChip` | `kit.chip(Chip::KeyText)` on its row ground: on is a `well` fill with `ink` text, off has no fill and `faint` text; the border is `ink` at the cursor, `soft` when on, else `edge` |
 | Mono label | `components::settings_mono_label(text, row, kit)` | `flex_1 min_w_0`, truncated, the Code style, `soft` on the pane and `ink` on the band |
 | Feedback bar | `SettingsFeedback` | `kit.notice(Attention or Invalid, message)` |
-| Message | `components::settings_message(text, danger: bool, kit)` | `kit.empty(text)`, or an Invalid notice when danger |
+| Failure | `components::settings_failure(text, kit)` | an Invalid notice in place of the body |
 | Count chip | `kit.chip(Chip::Count(n, label), row ground)` | the kit Chip |
 | Key chip | `kit.chip(Chip::Key(key), ground)` | the kit Chip |
 | Hint bar | `Kit::hint_bar()` | h `HEIGHT_HINT_BAR`, px `SPACE_PAD`, gap `SPACE_GUTTER`, border_t hairline, bg `washes.fill_hover`, the Hint style |
@@ -720,7 +742,7 @@ Rules for settings scope, of which R1 and R2 hold in every window:
   `components::settings_query_spinner` (waiting on a plugin query),
   `components::settings_action_spinner` (an action the user started) and
   `components::settings_busy_message` (a whole body loading, same frame as
-  `settings_message`). A value cell waiting on a query
+  `settings_failure`). A value cell waiting on a query
   shows the spinner alone, status rows included. A status value that is null
   shows an en dash, not loading. A toast for an operation still running is
   marked `Toast::live()` and sits on the menu ground. An answer that starts

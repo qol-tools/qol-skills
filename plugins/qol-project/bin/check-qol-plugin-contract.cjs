@@ -11,6 +11,7 @@ const lintMode = require('./hook-lint-mode.cjs');
 const { inQolRepo } = require('./qol-repo.cjs');
 const toml = require('./toml-lite.cjs');
 const rust = require('./rust-serde.cjs');
+const { namesWhatIsMissing } = require('./empty-list.cjs');
 
 const INSPECTED_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 const CONTRACT_TYPES = {
@@ -75,6 +76,7 @@ const RULES = {
     redundantHeader: ['Settings header repeats its only row', 'give the section a label that differs from its only field label, or add a second field'],
     statusValue: ['Status value is never emitted', 'emit the state from the plugin or delete it from the map'],
     statusQuiet: ['Status row shows while all is well', 'list the normal states in hide_values, so the row shows only while something needs the user'],
+    emptyList: ['Empty list does not name what is missing', 'write "No" plus what is missing, such as "No presets saved", with no "yet" and no full stop; how to fill the list is a second sentence: "No lights paired. Find lights to pair one."'],
     numberSlider: ['Bounded number is not a slider', 'add variant = "slider", so the number drags, types and steps like every other bounded number in settings'],
     retiredSlider: ['Slider variant is retired', 'use variant = "slider", the one slider; a live level is a flavor of it, given by level_query and level_value_from on the same field'],
     platformScope: ['Setting is read on one OS only', 'add platforms = [...] naming the OSes whose code reads it, or read it on the others'],
@@ -742,6 +744,16 @@ function quietFindings(doc, fields) {
     return out;
 }
 
+function emptyFindings(doc, fields) {
+    const out = [];
+    for (const [id, field] of Object.entries(fields)) {
+        if (!isTable(field) || typeof field.empty_message !== 'string' || namesWhatIsMissing(field.empty_message)) continue;
+        const line = toml.keyLine(doc.lines, field, 'empty_message') || toml.keyLine(doc.lines, fields, id);
+        out.push(finding(doc.file, line, 'emptyList', id, `[field.${id}] words its empty list "${field.empty_message}"`));
+    }
+    return out;
+}
+
 function plainBoundedNumber(entry, kindKey) {
     return isTable(entry) && entry[kindKey] === 'number' && typeof entry.min === 'number' && typeof entry.max === 'number' && entry.variant !== SLIDER_VARIANT && !RETIRED_SLIDERS.has(entry.variant);
 }
@@ -828,6 +840,7 @@ function configFindings(repo, dir, docs) {
     }
     out.push(...statusFindings(doc, dir, facts, fields));
     out.push(...quietFindings(doc, fields));
+    out.push(...emptyFindings(doc, fields));
     out.push(...sliderFindings(doc, fields));
     return out;
 }
