@@ -275,7 +275,7 @@ which one and fill in the words; they never style one by hand.
 | Highlight | `kit.highlight(row, selected)` | the band ground when selected, words lit on hover |
 | Notice | `kit.notice(NoticeTone, title, detail)` | Attention, Invalid, Done, Quiet; ground + status dot, ListName title, Detail on two lines, keys appended by the caller; a toast is a Notice in a floating window |
 | Chip | `kit.chip(Chip, ground)` | `Chip::Key` / `KeyText` at `KEY_CHIP_HEIGHT` 20 (mono Key, faint, `Alpha::Edge` ink edge); `Count` / `Status` / `Tag` at `CHIP_HEIGHT` 22 on the ground's well, Detail in soft |
-| Empty | `kit.empty(title, detail)` | centred ListName over Detail |
+| Empty | `kit.empty(title, detail)`, `kit.nothing_matches(typed)` | centred Name over Detail, each on one line; the second is for a search that found nothing |
 | Hint | `Keymap::legend_bar`, `legend_in`, `legend_buttons`, `settings_hints` | a key chip and its label, drawn from the window's key table (see "Hints that are true"); every hint takes a `qol_gpui::Key` and a `qol_gpui::Word` (see "Hint words") |
 | Hint keys | `kit.hint_keys(&[Key], Word)` | one label for several keys: their chips at gap `SPACE_SNUG`, then the label (`← → step`); the hint bar holds keys only, so a wheel or a mouse gesture is never drawn there |
 | Hint readout | `kit.hint_readout()` holding `kit.readout_value(text)` and `Chip::Count` chips | the right end of the hint bar (`ml_auto`, gap `SPACE_GUTTER`) for facts about what the window shows, such as a picture's place in its folder and its zoom; a value is the Code style in pane `ink`. A readout states a fact and never a command, so it takes no key |
@@ -527,6 +527,23 @@ Enforced by the design guard rule `plain-units` (`qac lint`).
 
 Incident (2026-12): five minutes read `5 min`, `5m` and `5 minutes` in three windows, and
 a 200 KB item read `195 KB` in Clipboard and `200 kB` in Update Manager.
+
+### A search that finds nothing says so
+
+A list that a typed word empties is never blank. It says `Nothing matches “word”`, centred
+where the rows were.
+
+- One owner: `kit.nothing_matches(typed)` in `libs/gpui/src/kit.rs`. A window gives it
+  the typed text and adds nothing: the hint bar already says what Escape does.
+- A list that is empty before anything is typed keeps its own words through
+  `kit.empty(title, detail)`, such as `This folder is empty`.
+- It shows only once the search has an answer. While a list still loads, it stays as it is.
+- A word too long for the list ends in an ellipsis.
+
+Enforced by the design guard rule `no-match` (`qac lint`).
+
+Incident (2026-12): settings, Explorer and the launcher went blank when a search found
+nothing, and Remove App and the device list each said it in other words.
 
 ### Hover lights the words
 
