@@ -69,7 +69,7 @@ impl CustomSettingsBreadcrumbs for PeersView {
 impl PeersView {
     fn on_key(&mut self, key: &str) {
         match key {
-            "up" => {}
+            "left" => {}
             _ => {}
         }
     }
@@ -350,6 +350,14 @@ test('blocks a core settings page that skips the shared page structure', () => {
 test('passes a core settings page with list, group headers, values, hints and intents', () => {
     const root = workspace();
     const r = write(root, SETTINGS, COMPLIANT_PAGE);
+    assert.strictEqual(r.exitCode, 0, r.stderr);
+});
+
+test('passes a core settings page that moves through the shared list keys', () => {
+    const root = workspace();
+    const page = COMPLIANT_PAGE.replace('match intent(key, None, false) {', 'match ListStep::named(key) {');
+    assert.notStrictEqual(page, COMPLIANT_PAGE);
+    const r = write(root, SETTINGS, page);
     assert.strictEqual(r.exitCode, 0, r.stderr);
 });
 

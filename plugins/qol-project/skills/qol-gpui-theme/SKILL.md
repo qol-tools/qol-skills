@@ -460,6 +460,31 @@ boxes each had keys of their own. Undo worked in some boxes only, a settings tex
 nothing but letters and backspace, and only letters, digits and `-_.` could be typed
 in the launcher.
 
+### The keys in a list
+
+The same keys move through every list: up and down go one row and stop at the first and
+the last, page up and page down jump what the view shows less one row, home and end go
+to the first and the last.
+
+- One owner: `ListStep` in `libs/gpui/src/list_keys.rs`. A key table binds
+  `list_keys::ALL` to one command, the handler reads `ListStep::of(keystroke)`, and
+  `step.along(count, selected, page)` or `step.walk(rows, selected, page)` names the
+  new row. `across(columns, ..)` does the same in a grid. The page comes from
+  `scroll_list::page_of` or `SelectionScroll::page`.
+- Beside a text that takes the typing, such as a search, home and end move the typing
+  cursor: bind `list_keys::BESIDE_TEXT` and read `ListStep::beside_text`.
+- No list wraps around. Where a list hangs under a text, such as the launcher's results
+  or the suggestions of the Explorer path, up from the first row returns to the text.
+- A settings number changes with home and end only while it is being typed in; a row that
+  is only selected lets them move through the list.
+- Arrows that move no list, such as a colour point or a grid of pictures, are listed with
+  their reason in `bin/list-keys.cjs`.
+
+Enforced by the design guard rule `list-keys` (`qac lint`).
+
+Incident (2026-12): the launcher's options menu wrapped around while every other list
+stopped, and page up and page down worked in the Explorer's list only.
+
 ### Hover lights the words
 
 Pointing at something that takes a click lights its words and icons, in every
