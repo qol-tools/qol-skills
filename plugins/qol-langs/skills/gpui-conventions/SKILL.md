@@ -144,9 +144,9 @@ wrapper.
 
 Text input is `qol_gpui::text_edit::{TextField, TextFieldElement}`. One field
 owns cursor, anchor, motion, delete and paste; the element renders the caret,
-selection, placeholder and horizontal window, shows the text pointer and finds the
-clicked letter: `.render(on_caret, shell)`, where `on_caret` calls
-`TextField::place_caret`. Editable settings fields compose
+selection, placeholder and horizontal window, shows the text pointer and reads the
+mouse: `.render(on_press, shell)`, where `on_press` gives its `&TextPress` to
+`TextField::press_text`, which places the cursor and selects. Editable settings fields compose
 `SettingsTextField::live` so the chrome stays in the shared component.
 Never write a second cursor or selection model in a plugin.
 
