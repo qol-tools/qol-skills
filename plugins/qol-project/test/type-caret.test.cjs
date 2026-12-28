@@ -14,9 +14,9 @@ const SETTINGS = 'libs/gpui/src/settings_panel/components/text_field.rs';
 const FILTER = 'plugins/fixture/src/ui/filter.rs';
 
 const TREE = {
-    [FIELD]: "impl<'a> TextFieldElement<'a> {\n    pub fn render<E: Styled + InteractiveElement>(self, on_caret: impl Fn(&usize, &mut Window, &mut App) + 'static, shell: impl FnOnce(Div) -> E) -> E {}\n}\npub fn typed_line<E: Styled>(text: impl Into<String>, on_caret: impl Fn(&usize, &mut Window, &mut App) + 'static, shell: impl FnOnce(Div) -> E) -> E {}\n",
-    [SETTINGS]: 'impl SettingsTextField {\n    pub fn live(field: TextField, row: RowGround, kit: Kit, on_caret: impl Fn(&usize, &mut Window, &mut App) + \'static) -> Self {}\n}\n',
-    [FILTER]: 'pub(super) fn render(field: &TextField, on_caret: impl Fn(&usize, &mut Window, &mut App) + \'static, window: &mut Window) -> AnyElement {}\n',
+    [FIELD]: "impl<'a> TextFieldElement<'a> {\n    pub fn render<E: Styled + InteractiveElement>(self, on_caret: impl Fn(&TextPress, &mut Window, &mut App) + 'static, shell: impl FnOnce(Div) -> E) -> E {}\n}\npub fn typed_line<E: Styled>(text: impl Into<String>, on_caret: impl Fn(&TextPress, &mut Window, &mut App) + 'static, shell: impl FnOnce(Div) -> E) -> E {}\n",
+    [SETTINGS]: 'impl SettingsTextField {\n    pub fn live(field: TextField, row: RowGround, kit: Kit, on_caret: impl Fn(&TextPress, &mut Window, &mut App) + \'static) -> Self {}\n}\n',
+    [FILTER]: 'pub(super) fn render(field: &TextField, on_caret: impl Fn(&TextPress, &mut Window, &mut App) + \'static, window: &mut Window) -> AnyElement {}\n',
 };
 
 function root() {
@@ -42,19 +42,19 @@ const REFUSED = {
     'a press by method name': 'fn draw(&self) { field.on_mouse_down(MouseButton::Left, cx.listener(|view, event: &MouseDownEvent, _, cx| { let y = event.position.y; view.place_text_cursor(line(y), 0, cx) })) }',
     'a handler that drops the letter': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(|_, _, _| {}, |text| div().child(text)) }',
     'a named but dropped letter': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(|_index, _, _| {}, |text| div().child(text)) }',
-    'a listener that drops the letter': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(cx.listener(|view, _: &usize, _, cx| cx.notify()), |text| div().child(text)) }',
-    'a listener that never reads the letter': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(cx.listener(|view, index: &usize, _, cx| cx.notify()), |text| div().child(text)) }',
-    'a handler bound first': 'fn draw() { let on_caret = cx.listener(|view, _: &usize, _, cx| { cx.notify(); }); values.child(SettingsTextField::live(field, ground, kit, on_caret)) }',
+    'a listener that drops the letter': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(cx.listener(|view, _: &TextPress, _, cx| cx.notify()), |text| div().child(text)) }',
+    'a listener that never reads the letter': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(cx.listener(|view, press: &TextPress, _, cx| cx.notify()), |text| div().child(text)) }',
+    'a handler bound first': 'fn draw() { let on_caret = cx.listener(|view, _: &TextPress, _, cx| { cx.notify(); }); values.child(SettingsTextField::live(field, ground, kit, on_caret)) }',
     'a settings field that ignores it': 'fn draw() { values.child(SettingsTextField::live(self.field.clone(), ground, kit, |_, _, _| {})) }',
     'a plain line that ignores it': 'fn draw() { typed_line(line, |_, _, cx| cx.notify(), |text| div().child(text)) }',
     'a helper of the window that takes the handler': 'fn draw() { filter::render(field, |_, _, _| {}, window) }',
 };
 
 const FINE = {
-    'the shared field': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(cx.listener(|view, index: &usize, _, cx| { view.field.place_caret(*index); cx.notify(); }), |text| div().child(text)) }',
-    'a handler bound first': 'fn draw() { let on_caret = cx.listener(move |this, column: &usize, _window, cx| { this.place_text_cursor(index, *column, cx) }); field.render(on_caret, row) }',
-    'a handler passed on': 'fn draw(on_caret: PlaceCaret) { TextFieldElement::new(&field, 9, 8.0).render(on_caret, |text| div().child(text)) }',
-    'the settings field': 'fn draw() { SettingsTextField::live(field, ground, kit, cx.listener(|view, index: &usize, _, cx| view.field.place_caret(*index))) }',
+    'the shared field': 'fn draw() { TextFieldElement::new(&field, 9, 8.0).render(cx.listener(|view, press: &TextPress, _, cx| { view.field.press_text(press); cx.notify(); }), |text| div().child(text)) }',
+    'a handler bound first': 'fn draw() { let on_caret = cx.listener(move |this, press: &TextPress, _window, cx| { this.press_text(index, press, cx) }); field.render(on_caret, row) }',
+    'a handler passed on': 'fn draw(on_caret: OnTextPress) { TextFieldElement::new(&field, 9, 8.0).render(on_caret, |text| div().child(text)) }',
+    'the settings field': 'fn draw() { SettingsTextField::live(field, ground, kit, cx.listener(|view, press: &TextPress, _, cx| view.field.press_text(press))) }',
     'another render with two parts': 'fn draw() { view.render(window, cx); slider.render(|_, _| {}, field, cx) }',
     'a press that moves the list cursor': 'fn draw() { list.on_mouse_down(MouseButton::Left, cx.listener(|view, event: &MouseDownEvent, _, cx| { view.press = Some(event.position); view.browser.set_cursor(row); })) }',
     'a key that moves it': 'fn on_key(&mut self) { self.query.set_cursor(0); }',
@@ -67,7 +67,7 @@ test('a click in typed text that is placed by hand or dropped is refused', () =>
         const found = findings(body);
         assert.strictEqual(found.length, 1, name);
         assert.strictEqual(found[0].rule, 'type-caret', name);
-        assert.match(found[0].use, /place_caret/, name);
+        assert.match(found[0].use, /press_text/, name);
     }
 });
 

@@ -13,7 +13,7 @@ const TYPED = /(?<!\bfn\s+)\bcaret_bar\s*\(/g;
 const FAKE = /^\{\w*\}[_|\u2502\u258f\u2588]$/;
 const TYPABLE = /\btypable\s*\(/;
 const DEPTH = 4;
-const USE = 'TextFieldElement::render(on_caret, shell) or SettingsTextField::live(field, ground, kit, on_caret), which put kit.typable(element) around the whole field';
+const USE = 'TextFieldElement::render(on_press, shell) or SettingsTextField::live(field, ground, kit, on_press), which put kit.typable(element) around the whole field';
 
 function shows(fn, fns, depth, seen) {
     if (TYPABLE.test(fn.body)) return true;

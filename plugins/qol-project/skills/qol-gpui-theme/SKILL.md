@@ -282,7 +282,7 @@ which one and fill in the words; they never style one by hand.
 | Picture area | `qol_gpui::picture::picture_area(image, source, zoom, pan, see_through, room)` on `kit.picture_ground()` | the one way a window shows a user's own raster picture: the pane ground under a `SHADE_PICTURE` shade, so the picture sits on a ground darker than the window, letterboxed, centered and clipped to the area, with a checkerboard of `CHECKER_SQUARE` squares in the pane `well` under a `see_through` picture. `source` is the real pixel size, never the decoded size; `room` is the shared cell the area writes its bounds to, which zoom and pan read; `Zoom::Fit` never upscales and `ZOOM_STEPS` are the stops. `qol_gpui::pictures` draws spec pictures in ink and is a different part |
 | Focus | `kit.focus_ring(ground, ..)` | see Focused above |
 | Lift | `kit.floating(element)`, `kit.lifted(element)`, `kit.raised(element, strength)` | the only three casts: `floating` is `SHADOW_FLOAT` in the menu cast for a part above the window (`kit.window()` and `kit.menu(..)` already cast it), `lifted` is `SHADOW_FLOAT` in pane ink for a card inside the window, `raised` is `SHADOW_RAISED` for a control, faded by `strength` from 0 to 1 |
-| Typed text | `qol_gpui::text_edit::TextFieldElement` with `.on(ground)`, or `.on_picture(ink, line_height)` over a user's picture; `.focused(bool)`, `.placeholder(text)`; drawn by `.render(on_caret, shell)` | the one place text is typed: a `CARET_WIDTH` 2 px cursor in `Ground::cursor`, which is the ground's `mark` (amber on the pane, ink on the band) moved toward ink only as far as 3:1 needs, the selection wash, the placeholder in `faint`. A window that measures its text adds `text_edit::CARET_WIDTH`, never a number of its own |
+| Typed text | `qol_gpui::text_edit::TextFieldElement` with `.on(ground)`, or `.on_picture(ink, line_height)` over a user's picture; `.focused(bool)`, `.placeholder(text)`; drawn by `.render(on_press, shell)` | the one place text is typed: a `CARET_WIDTH` 2 px cursor in `Ground::cursor`, which is the ground's `mark` (amber on the pane, ink on the band) moved toward ink only as far as 3:1 needs, the selection wash, the placeholder in `faint`. A window that measures its text adds `text_edit::CARET_WIDTH`, never a number of its own |
 | Busy | `qol_gpui::Busy` | eight drawn dots turning in `MOTION_LOOP`, shown only after `WAIT_BEFORE_BUSY` |
 | Live | `kit.live_dot(id, tone, halo, live)` | the 7 px status dot pulsing in `MOTION_LOOP` |
 | Scroll cue | `kit.scroll_cue(id, ScrollSource, ground)` | fade, chevron and bar at every edge with more; windowed lists keep one row between the chosen row and a faded edge. A list of rows is `SelectionScroll::scroller(id, frame, list, rows, ground)`, which draws this cue itself; the wheel scrolls it by the pixel and never moves the selection (rule `wheel-steps`, "Lists, focus and resizing" in `qol-langs:gpui-conventions`). Every `.overflow_y_scroll()` tracks a `SelectionScroll` handle and follows the chosen row with `SelectionScroll::follow` or `SelectionScroll::reveal`, and a full-height column of rows is a scroller: rows past the window scroll, never squeeze or run under the hint bar. `ScrollSource::Handle { handle, children }` reads a `ScrollHandle`; `ScrollSource::window(first, shown, total, seek)` reads a windowed list and moves it through `seek`. The bar is 3 px at rest and `SPACE_INSET` 8 px while the pointer is within `SPACE_PAD` of the right edge or holds the thumb, growing in `Motion::QUICK` and shrinking in `Motion::SETTLE`; a press on the track centres the thumb there, a press on the thumb drags it from where it was held, and the wheel scrolls through the bar. It is the only scroll bar: no window draws its own, and `qol_gpui::scroll_list::scroll_handle_by` moves a `ScrollHandle` by a clamped step (owner guard entry `scroll geometry` in `qol-arch-code`) |
@@ -390,7 +390,7 @@ field and not only over the letters.
   the text tool. A chip or a button inside the frame keeps its own pointer.
 - Typed text is always the shared field, so the text cursor looks the same
   everywhere: `TextFieldElement` in a window, `SettingsTextField::live(field, row,
-  kit, on_caret)` in a settings row and `SettingsFilterField` for the settings
+  kit, on_press)` in a settings row and `SettingsFilterField` for the settings
   search. Never an underscore or a drawn bar for a cursor.
 - A number on a slider keeps the sideways arrows, because the mouse drags it.
 
@@ -400,32 +400,41 @@ Incident (2026-12): of the places where text is typed, only the Explorer path an
 the screenshot text tool showed the text pointer. Naming a linked device drew an
 underscore as its cursor, and so did every text setting of a plugin.
 
-### A click in typed text puts the cursor there
+### The mouse in typed text
 
-A click anywhere in a field puts the typing cursor at the letter edge nearest to the
-mouse and drops the selection, in every window. Left of the text is the start, right
-of it is the end.
+The mouse works the same in every field of every window. A click puts the typing
+cursor at the letter edge nearest to the mouse and drops the selection; left of the
+text is the start, right of it is the end. A drag selects letter by letter, a double
+click takes the word and a drag after it goes on by words, a triple click takes the
+line, and a shift click moves the end of the selection to the mouse. A drag past the
+edge of a scrolled field scrolls it.
 
-- One owner: `TextFieldElement::render(on_caret, shell)` in
+- One owner: `TextFieldElement::render(on_press, shell)` in
   `libs/gpui/src/text_edit/`. `shell` gets the drawn text and returns the whole box,
-  so the padding takes the click too. The owner finds the letter from the text as it
-  was painted, scrolled part included, and stops the click from reaching the row
-  below. `typed_line(text, on_caret, shell)` is the same for a line that shows no
-  cursor, such as the other lines of a screenshot text.
-- `on_caret` gets the letter index as `&usize`, so `cx.listener(|view, index:
-  &usize, _, cx| ..)` fits. It calls `TextField::place_caret(*index)` on the field
-  the view owns, and gives the field the keys back when a list had them.
+  so the padding takes the mouse too. The owner finds the letter from the text as it
+  was painted, scrolled part included, follows the drag outside the box, and stops the
+  press from reaching the row below. `typed_line(text, on_press, shell)` is the same
+  for a line that shows no cursor, such as the other lines of a screenshot text.
+- `on_press` gets a `&TextPress`, whose content is private. The handler gives it whole
+  to `TextField::press_text(press)` on the field the view owns and does nothing else
+  with the mouse. It hears the press, every step of the drag and the release.
+- What must happen once per press, such as giving the field the keys back when a list
+  had them, asks `press.starts()`.
 - `SettingsTextField::live`, `SettingsFilterField::new` and `CrumbTrail::editing`
   take the same handler, so a field without one does not compile.
+- `TextField::place_caret(index)` is for code that places the cursor without the
+  mouse, such as before the file ending when a name is changed.
 - A button inside the box, such as the launcher's mode chip, stops its own mouse
   press, or pressing it would move the cursor.
 - A settings row that is not being typed in yet starts on the first click with its
-  whole text selected; the next click places the cursor.
+  whole text selected; the next press goes to the text.
+- A text of several lines, such as in the screenshot editor, selects within one line.
 
-Enforced by the design guard rule `type-caret` (`qac lint`).
+Enforced by the design guard rules `type-caret` and `type-select` (`qac lint`).
 
 Incident (2026-12): the Explorer path and the screenshot text tool each found the
-clicked letter by hand, and a click in every other field did nothing.
+clicked letter by hand, a click in every other field did nothing, and no field could
+select text with the mouse.
 
 ### Hover lights the words
 
@@ -519,7 +528,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Value group | `settings_value_group()` | gap `SPACE_INSET` |
 | Toggle | `SettingsToggle` | 40 x 24 track (`HEIGHT_INLINE - 4`), knob inset `SPACE_STACK` |
 | Choice value | `settings_tag` plus `SettingsWell` holding a `ChoiceArt` (`components/choice_value.rs`) | every select row, single or multi, and the display mode row: the value as a tag and the chosen picture in a `WELL_WIDTH` x `WELL_HEIGHT` well, drawn by `pictures::fitted_image`, or by `pictures::stacked_image` for two chosen pictures; no fill, border or chip. Its arrow is the row's open part (see "Choice values") |
-| Text field | `SettingsTextField`, and `SettingsTextField::live(field, row, kit, on_caret)` for the field being typed into | h `HEIGHT_CONTROL`, px `SPACE_CELL`, rounded `RADIUS_CONTROL`, min `TEXT_FIELD_MIN_WIDTH` 220, max `FIELD_MAX_WIDTH` 320; the live field is focused, grows with its text between the two widths and draws its caret, and every key reaches it through `text_edit::apply_edit_key`, which answers `EditKey::Changed`, `Handled` or `Ignored` |
+| Text field | `SettingsTextField`, and `SettingsTextField::live(field, row, kit, on_press)` for the field being typed into | h `HEIGHT_CONTROL`, px `SPACE_CELL`, rounded `RADIUS_CONTROL`, min `TEXT_FIELD_MIN_WIDTH` 220, max `FIELD_MAX_WIDTH` 320; the live field is focused, grows with its text between the two widths and draws its caret, and every key reaches it through `text_edit::apply_edit_key`, which answers `EditKey::Changed`, `Handled` or `Ignored` |
 | Key combination | `SettingsKeyCombination` | h `HEIGHT_INLINE`, px `SPACE_INSET`, rounded `RADIUS_CONTROL` |
 | Modifier chip | `SettingsModifierChip` | `kit.chip(Chip::KeyText)` on its row ground: on is a `well` fill with `ink` text, off has no fill and `faint` text; the border is `ink` at the cursor, `soft` when on, else `edge` |
 | Mono label | `components::settings_mono_label(text, row, kit)` | `flex_1 min_w_0`, truncated, the Code style, `soft` on the pane and `ink` on the band |

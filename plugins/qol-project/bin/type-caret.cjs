@@ -11,9 +11,9 @@ const BY_HAND = /\b(?:index_for_position|position_for_index|closest_index(?:_for
 const PRESSES = /\.\s*(?:on_click|on_mouse_down|on_mouse_up|on_any_mouse_down|capture_any_mouse_down|capture_any_mouse_up)\s*\(/g;
 const PLACES = /\b(?:place|set|move)_\w*(?:caret|text_cursor)\w*\s*\(|(?:field|query|text|word|edit|name)\s*\.\s*set_cursor\s*\(/;
 const WHERE = /\bposition\b/;
-const CARET = /\bPlaceCaret\b|\bFn\s*\(\s*&\s*usize\s*,\s*&\s*mut\s+(?:\w+::)?Window\s*,\s*&\s*mut\s+(?:\w+::)?App\s*\)/;
+const CARET = /\b(?:PlaceCaret|OnTextPress)\b|\bFn\s*\(\s*&\s*(?:\w+::)*(?:usize|TextPress)\s*,\s*&\s*mut\s+(?:\w+::)?Window\s*,\s*&\s*mut\s+(?:\w+::)?App\s*\)/;
 const DEPTH = 3;
-const OWNED = 'TextFieldElement::render(on_caret, shell), typed_line(text, on_caret, shell) or SettingsTextField::live(field, ground, kit, on_caret), which find the letter under the mouse; the handler calls TextField::place_caret(*index)';
+const OWNED = 'TextFieldElement::render(on_press, shell), typed_line(text, on_press, shell) or SettingsTextField::live(field, ground, kit, on_press), which find the letter under the mouse; the handler calls TextField::press_text(press)';
 const takers = new Map();
 
 function pieces(text) {
@@ -111,14 +111,31 @@ function bound(text, body) {
     return body.slice(from, end);
 }
 
-function deaf(text) {
+function heard(text) {
     const closure = /\|([^|]*)\|/.exec(text);
-    if (!closure) return false;
+    if (!closure) return null;
     const listens = /\blistener\s*\(\s*(?:move\s*)?$/.test(text.slice(0, closure.index));
-    const index = typed(closure[1])[listens ? 1 : 0] || '';
-    const name = /^&?\s*(?:mut\s+)?(\w+)/.exec(index)?.[1] || '_';
-    if (name.startsWith('_')) return true;
-    return !new RegExp('\\b' + name + '\\b').test(text.slice(closure.index + closure[0].length));
+    const event = typed(closure[1])[listens ? 1 : 0] || '';
+    const name = /^&?\s*(?:mut\s+)?(\w+)/.exec(event)?.[1] || '_';
+    return { name, body: text.slice(closure.index + closure[0].length) };
+}
+
+function deaf(text) {
+    const event = heard(text);
+    if (!event) return false;
+    return event.name.startsWith('_') || !new RegExp('\\b' + event.name + '\\b').test(event.body);
+}
+
+function textHandlers(relative, code, root, fns) {
+    const crate = /^(?:apps|libs|plugins|tools)\/[^/]+\/src/.exec(relative)?.[0];
+    const known = [...handlers(code), ...(root && crate ? takersUnder(root, crate) : []), ...(root ? takersUnder(root, SHARED) : [])];
+    return known.flatMap(taker => [...code.matchAll(callOf(taker))].flatMap(match => {
+        const open = match.index + match[0].length - 1;
+        const args = pieces(code.slice(open + 1, closing(code, open)));
+        if (args.length !== taker.count) return [];
+        const fn = fns.filter(fn => fn.open < match.index && match.index < fn.end).sort((a, b) => b.open - a.open)[0];
+        return [{ match, text: bound(args[taker.at], fn ? code.slice(fn.open, match.index) : '') }];
+    }));
 }
 
 function reach(text, fns, depth, seen) {
@@ -147,18 +164,10 @@ function typeCaretViolations(relative, content, root) {
         const run = reach(text, fns, DEPTH, new Set());
         if (WHERE.test(text) && PLACES.test(run)) add(nameAt(match), 'places the typing cursor from the mouse position by hand');
     }
-    const crate = /^(?:apps|libs|plugins|tools)\/[^/]+\/src/.exec(relative)?.[0];
-    const known = [...handlers(code), ...(root && crate ? takersUnder(root, crate) : []), ...(root ? takersUnder(root, SHARED) : [])];
-    for (const taker of known) {
-        for (const match of code.matchAll(callOf(taker))) {
-            const open = match.index + match[0].length - 1;
-            const args = pieces(code.slice(open + 1, closing(code, open)));
-            if (args.length !== taker.count) continue;
-            const fn = fns.filter(fn => fn.open < match.index && match.index < fn.end).sort((a, b) => b.open - a.open)[0];
-            if (deaf(bound(args[taker.at], fn ? code.slice(fn.open, match.index) : ''))) add(nameAt(match), 'takes a click in typed text and leaves the typing cursor where it was');
-        }
+    for (const { match, text } of textHandlers(relative, code, root, fns)) {
+        if (deaf(text)) add(nameAt(match), 'takes a click in typed text and leaves the typing cursor where it was');
     }
     return [...found.values()].sort((a, b) => a.line - b.line);
 }
 
-module.exports = { TREE_RULES, typeCaretViolations };
+module.exports = { TREE_RULES, FIELD, deaf, heard, reach, textHandlers, typeCaretViolations };
