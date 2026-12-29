@@ -172,7 +172,7 @@ buffer.
 ## Behavioral notes
 
 - `qol pr try <number>` is how a live test runs a pull request without compiling, and `qol pr off` puts the installed builds back; `qol pr help` and `qol pr try help` own what it downloads, checks, swaps and refuses, its platforms and its exit codes. The engine behind list, try and off is the `qol-pr-try` crate (`libs/pr-try`): the CLI reads GitHub through `gh`, and a release tray reads it through the GitHub REST API with the Profiles sign-in.
-- A try carries each plugin's settings files but not `plugin.toml`, so a change to it needs a hand edit of the installed file and a tray restart.
+- A try swaps each plugin's settings files and its `plugin.toml`, and `qol pr off` puts them back. A try from the tray loads a plugin whose `plugin.toml` changed again; a try from the CLI that restarts no tray says to restart qol-tray to read it.
 - Never start a try tray by hand: `qol pr try` starts it and `qol pr off` stops it and starts the installed tray again.
 - In the tray, the Pull request build row in the Development group of the Updates page shows only while the per-device Try pull request builds switch (Testing in qol settings, Linux and macOS, off by default) is on; with the switch off the row is hidden, even during a try. With it on, the tray looks for a newer CI build of the tried pull request and offers it as "New build of #<number>", which Update tries again through the same restart as a release update. Trying a build that carries a tray asks first on a "restart qol-tray" card, with the cursor on Keep the installed version, since restarting runs qol on the pull request's tray.
 - `qol pr approve [number]` is an owner-only command for the main gate: `qol-project:qol-cicd`, "Main gate".
