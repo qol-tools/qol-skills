@@ -42,6 +42,7 @@ function stripHeredocs(command) {
 
 function maskQuotes(command) {
     return command
+        .replace(/(^|\s)(['"])([\w@%+=:,./-]+)\2(?=\s|$)/g, '$1$3')
         .replace(/'[^']*'/g, "''")
         .replace(/"(?:[^"\\]|\\.)*"/g, '""');
 }

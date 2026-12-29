@@ -43,6 +43,9 @@ test('blocks PID-prefixed branch names across every creation flag', () => {
         'git switch -C lights-3-pair',
         'git worktree add ../wt/tray-42-foo -b tray-42-foo',
         'git branch csess-1-resume',
+        "cd '/a/b' && git switch -c 'tray-32-foo'",
+        'git worktree add "../wt/x" -b "tray-42-foo"',
+        "git branch 'csess-1-resume'",
     ];
     for (const cmd of cases) {
         const r = run(cmd);

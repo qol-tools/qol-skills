@@ -90,7 +90,7 @@ function classify(matchedArgs) {
     if (PATH_SEP.test(' ' + args)) return { kind: 'path' };
     const tokens = args.split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return { kind: 'noop' };
-    const first = tokens[0];
+    const first = tokens[0].replace(/^(['"])(.*)\1$/, '$2');
     if (first.startsWith('-')) return { kind: 'flag-only' };
     if (SHA_LIKE.test(first) || REVISION_LIKE.test(first)) return { kind: 'revision' };
     if (first === 'HEAD') return { kind: 'revision' };

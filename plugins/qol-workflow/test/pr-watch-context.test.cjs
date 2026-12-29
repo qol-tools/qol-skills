@@ -90,10 +90,29 @@ test('watchedPullRequests lists the pull requests of waiting parks only', () => 
     assert.deepEqual([...watchedPullRequests(() => null)], []);
 });
 
+test('a quoted pull request, repository or folder is read without its quotes', () => {
+    const calls = [];
+    const url = 'https://github.com/o/r/pull/6';
+    const exec = (cmd, args, cwd) => {
+        calls.push([cmd, ...args, cwd]);
+        return cmd === 'git' ? 'feat' : JSON.stringify({ url, state: 'OPEN' });
+    };
+    assert.deepEqual(trigger("gh pr ready '6' -R 'o/r'", '/x', exec), { url });
+    assert.deepEqual(trigger(`gh pr merge "${url}" --auto`, '/x', exec), { url });
+    assert.deepEqual(trigger("git -C '/my wt' push", '/x', exec), { url });
+    assert.deepEqual(calls[0], ['gh', 'pr', 'view', '6', '--repo', 'o/r', '--json', 'url,state', '/x']);
+    assert.equal(calls[1][3], url);
+    assert.equal(calls[2].at(-1), path.resolve('/my wt'));
+});
+
 test('pushDir follows git -C and a leading cd', () => {
     assert.equal(pushDir('git -C /wt push', '/repo'), path.resolve('/wt'));
     assert.equal(pushDir('cd ../wt && git push', '/repo/a'), path.resolve('/repo/wt'));
     assert.equal(pushDir('git push', '/repo'), '/repo');
+    assert.equal(pushDir("cd '/my wt' && git push", '/repo'), path.resolve('/my wt'));
+    assert.equal(pushDir('git -C "/my wt" push', '/repo'), path.resolve('/my wt'));
+    assert.equal(pushDir("cd '/wt' && cd app && git push", '/repo'), path.resolve('/wt/app'));
+    assert.equal(pushDir("cd '/wt/a' && git -C ../b push", '/repo'), path.resolve('/wt/b'));
 });
 
 test('the reminder is read from the qol-monorepo-rules skill block', () => {

@@ -59,6 +59,8 @@ test('finds every compiling command', () => {
         'qol setup': 'qol setup',
         'qol env up ubuntu --dev-worktree ../wt': 'qol env up --dev-worktree',
     };
+    cases["cd '/r' && cargo 'test' -p 'qol-tray'"] = 'cargo test';
+    cases["'cargo' \"build\""] = 'cargo build';
     for (const [command, expected] of Object.entries(cases)) {
         assert.equal(findLocalCompile(command), expected, command);
     }
@@ -85,6 +87,7 @@ test('lets through commands that compile nothing', () => {
         'gh pr create --title "fix(cli): x" --body "run cargo build"',
         'ls # cargo build',
     ];
+    cases.push("git commit -m 'cargo test; cargo build'", "rg 'cargo' 'test'", "cargo --config 'build' fmt");
     for (const command of cases) {
         assert.equal(findLocalCompile(command), null, command);
     }

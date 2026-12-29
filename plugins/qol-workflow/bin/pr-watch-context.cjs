@@ -11,11 +11,14 @@ const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 const PR_CREATE = /(^|[\s;&|`(])gh\s+pr\s+create(\s|$)/;
 const PR_READY = /(^|[\s;&|`(])gh\s+pr\s+ready(\s|$)/;
 const PR_AUTO_MERGE = /(^|[\s;&|`(])gh\s+pr\s+merge\s[^;&|\n]*--auto(\s|$)/;
-const PR_REF = /gh\s+pr\s+(?:merge|ready)\s(?:[^;&|\n]*?\s)?(https:\/\/\S+\/pull\/\d+|\d+)(?=\s|$)/;
-const PR_REPO = /gh\s+pr\s+(?:merge|ready)\s[^;&|\n]*?(?:-R|--repo)[\s=](\S+)/;
+const PR_REF = /gh\s+pr\s+(?:merge|ready)\s(?:[^;&|\n]*?\s)?(['"]?)(https:\/\/\S+\/pull\/\d+|\d+)\1(?=\s|$)/;
+const PR_REPO = /gh\s+pr\s+(?:merge|ready)\s[^;&|\n]*?(?:-R|--repo)[\s=]['"]?([^\s'"]+)/;
 const PULL_URL = /https:\/\/\S+\/pull\/\d+/;
 const SWITCHBOARD_KEY = 'switchboard';
-const GIT_PUSH = /(^|[\s;&|`(])git\s+(-C\s+\S+\s+)?push(\s|$)/;
+const FOLDER = `(?:'([^']+)'|"([^"]+)"|(\\S+))`;
+const GIT_PUSH = new RegExp(`(^|[\\s;&|\`(])git\\s+(?:-C\\s+${FOLDER}\\s+)?push(\\s|$)`);
+const PUSH_FOLDER = new RegExp(`git\\s+-C\\s+${FOLDER}\\s+push`);
+const LEADING_CD = new RegExp(`^\\s*cd\\s+${FOLDER}\\s*&&`);
 const WATCHER_RUN = /pr-watch\.cjs/;
 const DEFAULT_BRANCHES = new Set(['main', 'master', 'HEAD']);
 const BLOCK = /<!-- inject:pr-watch:start -->\s*([\s\S]*?)\s*<!-- inject:pr-watch:end -->/;
@@ -50,11 +53,14 @@ function reminderText(root, subagent = false) {
 }
 
 function pushDir(command, cwd) {
-    const gitDir = /git\s+-C\s+(\S+)\s+push/.exec(command);
-    if (gitDir) return path.resolve(cwd, gitDir[1]);
-    const cdDir = /^\s*cd\s+(\S+)\s*&&/.exec(command);
-    if (cdDir) return path.resolve(cwd, cdDir[1]);
-    return cwd;
+    let dir = cwd;
+    let rest = command;
+    for (let cd = LEADING_CD.exec(rest); cd; cd = LEADING_CD.exec(rest)) {
+        dir = path.resolve(dir, cd[1] ?? cd[2] ?? cd[3]);
+        rest = rest.slice(cd[0].length);
+    }
+    const git = PUSH_FOLDER.exec(rest);
+    return git ? path.resolve(dir, git[1] ?? git[2] ?? git[3]) : dir;
 }
 
 function run(cmd, args, cwd) {
@@ -76,7 +82,7 @@ function openPullRequestUrl(dir, exec = run) {
 }
 
 function queuedPullRequest(command, cwd, exec) {
-    const ref = PR_REF.exec(command)?.[1];
+    const ref = PR_REF.exec(command)?.[2];
     if (!ref) return { url: null };
     const repo = PR_REPO.exec(command)?.[1];
     const view = exec('gh', ['pr', 'view', ref, ...(repo ? ['--repo', repo] : []), '--json', 'url,state'], cwd);

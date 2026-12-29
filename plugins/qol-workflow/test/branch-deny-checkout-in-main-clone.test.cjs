@@ -49,6 +49,11 @@ test('classify recognises path-checkout (-- separator)', () => {
     assert.strictEqual(classify('HEAD -- file.rs').kind, 'path');
 });
 
+test('classify reads a quoted branch without its quotes', () => {
+    assert.deepStrictEqual(classify(" 'main'"), { kind: 'allowed-branch', target: 'main' });
+    assert.deepStrictEqual(classify(' "feature"'), { kind: 'branch', target: 'feature' });
+});
+
 test('classify recognises revision specs', () => {
     assert.strictEqual(classify('HEAD').kind, 'revision');
     assert.strictEqual(classify('abc1234').kind, 'revision');

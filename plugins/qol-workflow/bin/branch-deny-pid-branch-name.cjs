@@ -51,15 +51,19 @@ function readStdin() {
     }
 }
 
+function unquoted(word) {
+    return word.replace(/^(['"])(.*)\1$/, '$2');
+}
+
 function detectNewBranchName(cmd) {
     if (typeof cmd !== 'string') return null;
     for (const re of CREATE_PATTERNS) {
         const m = cmd.match(re);
-        if (m && m[1]) return m[1];
+        if (m && m[1]) return unquoted(m[1]);
     }
     if (BRANCH_ADMIN_FLAGS.test(cmd)) return null;
     const bm = cmd.match(BRANCH_CREATE);
-    if (bm && bm[1]) return bm[1];
+    if (bm && bm[1]) return unquoted(bm[1]);
     return null;
 }
 
