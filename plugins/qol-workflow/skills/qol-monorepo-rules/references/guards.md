@@ -97,6 +97,26 @@ push; the PreToolUse reminder stays silent in both cases. Residual: a harness
 whose transcript it cannot read (anything but Claude Code's JSONL) is not held
 at Stop.
 
+### Code Mode
+
+In a Code Mode session the only tools are `REPL`, which runs a script, and
+`Poll`. The guard runs twice for a script: on the `REPL` call, with the code in
+`tool_input.code`, and on each Bash call the script makes, with that command in
+`tool_input.command`, often behind `cd '<folder>' &&`. The transcript holds
+those inner Bash calls, so a park run from a script releases the session like
+any other park.
+While a pull request has no watcher, a script goes through only when it is one
+call with every value written out, as a `$` template, `$('...')` or
+`tools.Bash({...})`, and its command is only the park or
+`gh pr merge --disable-auto` (for a subagent, the background watcher in place of
+the park). `bin/code-mode-script.cjs` reads the script; anything it does not
+recognize stays denied, and the deny shows a script that passes.
+Incident (2026-12-28): a Code Mode session marked qol-tools/qol#771 ready, and
+the guard then denied every `REPL` and `Poll` call, the park it asked for
+included, so the session could not get out.
+Residual: arming with `gh pr merge --auto` from a script waits for the park, and
+`Poll` waits for it too.
+
 ### Subagents
 
 For a call with `agent_id` (a subagent, such as a switchboard fork) the guard

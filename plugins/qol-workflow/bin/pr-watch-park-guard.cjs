@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { trigger, armsPullRequest, parkBinary, isSwitchboard, watchedPullRequests } = require('./pr-watch-context.cjs');
+const { scriptCommand } = require('./code-mode-script.cjs');
 
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 
@@ -13,6 +14,10 @@ const WATCHER_RUN = /(^|[\s;&|`(])node\s+\S*pr-watch\.cjs(\s|$)/;
 const PARKED_RUN = /(^|[\s;&|`(])\S*qol-cli-sessions(?:\.exe)?\s+park\b[^;&|\n]*\s--\s+node\s+\S*pr-watch\.cjs(\s|$)/;
 const WATCHER_HELP = /pr-watch\.cjs\s+(-h|--help)(\s|$)/;
 const HOLD = /(^|[\s;&|`(])gh\s+pr\s+merge\s[^;&|\n]*--disable-auto(\s|$)/;
+const CODE_MODE_TOOLS = new Set(['REPL', 'Poll']);
+const PARK_START = /^\S*qol-cli-sessions(?:\.exe)?\s+park\s/;
+const WATCHER_START = /^node\s/;
+const HOLD_START = /^gh\s+pr\s+merge\s/;
 const TAIL_BYTES = 4 * 1024 * 1024;
 const TOOL_USE_ID = /^[\w-]+$/;
 const WATCHER_REF = /pr-watch\.cjs\s+(https:\/\/\S+\/pull\/\d+|\d+)(?=\s|$)/;
@@ -218,33 +223,49 @@ function unparkedArming(calls, cwd, exec, settled, watches = parkedCall) {
     return null;
 }
 
+function scriptLetsThrough(code, subagent) {
+    const call = scriptCommand(code);
+    if (!call || WATCHER_HELP.test(call.command)) return false;
+    if (HOLD_START.test(call.command)) return HOLD.test(call.command);
+    if (subagent) return WATCHER_START.test(call.command) && backgroundCall(call);
+    return PARK_START.test(call.command) && parkedCall(call);
+}
+
 function letsThrough(payload, subagent) {
-    if ((payload.tool_name || payload.tool) !== 'Bash') return false;
+    const tool = payload.tool_name || payload.tool;
+    if (tool === 'REPL') return scriptLetsThrough(payload.tool_input?.code, subagent);
+    if (tool !== 'Bash') return false;
     const command = payload.tool_input?.command ?? '';
     const watch = subagent ? backgroundWatcher(command, payload.tool_input?.run_in_background) : PARKED_RUN.test(command);
     return watch || HOLD.test(command) || armsPullRequest(command) === 'arm';
 }
 
-function denyUntilParked(hit) {
+function scriptHint(payload, command, background) {
+    if (!CODE_MODE_TOOLS.has(payload.tool_name || payload.tool)) return '';
+    const flag = background ? ', run_in_background: true' : '';
+    return `; in Code Mode write a script that is only \`await tools.Bash({ command: '${command}'${flag} })\``;
+}
+
+function denyUntilParked(hit, payload) {
     return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
             permissionDecisionReason:
                 'A pull request you opened or armed has no watcher, so a failed check or review would reach no one. Park on it before anything else.\n' +
-                `[${HOOK_NAME}] run \`${parkCommand(hit.url)}\`, or \`gh pr merge --disable-auto <number>\` if the user is testing or holding it`,
+                `[${HOOK_NAME}] run \`${parkCommand(hit.url)}\`, or \`gh pr merge --disable-auto <number>\` if the user is testing or holding it${scriptHint(payload, parkCommand(hit.url), false)}`,
         },
     };
 }
 
-function denyUntilWatched(hit) {
+function denyUntilWatched(hit, payload) {
     return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
             permissionDecisionReason:
                 'A pull request you opened or armed has no watcher, so a failed check or review would reach no one. Start its watcher in the background before anything else.\n' +
-                `[${HOOK_NAME}] call Bash with run_in_background true and \`${watcherCommand(hit.url)}\`, or run \`gh pr merge --disable-auto <number>\` if the user is testing or holding it`,
+                `[${HOOK_NAME}] call Bash with run_in_background true and \`${watcherCommand(hit.url)}\`, or run \`gh pr merge --disable-auto <number>\` if the user is testing or holding it${scriptHint(payload, watcherCommand(hit.url), true)}`,
         },
     };
 }
@@ -287,8 +308,8 @@ function decide(payload, read = readTranscript, exec, env = process.env, settled
         }
         const hit = unparkedArming(bashCalls(transcript), payload.cwd || process.cwd(), exec, settled, watches);
         if (!hit) return null;
-        if (subagent) return denyUntilWatched(hit);
-        return isSwitchboard(env, exec) ? null : denyUntilParked(hit);
+        if (subagent) return denyUntilWatched(hit, payload);
+        return isSwitchboard(env, exec) ? null : denyUntilParked(hit, payload);
     }
     if (event === 'Stop' || event === 'SubagentStop') {
         const file = event === 'SubagentStop' ? payload.agent_transcript_path : payload.transcript_path;

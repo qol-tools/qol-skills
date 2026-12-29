@@ -255,6 +255,107 @@ test('the hook process reads only the tail of a long transcript', () => {
 });
 
 const WATCH = `node /p/bin/pr-watch.cjs ${URL} --pretty`;
+const HELD = 'gh pr merge --disable-auto 7';
+const READY = bash("cd '/work/qol-monorepo' && gh pr ready 7");
+const script = (code) => ({ tool_name: 'REPL', tool_input: { code } });
+const template = (command) => `await $\`${command}\``;
+const shownScript = (reason) => /`(await tools\.Bash\(.*?\))`/.exec(reason)[1];
+const scriptCases = [
+    ['the park as a $ template', template(PARK), true],
+    ['the park as a $ template without await', `$\`${PARK}\`;`, true],
+    ['the park that keeps its exit code', `${template(PARK)}.nothrow()`, true],
+    ['the park read as text', `(${template(PARK)}.nothrow().text())`, true],
+    ['the park kept in a variable the script ends on', `const r = ${template(PARK)}.nothrow();\nr.stdout`, true],
+    ['the park as a $ string', `await $('${PARK}', 60000)`, true],
+    ['the park as tools.Bash', `await tools.Bash({ command: '${PARK}', description: 'Park on the watcher' })`, true],
+    ['the park as tools.Bash over several lines', `await tools.Bash({\n  "command": "${PARK}",\n  timeout: 60000,\n});\n`, true],
+    ['the park after a quoted cd', template(`cd '/work/my repo' && ${PARK} 2>&1`), true],
+    ['the hold as a $ template', template(HELD), true],
+    ['the hold as tools.Bash', `await tools.Bash({command: "${HELD}"})`, true],
+    ['an empty script', '', false],
+    ['a script without a call', "'idle'", false],
+    ['a script that does something else', template('git status'), false],
+    ['arming', template('gh pr merge --auto 7'), false],
+    ['the park and a second call', `${template(PARK)}; ${template('git status')}`, false],
+    ['a second call before the park', `await edit('/x', 'a', 'b'); ${template(PARK)}`, false],
+    ['a call inside the park template', template(`${PARK} \${await tools.Read({file_path: '/x'})}`), false],
+    ['the park named in a comment', `${template('git status')} // ${PARK}`, false],
+    ['the park as a plain string', `'${PARK}'`, false],
+    ['the park handed to another tool', `await tools.Write({ command: '${PARK}' })`, false],
+    ['a second command in the park line', template(`${PARK}; git status`), false],
+    ['a second command on a new line', template(`${PARK}\ngit status`), false],
+    ['a command substitution in the park line', template(`${PARK} $(git push)`), false],
+    ['a command substitution in the cd', template(`cd "$(git push)" && ${PARK}`), false],
+    ['a command before the park', template(`git push && ${PARK}`), false],
+    ['a command after the hold', template(`${HELD} && git push`), false],
+    ['a redirect into a file', template(`${PARK} > /work/x`), false],
+    ['two command keys', `await tools.Bash({ command: '${PARK}', command: 'git push' })`, false],
+    ['an escaped second command key', `await tools.Bash({ command: '${PARK}', 'comm\\u0061nd': 'git push' })`, false],
+    ['a computed argument', `await tools.Bash({ command: '${PARK}', timeout: await wait() })`, false],
+    ['a callback on the park', `${template(PARK)}.then(() => edit('/x', 'a', 'b'))`, false],
+    ['a bare watcher', template(WATCH), false],
+    ['the watcher help under park', template('qol-cli-sessions park -- node /p/bin/pr-watch.cjs --help'), false],
+];
+
+for (const [name, code, allowed] of scriptCases) {
+    test(`Code Mode PreToolUse: ${name}`, () => {
+        const out = pre([READY], script(code));
+        if (allowed) assert.equal(out, null);
+        else assert.equal(out?.hookSpecificOutput.permissionDecision, 'deny');
+    });
+}
+
+test('Code Mode PreToolUse: a long script is judged at once', () => {
+    const started = Date.now();
+    for (const tail of [`${' '.repeat(5000)}z`, `${`${' '.repeat(15)}\n`.repeat(300)}z`, `${'.a'.repeat(990)}(`]) {
+        assert.equal(pre([READY], script(`(${template(PARK)}${tail}`)).hookSpecificOutput.permissionDecision, 'deny');
+    }
+    assert.ok(Date.now() - started < 1000);
+});
+
+test('Code Mode PreToolUse: the deny shows a script that goes through', () => {
+    const reason = pre([READY], script('1'), fleet({ pulls: { 7: view(URL) } })).hookSpecificOutput.permissionDecisionReason;
+    assert.equal(reason.split('\n').length, 2);
+    assert.match(shownScript(reason), /park -- node \S+pr-watch\.cjs/);
+    assert.equal(pre([READY], script(shownScript(reason))), null);
+    assert.doesNotMatch(pre([READY]).hookSpecificOutput.permissionDecisionReason, /tools\.Bash/);
+});
+
+test('Code Mode: a park a script ran releases the session, and a failed one still counts as unparked at Stop', () => {
+    const inner = `cd '/work/qol-monorepo' && ${PARK}`;
+    const poll = { tool_name: 'Poll', tool_input: {} };
+    assert.equal(pre([READY], poll).hookSpecificOutput.permissionDecision, 'deny');
+    assert.equal(pre([READY, bash(inner)], poll), null);
+    assert.equal(pre([READY, bash(inner)], script(template('git status'))), null);
+    assert.equal(pre([READY, bash(HELD)], script(template('git status'))), null);
+    assert.equal(stop([READY, bash(inner)]), null);
+    assert.equal(stop([READY, bash(inner, false)]).decision, 'block');
+});
+
+test('Code Mode: a watcher outside the park is still denied on the Bash call its script makes', () => {
+    const out = pre([], run(`cd '/work/qol-monorepo' && ${WATCH}`));
+    assert.match(out.hookSpecificOutput.permissionDecisionReason, /runs only under a parked session/);
+});
+
+const subScriptCases = [
+    ['the background watcher', `await tools.Bash({ command: '${WATCH}', run_in_background: true })`, true],
+    ['the hold', template(HELD), true],
+    ['a foreground watcher', `await tools.Bash({ command: '${WATCH}' })`, false],
+    ['a foreground watcher as a $ template', template(WATCH), false],
+    ['the park', `await tools.Bash({ command: '${PARK}', run_in_background: true })`, false],
+    ['the background watcher and a second call', `await tools.Bash({ command: '${WATCH}', run_in_background: true }); ${template('git status')}`, false],
+];
+
+for (const [name, code, allowed] of subScriptCases) {
+    test(`Code Mode subagent PreToolUse: ${name}`, () => {
+        const out = subPre([READY], script(code), fleet({ pulls: { 7: view(URL) } }));
+        if (allowed) return assert.equal(out, null);
+        const reason = out.hookSpecificOutput.permissionDecisionReason;
+        assert.match(shownScript(reason), /run_in_background: true/);
+        assert.equal(subPre([READY], script(shownScript(reason))), null);
+        assert.doesNotMatch(reason, /qol-cli-sessions/);
+    });
+}
 const OTHER_WATCH = WATCH.replace('/pull/7', '/pull/8');
 const NUMBER_WATCH = WATCH.replace(URL, '7');
 const AGENT = { agent_id: 'a1b2c3', agent_type: 'project-fork' };
