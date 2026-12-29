@@ -12,6 +12,7 @@ const { inQolRepo } = require('./qol-repo.cjs');
 const toml = require('./toml-lite.cjs');
 const rust = require('./rust-serde.cjs');
 const { namesWhatIsMissing } = require('./empty-list.cjs');
+const settingUse = require('./setting-use.cjs');
 
 const INSPECTED_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 const CONTRACT_TYPES = {
@@ -30,7 +31,9 @@ const UNSTORED_FALLBACK = { unstored: ['action', 'list', 'status', 'qr_code', 'g
 const SEPARATORS = new Set(['_', '-', ' ', ':', '.', '/']);
 const CONTRACT_PATH = /^(plugins\/[^/]+)\/(?:plugin|qol-config|qol-runtime)\.toml$/;
 const SOURCE_PATH = /^(plugins\/[^/]+)\/(?:src\/.+\.rs|Cargo\.toml)$/;
-const CANDIDATE_PATH = /[\\/]plugins[\\/][^\\/]+[\\/](?:plugin\.toml|qol-config\.toml|qol-runtime\.toml|Cargo\.toml|src[\\/].+\.rs)$|[\\/]libs[\\/](?:plugin-api|config|conventions|platform|theme)[\\/]src[\\/].+\.rs$/;
+const TRAY_CONTRACT_PATH = /^apps\/tray\/src\/.+-config\.toml$/;
+const TRAY_READER_PATH = /^(?:apps|libs)\/.+\.rs$/;
+const CANDIDATE_PATH = /[\\/]plugins[\\/][^\\/]+[\\/](?:plugin\.toml|qol-config\.toml|qol-runtime\.toml|Cargo\.toml|src[\\/].+\.rs)$|[\\/](?:apps|libs)[\\/][^\\/]+[\\/]src[\\/].+(?:\.rs|-config\.toml)$/;
 const SKILL = 'qol-tray:qol-tray-core, "Contracts are honoured to the letter"';
 const PLATFORM_OS = new Set(['linux', 'macos', 'windows']);
 const BOOLEAN_STATES = new Set(['true', 'false']);
@@ -72,6 +75,7 @@ const RULES = {
     toggle: ['Toggle action names no stored setting', 'point config_key at a stored qol-config.toml field'],
     scope: ['Config scope names no stored setting', 'scope a stored qol-config.toml key or one of its parent paths'],
     binding: ['Setting is never read by the plugin', "read the key through a field of the plugin's Deserialize config struct before declaring it, or delete the setting"],
+    settingUse: ['Setting does nothing outside its settings page', 'make the code that acts on the setting read it, or delete the setting'],
     subHeader: ['Settings header has no sub header', 'give the section, or the contract root when fields sit outside every section, a non-empty description'],
     redundantHeader: ['Settings header repeats its only row', 'give the section a label that differs from its only field label, or add a second field'],
     statusValue: ['Status value is never emitted', 'emit the state from the plugin or delete it from the map'],
@@ -133,7 +137,7 @@ function listing(root) {
 
 function lintVersion() {
     const hash = crypto.createHash('sha1');
-    for (const file of [__filename, require.resolve('./rust-serde.cjs')]) hash.update(fs.readFileSync(file));
+    for (const file of [__filename, require.resolve('./rust-serde.cjs'), require.resolve('./setting-use.cjs')]) hash.update(fs.readFileSync(file));
     return hash.digest('hex');
 }
 
@@ -205,6 +209,7 @@ function fileFacts(rel, content) {
         reads: [...rust.fieldReads([{ file: rel, lexed }])],
         items: rust.fileItems(rel, lexed),
         doctor: DOCTOR_WIRING.test(lexed.skeleton),
+        use: settingUse.fileUse(lexed.skeleton),
     };
     if (/\bfn\s+from_name\b/.test(lexed.skeleton)) {
         const [body] = functionBodies(lexed.skeleton, 'name');
@@ -237,7 +242,9 @@ function diskFacts(repo, rel) {
 }
 
 function invalidates(file, key) {
-    if (key === 'reads') return /^(?:apps|libs)\//.test(file);
+    if (key === 'reads' || key === 'tray' || key === 'pageLiterals') return /^(?:apps|libs)\//.test(file);
+    const own = /^(?:source|functions):(.+)$/.exec(key);
+    if (own) return file === own[1];
     if (key === 'schema' || key === 'storage') return SCHEMA_DIRS.some(dir => file.startsWith(`${dir}/`));
     if (key === 'marks') return file.startsWith(`${MARK_DIR}/`);
     if (key === 'workspace') return file === 'Cargo.toml';
@@ -415,7 +422,7 @@ function pluginFacts(repo, dir) {
             ownStrings: new Set(own.flatMap(facts => facts.strings)),
             ownWires: new Set(own.flatMap(facts => facts.items.defs).filter(def => def.kind === 'enum' && def.serialize).flatMap(def => def.variants.map(variant => rust.variantWire(variant, def.renameAll)))),
             hasOwnSource: own.length > 0,
-            sources: [...ownTagged, ...depTagged].map(entry => ({ file: entry.file, reads: new Set(entry.facts.reads), strings: new Set(entry.facts.strings) })),
+            sources: [...ownTagged, ...depTagged].map(entry => ({ file: entry.file, reads: new Set(entry.facts.reads), strings: new Set(entry.facts.strings), uses: new Set(entry.facts.use.uses), calls: new Set(entry.facts.use.calls) })),
             reads,
             schema: rust.schemaOf(all.map(facts => facts.items)),
             doctorWired: own.some(facts => facts.doctor),
@@ -685,6 +692,19 @@ function readerFiles(facts, key) {
     return facts.sources.filter(source => source.strings.has(key) || source.strings.has(segments[segments.length - 1]));
 }
 
+function useGap(repo, facts, dir, key) {
+    const segments = key.split('.');
+    const leaf = segments[segments.length - 1];
+    const matches = chainMatches(facts.schema, segments);
+    const fields = matches.filter(match => match !== true);
+    if (!fields.length) {
+        const named = facts.sources.some(source => !settingUse.isConfigCode(source.file) && (source.strings.has(key) || source.strings.has(leaf) || source.uses.has(leaf)));
+        return named ? null : 'is named only by the config code itself';
+    }
+    const home = [...new Set([dir, ...fields.map(field => settingUse.crateDir(field.file))])];
+    return settingUse.pluginGap(repo, facts.sources, [...new Set(fields.map(field => field.rust))], home);
+}
+
 function platformOf(dir, file) {
     const inside = file.startsWith(`${dir}/`) ? file.slice(dir.length + 1) : file;
     const parts = inside.replace(/\.rs$/, '').split('/');
@@ -835,6 +855,8 @@ function configFindings(repo, dir, docs) {
             out.push(finding(doc.file, toml.keyLine(doc.lines, fields, id), 'binding', id, `[field.${id}] stores "${key}", which ${gap} in ${dir}/src or its path dependencies`));
             continue;
         }
+        const unused = useGap(repo, facts, dir, key);
+        if (unused) out.push(finding(doc.file, toml.keyLine(doc.lines, fields, id), 'settingUse', id, `[field.${id}] stores "${key}", which ${unused}`));
         const scope = platformGap(facts, dir, key, field, sections[field.section]);
         if (scope) out.push(finding(doc.file, toml.keyLine(doc.lines, fields, id), 'platformScope', id, `[field.${id}] stores "${key}", which ${scope}`));
     }
@@ -884,6 +906,29 @@ function pluginFindings(repo, dir) {
     return repo.memo(`findings:${dir}`, () => computeFindings(repo, dir));
 }
 
+function trayFindings(repo) {
+    return repo.memo('tray', () => {
+        const readable = taggedFacts(repo, READER_DIRS.flatMap(dir => rustFiles(repo, dir)));
+        const out = [];
+        for (const file of repo.list('apps').filter(entry => TRAY_CONTRACT_PATH.test(entry))) {
+            let doc;
+            try {
+                doc = toml.parse(repo.read(file) ?? '');
+            } catch (error) {
+                out.push(finding(file, error.line, 'parse', 'parse', error.message.replace(/ \(line \d+\)$/, '')));
+                continue;
+            }
+            const fields = isTable(doc.value.field) ? doc.value.field : {};
+            const stored = Object.keys(fields).filter(id => isStored(repo, fields[id]));
+            for (const id of stored) {
+                const gap = settingUse.trayGap(repo, readable, stored, id);
+                if (gap) out.push(finding(file, toml.keyLine(doc.lines, fields, id), 'settingUse', id, `[field.${id}] stores a setting that ${gap}`));
+            }
+        }
+        return out;
+    });
+}
+
 function pluginDirs(repo) {
     const dirs = repo.list('plugins').map(file => /^(plugins\/[^/]+)\/plugin\.toml$/.exec(file)?.[1]).filter(Boolean);
     return [...new Set(dirs)].sort();
@@ -913,15 +958,18 @@ function classify(root, filePath) {
     const rel = relative(root, filePath);
     let match;
     if ((match = CONTRACT_PATH.exec(rel))) return { kind: 'contract', rel, dirs: [match[1]] };
+    if (TRAY_CONTRACT_PATH.test(rel)) return { kind: 'contract', rel, dirs: [], tray: true };
     if (rust.isTestFile(path.resolve(root, rel))) return null;
     if ((match = SOURCE_PATH.exec(rel))) return { kind: 'source', rel, dirs: [match[1]] };
-    if (rel.endsWith('.rs') && [...SCHEMA_DIRS, MARK_DIR].some(dir => rel.startsWith(`${dir}/`))) return { kind: 'shared', rel, dirs: null };
+    if (rel.endsWith('.rs') && [...SCHEMA_DIRS, MARK_DIR].some(dir => rel.startsWith(`${dir}/`))) return { kind: 'shared', rel, dirs: null, tray: true };
+    if (TRAY_READER_PATH.test(rel)) return { kind: 'shared', rel, dirs: [], tray: true };
     return null;
 }
 
 function findingsFor(root, target, overrides) {
     const repo = repoFor(root, overrides);
-    return (target.dirs ?? pluginDirs(repo)).flatMap(dir => pluginFindings(repo, dir));
+    const found = (target.dirs ?? pluginDirs(repo)).flatMap(dir => pluginFindings(repo, dir));
+    return target.tray ? [...found, ...trayFindings(repo)] : found;
 }
 
 function identity(entry) {
@@ -1028,6 +1076,8 @@ function applyStepFindings(rel, text) {
 
 function judge(root, target, absolute, existing, after) {
     const standing = target.kind === 'contract' ? applyStepFindings(target.rel, after) : [];
+    const onlyTray = target.kind === 'shared' && target.dirs?.length === 0;
+    if (onlyTray && !lintMode.active() && !settingUse.isPageCode(target.rel) && settingUse.keepsEveryUse(existing, after)) return;
     if (lintMode.active() && existing === null && target.kind === 'contract') {
         const now = findingsFor(root, target, new Map([[absolute, after]])).filter(item => item.file === target.rel);
         for (const entry of [...now, ...standing]) lintMode.report(process.stderr, message(entry));
@@ -1085,7 +1135,7 @@ function main() {
     evaluate(payload);
 }
 
-module.exports = { lintFile, LOCATORS: [], pluginFindings, repoFor, pluginDirs, message, saveCache, mentions };
+module.exports = { lintFile, LOCATORS: [], pluginFindings, trayFindings, repoFor, pluginDirs, message, saveCache, mentions };
 
 if (require.main === module) {
     try {

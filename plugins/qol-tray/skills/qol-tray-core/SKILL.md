@@ -187,6 +187,28 @@ or rename changes the rule without touching the hook. It checks:
 - **Settings**: every stored `qol-config.toml` field binds to a field of a
   plugin `Deserialize` struct that code reads, and the plugin mentions every
   `qol-runtime.toml` action and query.
+- **Settings do something**: code that is not the settings page uses every stored
+  setting, in every plugin's `qol-config.toml` and in the tray's own
+  `apps/tray/src/**/*-config.toml`. A setting that is stored, shown and synced
+  while nothing acts on it is a switch that lies.
+  - In a plugin, a use is a read of the bound field, `.field` or a pattern that
+    takes it out, in code outside a `config` or `settings` module. A read inside
+    one counts when other code calls the function that holds it, directly or
+    through functions of the same file. Filling the field in a struct literal,
+    and reading it in `validate`, `normalize`, `default`, `save` and the like,
+    are no use. A setting stored in a map counts when code outside the config
+    module names its key.
+  - In the tray, the rule takes the struct literal in
+    `plugin_store/server/settings/*.rs` that fills the page and follows the
+    function each field is filled from. That function, or one of the same file
+    built on it, must be called outside the page files and
+    `settings_surface/`, or a library must read the same `*_KEY` constant. A
+    field filled without a function call, or by no struct, is a finding.
+  - Not seen: two fields with the same Rust name in one plugin, where a read of
+    one counts for both; and whether the reader does the right thing with the
+    value, which only a test shows.
+  - Incident (2026-12-29): the NVIDIA driver hold was a command no setting ran,
+    while the user counted on it being on and following their profile.
 - **Status values**: every state a `label_map` or `tone_map` names appears as
   a string literal, or as the wire name of a `Serialize` enum variant, in the
   plugin's own `src` outside tests. A state the plugin

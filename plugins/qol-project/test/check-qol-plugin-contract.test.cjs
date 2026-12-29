@@ -985,3 +985,103 @@ test('apply-step: lint reports it with or without a base, and an edit to source 
     assert.deepEqual(lintFrom(repo, file, CONFIG), []);
     allowed(write(fixture({ 'plugins/demo/qol-config.toml': debt }), 'plugins/demo/src/main.rs', SOURCE));
 });
+
+const LIMIT_FIELD = '\n[field.limit]\ntype = "number"\nlabel = "Limit"\nconfig_key = "limit"\ndefault = 5\n';
+const limitConfig = body => `use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct Limits {
+    pub limit: u32,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self { limit: 5 }
+    }
+}
+
+${body}
+`;
+
+function limitRepo(body, caller = '', extra = {}) {
+    return fixture({ 'plugins/demo/src/config/mod.rs': limitConfig(body), 'plugins/demo/src/run.rs': caller, ...extra });
+}
+
+const limitVerdict = repo => write(repo, 'plugins/demo/qol-config.toml', `${CONFIG}${LIMIT_FIELD}`);
+
+test('setting-use: a setting that code outside the config module reads passes', () => {
+    allowed(limitVerdict(limitRepo('', 'fn run(limits: &Limits) { keep(limits.limit); }')));
+    allowed(limitVerdict(limitRepo('', 'fn run(limits: Limits) { let Limits { limit } = limits; keep(limit); }')));
+});
+
+test('setting-use: a setting only filled in, or read only by config code, is denied', () => {
+    const filled = denial(limitVerdict(limitRepo('', 'fn run() -> Limits { Limits { limit: 9 } }')));
+    assert.match(filled, /Setting does nothing outside its settings page: \[field\.limit\] stores "limit", which is never read, only filled in/);
+    for (const body of ['impl Limits { pub fn cap(&self) -> u32 { self.limit } }', 'impl Limits { pub fn validate(&self) -> bool { self.limit > 0 } }']) {
+        const caller = body.includes('validate') ? 'fn run(limits: &Limits) { limits.validate(); }' : '';
+        assert.match(denial(limitVerdict(limitRepo(body, caller))), /is read only by the config code itself, and nothing outside it calls what reads it/);
+    }
+});
+
+test('setting-use: a read inside the config module counts through the function other code calls', () => {
+    allowed(limitVerdict(limitRepo('impl Limits { pub fn caps(&self) -> [u32; 1] { [self.limit] } }', 'fn run(limits: &Limits) { keep(limits.caps()); }')));
+    allowed(limitVerdict(limitRepo('impl Limits { fn cap(&self) -> u32 { self.limit }\n pub fn policy(&self) -> u32 { self.cap() } }', 'fn run(limits: &Limits) { keep(limits.policy()); }')));
+    allowed(limitVerdict(limitRepo('pub fn cap(limits: &Limits) -> u32 { limits.limit }', 'use crate::config::cap;\nfn run(limits: &Limits) { keep(cap(limits)); }')));
+    allowed(limitVerdict(limitRepo('impl From<Limits> for Policy { fn from(limits: Limits) -> Self { Self::new(limits.limit) } }', 'fn run(limits: Limits) { let policy: Policy = limits.into(); }')));
+});
+
+test('setting-use: a setting kept in a map needs its key named outside the config module', () => {
+    const map = caller => fixture({ 'plugins/demo/src/config.rs': 'use serde::Deserialize;\n#[derive(Deserialize)]\npub struct Keys {\n    pub keys: std::collections::BTreeMap<String, String>,\n}\n', 'plugins/demo/src/run.rs': caller });
+    const field = `${CONFIG}\n[field.close]\ntype = "string"\nlabel = "Close"\nconfig_key = "keys.close"\n`;
+    allowed(write(map('fn run() { bind("close"); }'), 'plugins/demo/qol-config.toml', field));
+    assert.match(denial(write(map(''), 'plugins/demo/qol-config.toml', field)), /is named only by the config code itself/);
+});
+
+const TRAY_PAGE = 'apps/tray/src/features/plugin_store/server/settings/core_config.rs';
+const TRAY_CONFIG = 'apps/tray/src/settings_surface/core-config.toml';
+const TRAY_FIELDS = '[field.hold]\ntype = "boolean"\nlabel = "Hold"\n\n[field.stay]\ntype = "number"\nlabel = "Stay"\n';
+const TRAY_FILES = {
+    [TRAY_PAGE]: `fn current_config() -> CoreConfig {
+    let stay = crate::features::looks::stay();
+    CoreConfig { hold: crate::features::hold::enabled().unwrap_or(true), stay }
+}
+`,
+    [TRAY_CONFIG]: TRAY_FIELDS,
+    'apps/tray/src/features/hold.rs': 'pub fn enabled() -> Option<bool> { read() }\npub fn set(on: bool) { if enabled() == Some(on) { return; } }\n',
+    'apps/tray/src/features/looks/mod.rs': `struct Looks { stay: f64, other: f64 }
+fn settings() -> Looks { from_stored(&load()) }
+fn from_stored(stored: &Map) -> Looks { Looks { stay: number(stored, STAY_KEY), other: number(stored, OTHER_KEY) } }
+pub fn stay() -> f64 { settings().stay }
+`,
+    'apps/tray/src/app.rs': 'fn start() { if crate::features::hold::enabled() == Some(true) { apply(); } }\n',
+    'libs/toast/src/lib.rs': 'pub fn stay() -> f64 { read(names::STAY_KEY) }\n',
+};
+
+test('setting-use: a tray setting used through its function or its stored key passes', () => {
+    allowed(write(fixture({ ...TRAY_FILES, [TRAY_CONFIG]: null }), TRAY_CONFIG, TRAY_FIELDS));
+    allowed(write(fixture({ ...TRAY_FILES, [TRAY_CONFIG]: null, 'apps/tray/src/app.rs': 'use crate::features::hold::enabled;\nfn start() { enabled(); }\n' }), TRAY_CONFIG, TRAY_FIELDS));
+});
+
+test('setting-use: a tray setting only the settings page reads is denied', () => {
+    for (const app of ['', 'fn start() { crate::features::hold::set(true); }\n', 'fn start() { other::enabled(); }\n', 'fn enabled() {}\nfn start() { enabled(); }\n', '#[cfg(test)]\nmod tests { fn t() { crate::features::hold::enabled(); } }\n']) {
+        const reason = denial(write(fixture({ ...TRAY_FILES, [TRAY_CONFIG]: null, 'apps/tray/src/app.rs': app }), TRAY_CONFIG, TRAY_FIELDS));
+        assert.match(reason, /\[field\.hold\] stores a setting that is read through hold::enabled, which only the settings page calls/);
+        assert.doesNotMatch(reason, /field\.stay/);
+    }
+    const other = fixture({ ...TRAY_FILES, [TRAY_CONFIG]: null, 'libs/toast/src/lib.rs': 'pub fn other() -> f64 { read(names::OTHER_KEY) }\n' });
+    assert.match(denial(write(other, TRAY_CONFIG, TRAY_FIELDS)), /\[field\.stay\] stores a setting that is read through looks::stay/);
+});
+
+test('setting-use: a tray setting the page never fills, or fills by hand, is denied', () => {
+    const repo = fixture(TRAY_FILES);
+    assert.match(denial(write(repo, TRAY_CONFIG, `${TRAY_FIELDS}\n[field.extra]\ntype = "boolean"\nlabel = "Extra"\n`)), /\[field\.extra\] stores a setting that no struct in .* fills/);
+    assert.match(denial(edit(repo, TRAY_PAGE, 'crate::features::hold::enabled().unwrap_or(true)', 'true')), /CoreConfig fills without calling a function that reads it/);
+    allowed(write(repo, TRAY_CONFIG, `${TRAY_FIELDS}\n[field.now]\ntype = "status"\nlabel = "Now"\n`));
+});
+
+test('setting-use: an edit that drops the last use of a tray setting is denied, others pass', () => {
+    const repo = fixture(TRAY_FILES, { commit: true });
+    assert.match(denial(edit(repo, 'apps/tray/src/app.rs', 'crate::features::hold::enabled() == Some(true)', 'true')), /\[field\.hold\]/);
+    assert.match(denial(edit(repo, 'libs/toast/src/lib.rs', 'names::STAY_KEY', '"stay"')), /\[field\.stay\]/);
+    allowed(edit(repo, 'apps/tray/src/app.rs', 'apply();', 'apply(); more();'));
+});
