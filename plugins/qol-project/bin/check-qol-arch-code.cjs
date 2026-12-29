@@ -56,6 +56,7 @@ const events = require('./qol-event-guard.cjs');
 const enumMatches = require('./qol-enum-match-guard.cjs');
 const quotes = require('./qol-quote-guard.cjs');
 const heals = require('./qol-heal-guard.cjs');
+const hostChanges = require('./qol-host-change-guard.cjs');
 const motion = require('./qol-motion-guard.cjs');
 const framePeriods = require('./qol-frame-period-guard.cjs');
 const polls = require('./qol-poll-guard.cjs');
@@ -1636,6 +1637,16 @@ const ADDED_CODE_GUARDS = [
 heal::conformance(..) against it, and it starts from an event: no sleep, no
 timer, no retry loop of its own.`,
         reference: 'Enforcement: heal guard',
+    },
+    {
+        guard: hostChanges,
+        title: 'host change violation',
+        lead: 'This edit leaves a lasting change to the PC that no setting keeps:',
+        fix: `A change qol makes as root and that stays belongs to a setting. An impl Heal
+compares the PC with that setting and runs for Trigger::Startup and
+Trigger::SettingsChanged, so a restart, a new PC and a profile sync all end in
+what the user chose. A test of the same file runs it for both triggers.`,
+        reference: 'Enforcement: host change guard',
     },
     {
         guard: motion,

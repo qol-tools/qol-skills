@@ -1003,6 +1003,21 @@ The guard judges the whole file, not only what an edit adds: any edit that leave
 
 Residual: a trigger list built at run time or kept in another file, a hand-made warning that never names a heal (the GPU driver mismatch notice in the tray and the Secure Input and Karabiner notices in keyremap still keep their own flags), a heal named otherwise (`fix_`, `restore_`, `reconcile_`), a heal in a closure, a conformance call in a sibling test file (`tests.rs`, `tests/`) of the implementing file, a delay called through a re-exported wrapper and a generated impl pass. A `fn repair_*` that repairs qol's own data or a pure string is not a host fix and matches the text all the same.
 
+### Enforcement: host change guard
+
+A change qol makes to the PC as root and that stays (an apt pin, a udev rule, a driver option) belongs to a setting. The setting lives in the profile, and a heal makes the PC match it when the tray starts and when a setting or the synced profile changes. A command or a button that writes the file once is not enough: a new PC, a reset and a synced profile then show a choice the PC does not follow.
+
+`bin/check-qol-arch-code.cjs` enforces this through `bin/qol-host-change-guard.cjs`, over the whole file, also in `qac lint --base`. That code acts on every stored setting is another rule, "Settings do something" in `qol-tray:qol-tray-core`. This guard denies:
+
+- a string in production Rust that names a system config place in a crate that runs commands as root (`run_privileged`, `spawn_privileged`, `run_pkexec`, `run_elevated`, `run_root`, `run_script`), while no heal follows it. Places are the config folders under `/etc` (`apt`, `modprobe.d`, `udev`, `systemd`, `sysctl.d`, `polkit-1`, `mintupdate` and the like). `/Library/LaunchDaemons`, `/Library/LaunchAgents`, `/Library/PrivilegedHelperTools` and a `netsh advfirewall firewall add` or `set rule` count in any crate. A heal follows the place when it lists `Trigger::Startup` and `Trigger::SettingsChanged` and names the module that holds the place; it sits in the same crate, or in any app or plugin when the place is in a library.
+- an `impl Heal for X` that lists `Trigger::SettingsChanged` and does not list `Trigger::Startup`, reads no setting (`profile::`, `config::`, `settings::` or `config.`), has no test in the same file that names each of the two triggers, or is never run for one of them by a call such as `driver_hold::spawn_follow(Trigger::Startup)` in another file of the crate.
+
+`BY_HAND` in the guard lists the files that changed the PC on a button or a command before this rule, each with what the user presses. They pass because nothing puts them back yet. Take a file off the list when its change gets a setting, and never add one.
+
+Incident (2026-12-29): the NVIDIA driver pin was applied by a terminal command only. The user counted on it, an update installed a driver the running kernel did not match, and qol-shot was drawn by the CPU until a restart. Fixed by qol-tools/qol#773.
+
+Residual: a change made without root (gsettings, a file in the home folder), a path built from parts, a root command under another name, a place that is only read (it matches all the same when the crate runs commands as root), and whether the heal does the right thing, which its tests must show.
+
 ### Enforcement: timer loop guard
 
 A loop that waits a fixed 16 ms and then notifies redraws on its own clock. On a display that does not run at 60 Hz it wastes frames or drops them, and on X11 it never lines up with the compositor. Motion asks for the next frame instead.
