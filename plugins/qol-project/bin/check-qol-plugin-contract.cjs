@@ -13,6 +13,7 @@ const toml = require('./toml-lite.cjs');
 const rust = require('./rust-serde.cjs');
 const { namesWhatIsMissing } = require('./empty-list.cjs');
 const settingUse = require('./setting-use.cjs');
+const { sentenceCase } = require('./name-case.cjs');
 
 const INSPECTED_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 const CONTRACT_TYPES = {
@@ -52,6 +53,7 @@ const APPLY_STEP = [
     /\b(?:until|unless|once|before|after)\s+you\s+apply\b/i,
     /\bapply\s+button\b/i,
 ];
+const KEYMAP = 'plugins/keyremap';
 const MAX_LISTED = 12;
 const CACHE_SLACK = 4;
 
@@ -84,6 +86,8 @@ const RULES = {
     numberSlider: ['Bounded number is not a slider', 'add variant = "slider", so the number drags, types and steps like every other bounded number in settings'],
     retiredSlider: ['Slider variant is retired', 'use variant = "slider", the one slider; a live level is a flavor of it, given by level_query and level_value_from on the same field'],
     platformScope: ['Setting is read on one OS only', 'add platforms = [...] naming the OSes whose code reads it, or read it on the others'],
+    nameCase: ['Name is not in sentence case', 'capitalise the first word and proper names only: "Turn main light on", "Pair Bluetooth device"'],
+    loneAction: ['Hotkey list offers an action a key cannot run', 'add hotkey = false to the action: a key press carries no input, so only a page or a program that sends the input can run it'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
     unhandled: ['Runtime entry is never handled', "handle the id in the plugin's dispatch before declaring it, or delete it from qol-runtime.toml"],
 };
@@ -247,6 +251,7 @@ function invalidates(file, key) {
     if (own) return file === own[1];
     if (key === 'schema' || key === 'storage') return SCHEMA_DIRS.some(dir => file.startsWith(`${dir}/`));
     if (key === 'marks') return file.startsWith(`${MARK_DIR}/`);
+    if (key === 'pluginNames') return /^plugins\/[^/]+\/plugin\.toml$/.test(file);
     if (key === 'workspace') return file === 'Cargo.toml';
     if (key.startsWith('plugin:')) return file.startsWith(`${key.slice(7)}/`) || file.startsWith('libs/') || file === 'Cargo.toml';
     return true;
@@ -807,6 +812,51 @@ function filled(value) {
     return typeof value === 'string' && value.trim() !== '';
 }
 
+function pluginNames(repo) {
+    return repo.memo('pluginNames', () => pluginDirs(repo).map(dir => parseToml(repo.read(`${dir}/plugin.toml`))?.plugin?.name).filter(filled));
+}
+
+function nameFinding(repo, doc, table, key, subject) {
+    const name = table[key];
+    if (typeof name !== 'string') return [];
+    const wanted = sentenceCase(name, pluginNames(repo));
+    if (wanted === name) return [];
+    return [finding(doc.file, toml.keyLine(doc.lines, table, key), 'nameCase', subject, `${subject} is named "${name}" instead of "${wanted}"`)];
+}
+
+function nameFindings(repo, doc) {
+    const { action, shortcuts } = doc.value;
+    const actions = Object.entries(isTable(action) ? action : {}).filter(([, entry]) => isTable(entry));
+    const entries = (Array.isArray(shortcuts) ? shortcuts : []).filter(isTable);
+    return [
+        ...actions.flatMap(([id, entry]) => nameFinding(repo, doc, entry, 'label', `[action.${id}]`)),
+        ...entries.flatMap(entry => nameFinding(repo, doc, entry, 'name', `[[shortcuts]] ${entry.id}`)),
+    ];
+}
+
+function inputSenders(value) {
+    if (Array.isArray(value)) return value.flatMap(inputSenders);
+    if (!isTable(value)) return [];
+    const own = typeof value.action === 'string' && isTable(value.input) ? [value.action] : [];
+    return [...own, ...Object.values(value).flatMap(inputSenders)];
+}
+
+function loneActionFindings(docs) {
+    const doc = docs['plugin.toml'];
+    const actions = isTable(doc.value.action) ? doc.value.action : {};
+    const declared = docs['qol-runtime.toml']?.value?.action;
+    const sent = new Set(inputSenders(docs['qol-config.toml']?.value));
+    const out = [];
+    for (const [id, action] of Object.entries(actions)) {
+        if (!isTable(action) || action.hotkey === false) continue;
+        const takes = isTable(declared) && isTable(declared[id]?.input) ? Object.keys(declared[id].input) : [];
+        if (!takes.length && !sent.has(id)) continue;
+        const source = takes.length ? `qol-runtime.toml says it takes ${takes.join(', ')}` : 'a qol-config.toml row sends it input';
+        out.push(finding(doc.file, toml.keyLine(doc.lines, actions, id), 'loneAction', id, `[action.${id}] can be picked for a hotkey, but ${source}`));
+    }
+    return out;
+}
+
 function headerFindings(doc, fields, sections) {
     const out = [];
     const config = doc.value;
@@ -896,7 +946,10 @@ function computeFindings(repo, dir) {
         }
     }
     for (const [name, doc] of Object.entries(docs)) findings.push(...schemaFindings(repo, doc, CONTRACT_TYPES[name]));
-    if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) findings.push(...manifestFindings(repo, dir, docs));
+    if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) {
+        findings.push(...manifestFindings(repo, dir, docs), ...loneActionFindings(docs));
+        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']));
+    }
     if (docs['qol-config.toml']) findings.push(...configFindings(repo, dir, docs));
     if (docs['qol-runtime.toml']) findings.push(...runtimeFindings(repo, dir, docs['qol-runtime.toml']));
     return findings;

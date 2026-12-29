@@ -67,6 +67,8 @@ pub struct ActionDecl {
     pub args: Option<Vec<String>>,
     #[serde(default)]
     pub config_key: Option<String>,
+    #[serde(default)]
+    pub hotkey: Option<bool>,
 }
 
 #[derive(Deserialize, Default, Clone, Copy, PartialEq)]
@@ -237,6 +239,8 @@ pub struct RuntimeSpec {
 #[derive(Deserialize)]
 pub struct ActionSpec {
     pub description: String,
+    #[serde(default)]
+    pub input: Option<IndexMap<String, String>>,
 }
 
 #[derive(Deserialize)]
@@ -272,7 +276,7 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
     let _ = (&manifest.capabilities.gpui, &manifest.capabilities.doctor, manifest.capabilities.extras.get("peer_trust"));
     let _ = (&manifest.menu.label, &manifest.menu.items, &manifest.config.scope, &manifest.dependencies.binaries);
     for action in manifest.actions.values() {
-        let _ = (&action.label, &action.kind, &action.args, &action.config_key);
+        let _ = (&action.label, &action.kind, &action.args, &action.config_key, &action.hotkey);
     }
     for item in &manifest.menu.items {
         match item {
@@ -297,6 +301,9 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
         let _ = (&section.label, &section.description, &section.actions, &section.platforms);
     }
     let _ = (&runtime.schema_version, &runtime.actions, &runtime.queries);
+    for action in runtime.actions.values() {
+        let _ = (&action.description, &action.input);
+    }
     for query in runtime.queries.values() {
         let _ = (&query.description, &query.poll_interval_ms);
     }
@@ -682,6 +689,48 @@ const ADAPTER_FIELD = '\n[field.adapter]\ntype = "string"\nlabel = "Adapter"\nco
 function adapterRepo(file, extra = {}) {
     return fixture({ [`plugins/demo/src/${file}`]: ADAPTER, ...extra });
 }
+
+test('an action or shortcut named in title case is denied with its sentence case name', () => {
+    const repo = fixture();
+    const named = name => MANIFEST.replace('label = "Run"', `label = "${name}"`);
+    const reason = denial(write(repo, 'plugins/demo/plugin.toml', named('Turn Main Light On')));
+    assert.match(reason, /Name is not in sentence case: \[action\.run\] is named "Turn Main Light On" instead of "Turn main light on"/);
+    denial(write(repo, 'plugins/demo/plugin.toml', named('turn on')));
+    allowed(write(repo, 'plugins/demo/plugin.toml', named('Turn main light on')));
+    const shortcut = name => `${MANIFEST}\n[[shortcuts]]\nid = "run"\nname = "${name}"\naction = "run"\n`;
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', shortcut('Lock Screen'))), /\[\[shortcuts\]\] run is named "Lock Screen" instead of "Lock screen"/);
+    allowed(write(repo, 'plugins/demo/plugin.toml', shortcut('Lock screen')));
+});
+
+test('plugin names keep their capitals in an action name', () => {
+    const repo = fixture({ 'plugins/other/plugin.toml': MANIFEST.replace('name = "Demo"', 'name = "Alt Tab"') });
+    const named = name => MANIFEST.replace('label = "Run"', `label = "${name}"`);
+    for (const name of ['Alt Tab', 'Alt Tab (previous)', 'Open Alt Tab', 'Open Demo', 'Open Demo settings']) allowed(write(repo, 'plugins/demo/plugin.toml', named(name)));
+    for (const name of ['Alt Tab (Previous)', 'Restart Demo', 'Open Demo Settings']) denial(write(repo, 'plugins/demo/plugin.toml', named(name)));
+});
+
+test('key remapping keeps its own names', () => {
+    const repo = fixture();
+    assert.doesNotMatch(write(repo, 'plugins/keyremap/plugin.toml', MANIFEST.replace('label = "Run"', 'label = "Reload Config"')), /sentence case/);
+});
+
+test('an action that takes input is denied until it leaves the hotkey list', () => {
+    const repo = fixture({ 'plugins/demo/qol-runtime.toml': `${RUNTIME}\n[action.run]\ndescription = "Run one light"\ninput = { light = "string" }\n` });
+    const reason = denial(write(fixture(), 'plugins/demo/qol-runtime.toml', `${RUNTIME}\n[action.run]\ndescription = "Run one light"\ninput = { light = "string" }\n`));
+    assert.match(reason, /Hotkey list offers an action a key cannot run: \[action\.run\] can be picked for a hotkey, but qol-runtime\.toml says it takes light/);
+    assert.match(reason, /add hotkey = false to the action/);
+    allowed(write(repo, 'plugins/demo/plugin.toml', MANIFEST.replace('args = ["run"]', 'args = ["run"]\nhotkey = false')));
+    allowed(write(fixture(), 'plugins/demo/qol-runtime.toml', `${RUNTIME}\n[action.run]\ndescription = "Run"\n`));
+    allowed(write(fixture(), 'plugins/demo/qol-runtime.toml', `${RUNTIME}\n[action.run]\ndescription = "Run"\ninput = {}\n`));
+});
+
+test('an action a settings row sends input to is denied until it leaves the hotkey list', () => {
+    const slider = `${CONFIG}\n[field.lamps]\ntype = "status"\nlabel = "Lamps"\nquery = "status"\nhide_values = ["ok"]\nrow_slider = { action = "run", input = { id = "{id}" } }\n`;
+    const reason = denial(write(fixture(), 'plugins/demo/qol-config.toml', slider));
+    assert.match(reason, /\[action\.run\] can be picked for a hotkey, but a qol-config\.toml row sends it input/);
+    const quiet = fixture({ 'plugins/demo/plugin.toml': MANIFEST.replace('args = ["run"]', 'args = ["run"]\nhotkey = false') });
+    assert.doesNotMatch(write(quiet, 'plugins/demo/qol-config.toml', slider), /can be picked for a hotkey/);
+});
 
 test('a status field that never hides is denied, one that hides its normal states passes', () => {
     const repo = fixture();

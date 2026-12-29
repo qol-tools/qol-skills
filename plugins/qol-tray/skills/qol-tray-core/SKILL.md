@@ -84,7 +84,7 @@ schema_version = 1
 
 [field.pair_device]
 type = "action"
-label = "Pair Device"
+label = "Pair device"
 action = "pair_device"           # references [action.pair_device] in qol-runtime.toml
 
 [field.coordinator_status]
@@ -178,6 +178,17 @@ or rename changes the rule without touching the hook. It checks:
 - **Targets**: shortcuts name a run or settings action and have unique ids,
   `toggle-config` names a stored field, sections list declared actions, and
   `[config] scope` keys are top-level keys of stored fields.
+- **Names**: an action's `label` and a shortcut's `name` are in sentence case:
+  only the first word and proper names have a capital, so "Turn main light on"
+  and "Pair Bluetooth device". A plugin name of two words keeps its capitals
+  anywhere, one of a single word only right after "Open" ("Open Explorer", but
+  "Set primary display"). `NAMES_ANYWHERE` in `bin/name-case.cjs` holds the
+  other proper names. The keyremap plugin is exempt.
+- **Hotkey list**: an action that takes input has `hotkey = false`, because a key
+  press carries none. It takes input when `qol-runtime.toml` gives it an `input`
+  or a `qol-config.toml` row sends it one. Declare the `input` of every action
+  whose handler reads one: a handler that reads input neither file names is not
+  seen.
 - **Binaries**: the plugin's `Cargo.toml` builds `runtime.command`,
   `daemon.command` and every `dependencies.binaries` name.
 - **Icon**: `plugin.icon` is a `qol_theme` mark name.
