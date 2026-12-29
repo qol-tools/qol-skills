@@ -321,6 +321,19 @@ test('Code Mode PreToolUse: the deny shows a script that goes through', () => {
     assert.doesNotMatch(pre([READY]).hookSpecificOutput.permissionDecisionReason, /tools\.Bash/);
 });
 
+test('Code Mode PreToolUse: the script it shows works with a Windows plugin folder', () => {
+    const root = process.env.CLAUDE_PLUGIN_ROOT;
+    process.env.CLAUDE_PLUGIN_ROOT = 'D:\\a\\qol-workflow';
+    try {
+        const shown = shownScript(pre([READY], script('1'), fleet({ pulls: { 7: view(URL) } })).hookSpecificOutput.permissionDecisionReason);
+        assert.match(shown, /node D:\/a\/qol-workflow/);
+        assert.equal(pre([READY], script(shown)), null);
+    } finally {
+        if (root === undefined) delete process.env.CLAUDE_PLUGIN_ROOT;
+        else process.env.CLAUDE_PLUGIN_ROOT = root;
+    }
+});
+
 test('Code Mode: a park a script ran releases the session, and a failed one still counts as unparked at Stop', () => {
     const inner = `cd '/work/qol-monorepo' && ${PARK}`;
     const poll = { tool_name: 'Poll', tool_input: {} };

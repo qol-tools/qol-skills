@@ -243,7 +243,7 @@ function letsThrough(payload, subagent) {
 function scriptHint(payload, command, background) {
     if (!CODE_MODE_TOOLS.has(payload.tool_name || payload.tool)) return '';
     const flag = background ? ', run_in_background: true' : '';
-    return `; in Code Mode write a script that is only \`await tools.Bash({ command: '${command}'${flag} })\``;
+    return `; in Code Mode write a script that is only \`await tools.Bash({ command: '${command.replaceAll('\\', '/')}'${flag} })\``;
 }
 
 function denyUntilParked(hit, payload) {
