@@ -71,6 +71,8 @@ pub struct ActionDecl {
     pub hotkey: Option<bool>,
     #[serde(default)]
     pub switch: Option<SwitchDeclaration>,
+    #[serde(default)]
+    pub picture: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -208,6 +210,16 @@ pub struct FieldSpec {
     pub variant: Option<String>,
     #[serde(default)]
     pub hidden: Option<bool>,
+    #[serde(default)]
+    pub options: Option<Vec<String>>,
+    #[serde(default)]
+    pub option_labels: IndexMap<String, String>,
+    #[serde(default)]
+    pub option_pictures: IndexMap<String, String>,
+    #[serde(default)]
+    pub lookup_picture: Option<String>,
+    #[serde(default)]
+    pub lead: Option<IndexMap<String, String>>,
 }
 
 impl FieldSpec {
@@ -226,11 +238,13 @@ pub enum FieldKind {
     Action,
     Status,
     QrCode,
+    Select,
+    List,
 }
 
 impl FieldKind {
     pub fn has_stored_value(self) -> bool {
-        !matches!(self, Self::Action | Self::Status | Self::QrCode)
+        !matches!(self, Self::Action | Self::Status | Self::QrCode | Self::List)
     }
 }
 
@@ -294,7 +308,7 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
     let _ = (&manifest.capabilities.gpui, &manifest.capabilities.doctor, manifest.capabilities.extras.get("peer_trust"));
     let _ = (&manifest.menu.label, &manifest.menu.items, &manifest.config.scope, &manifest.dependencies.binaries);
     for action in manifest.actions.values() {
-        let _ = (&action.label, &action.kind, &action.args, &action.config_key, &action.hotkey);
+        let _ = (&action.label, &action.kind, &action.args, &action.config_key, &action.hotkey, &action.picture);
         if let Some(switch) = &action.switch {
             let _ = (&switch.on, &switch.off, &switch.query, &switch.value);
         }
@@ -316,7 +330,7 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
     }
     let _ = (&config.schema_version, &config.title, &config.description, &config.section);
     for field in config.field.values() {
-        let _ = (&field.kind, &field.label, &field.empty_message, &field.config_key, &field.default, &field.query, &field.active_query, &field.action, &field.active_action, &field.active_value_from, &field.section, &field.platforms, &field.label_map, &field.tone_map, &field.hide_values, &field.min, &field.max, &field.variant, &field.hidden);
+        let _ = (&field.kind, &field.label, &field.empty_message, &field.config_key, &field.default, &field.query, &field.active_query, &field.action, &field.active_action, &field.active_value_from, &field.section, &field.platforms, &field.label_map, &field.tone_map, &field.hide_values, &field.min, &field.max, &field.variant, &field.hidden, &field.options, &field.option_labels, &field.option_pictures, &field.lookup_picture, &field.lead);
     }
     for section in config.section.values() {
         let _ = (&section.label, &section.description, &section.actions, &section.platforms);
@@ -341,10 +355,12 @@ command = "qol-demo"
 
 [action.run]
 label = "Run"
+picture = "run"
 args = ["run"]
 
 [action.settings]
 label = "Settings"
+picture = "gear"
 kind = "settings"
 args = ["settings"]
 
@@ -541,7 +557,7 @@ test('an action whose token the plugin never mentions is denied', () => {
 
 test('an action token built from two literals counts as handled', () => {
     const repo = fixture({ 'plugins/demo/src/main.rs': SOURCE.replace('Some("status")', 'Some("status") | Some("touchpad") | Some("_on")') });
-    allowed(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.touchpad_on]\nlabel = "Touchpad on"\nargs = ["touchpad_on"]\n`));
+    allowed(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.touchpad_on]\nlabel = "Touchpad on"\npicture = "trackpad"\nargs = ["touchpad_on"]\n`));
 });
 
 test('an action with no daemon socket and no runtime command is denied', () => {
@@ -554,7 +570,7 @@ test('an action with no daemon socket and no runtime command is denied', () => {
 test('a daemon sharing the runtime binary receives the action id, not the args', () => {
     const repo = fixture();
     const daemon = '[daemon]\nenabled = true\ncommand = "qol-demo"\nsocket = "/tmp/qol-demo.sock"\n';
-    const reason = denial(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n${daemon}\n[action.flip]\nlabel = "Flip"\nargs = ["run"]\n`));
+    const reason = denial(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n${daemon}\n[action.flip]\nlabel = "Flip"\npicture = "sticky"\nargs = ["run"]\n`));
     assert.match(reason, /\[action\.flip\] reaches the plugin as "flip" through the daemon socket, but/);
 });
 
@@ -617,8 +633,8 @@ test('a config scope must name a stored key or a parent path of one', () => {
 
 test('a toggle-config action must name a stored field', () => {
     const repo = fixture();
-    allowed(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.flip]\nlabel = "Flip"\nkind = "toggle-config"\nconfig_key = "general.enabled"\n`));
-    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.flip]\nlabel = "Flip"\nkind = "toggle-config"\nconfig_key = "state"\n`)), /toggles config_key "state", which no stored qol-config\.toml field declares/);
+    allowed(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.flip]\nlabel = "Flip"\npicture = "sticky"\nkind = "toggle-config"\nconfig_key = "general.enabled"\n`));
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.flip]\nlabel = "Flip"\npicture = "sticky"\nkind = "toggle-config"\nconfig_key = "state"\n`)), /toggles config_key "state", which no stored qol-config\.toml field declares/);
 });
 
 test('a stored setting no plugin struct reads is denied, while unstored kinds pass', () => {
@@ -759,7 +775,7 @@ const STATE = 'query = "status", value = "lamp.lit"';
 const LAMP_SOURCE = { 'plugins/demo/src/lamp.rs': 'fn sides() -> [&\'static str; 2] { ["lamp_on", "lamp_off"] }\n' };
 
 function lamp({ sides = SIDES, label = 'Toggle lamp', flip = `${FLIP}, ${STATE}`, extra = '' } = {}) {
-    const toggle = flip === null ? '' : `[action.toggle_lamp]\nlabel = "${label}"\n${extra}switch = { ${flip} }\n\n`;
+    const toggle = flip === null ? '' : `[action.toggle_lamp]\nlabel = "${label}"\npicture = "light:toggle"\n${extra}switch = { ${flip} }\n\n`;
     return MANIFEST.replace('[action.settings]', `${sides}${toggle}[action.settings]`);
 }
 
@@ -818,6 +834,53 @@ test('a settings switch is denied until a key can flip the same state', () => {
 
 test('key remapping keeps its own switches', () => {
     assert.doesNotMatch(write(fixture(), 'plugins/keyremap/plugin.toml', lamp({ flip: null })), /Switch cannot be put on a key/);
+});
+
+function pictured(extra) {
+    return `${MANIFEST}\n[action.again]\nlabel = "Run again"\nargs = ["run"]\n${extra}`;
+}
+
+test('an action a key can run needs a picture of its own', () => {
+    const repo = fixture();
+    const denied = [
+        ['', /\[action\.again\] has no picture, so its tile shows letters/],
+        ['picture = ""\n', /has no picture/],
+        ['picture = "letters:RA"\n', /shows letters \("letters:RA"\)/],
+        ['picture = "numbered:2:letters:RA"\n', /shows letters/],
+        ['picture = "run"\n', /has the same picture as \[action\.run\] \("run"\)/],
+    ];
+    for (const [extra, expected] of denied) assert.match(denial(write(repo, 'plugins/demo/plugin.toml', pictured(extra))), expected);
+    for (const extra of ['picture = "sticky"\n', 'hotkey = false\n']) {
+        assert.doesNotMatch(write(repo, 'plugins/demo/plugin.toml', pictured(extra)), /Choice has no picture of its own/);
+    }
+    assert.doesNotMatch(write(repo, 'plugins/keyremap/plugin.toml', pictured('')), /Choice has no picture of its own/);
+});
+
+function chooser(lines, pictures = '') {
+    return `${CONFIG}\n[field.mode]\ntype = "select"\nlabel = "Mode"\n${lines}${pictures && `\n[field.mode.option_pictures]\n${pictures}`}`;
+}
+
+test('every fixed choice needs a picture of its own', () => {
+    const found = content => lintFrom(fixture(), 'plugins/demo/qol-config.toml', content).filter(message => /^Choice has no picture of its own/.test(message));
+    const pick = 'options = ["slow", "fast"]\n';
+    assert.equal(found(chooser(pick)).length, 2);
+    assert.match(found(chooser(pick, 'slow = "sticky"\n'))[0], /option "fast" has no picture/);
+    assert.match(found(chooser(pick, 'slow = "sticky"\nfast = "letters:F"\n'))[0], /option "fast" shows letters/);
+    assert.match(found(chooser(pick, 'slow = "sticky"\nfast = "sticky"\n'))[0], /option "fast" has the same picture as "slow"/);
+    assert.deepEqual(found(chooser(pick, 'slow = "sticky"\nfast = "level:5"\n')), []);
+});
+
+test('choices a query finds need a picture to fall back on', () => {
+    const found = content => lintFrom(fixture(), 'plugins/demo/qol-config.toml', content).filter(message => /^Looked-up choices have no picture/.test(message));
+    const asked = 'query = "status"\n';
+    assert.match(found(chooser(asked))[0], /\[field\.mode\] finds its choices with "status", but a choice that brings no picture has no lookup_picture to fall back on/);
+    assert.match(found(chooser(`${asked}lookup_picture = "letters:M"\n`))[0], /shows letters/);
+    assert.deepEqual(found(chooser(`${asked}lookup_picture = "mic"\n`)), []);
+    const list = lines => `${CONFIG}\n[field.near]\ntype = "list"\nlabel = "Near"\nquery = "status"\n${lines}`;
+    const lead = '\n[field.near.lead]\nlabel = "Search"\n';
+    assert.equal(found(list(lead)).length, 1);
+    assert.deepEqual(found(list(`lookup_picture = "mic"\n${lead}`)), []);
+    assert.deepEqual(found(list('')), []);
 });
 
 test('a status field that never hides is denied, one that hides its normal states passes', () => {
@@ -966,7 +1029,7 @@ test('a source edit that drops a handled token is denied', () => {
 });
 
 test('a changed file on disk is re-read rather than served from the cache', () => {
-    const manifest = `${MANIFEST}\n[action.export]\nlabel = "Export"\nargs = ["export"]\n`;
+    const manifest = `${MANIFEST}\n[action.export]\nlabel = "Export"\npicture = "copy-path"\nargs = ["export"]\n`;
     for (const commit of [false, true]) {
         const repo = fixture({}, { commit });
         assert.match(denial(write(repo, 'plugins/demo/plugin.toml', manifest)), /\[action\.export\] reaches the plugin as "export"/);

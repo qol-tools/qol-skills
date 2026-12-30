@@ -89,6 +89,8 @@ const RULES = {
     nameCase: ['Name is not in sentence case', 'capitalise the first word and proper names only: "Turn main light on", "Pair Bluetooth device"'],
     loneAction: ['Hotkey list offers an action a key cannot run', 'add hotkey = false to the action: a key press carries no input, so only a page or a program that sends the input can run it'],
     switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action labelled "Toggle <thing>" with switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch when the plugin has no toggle of its own: the tray then reads the state and runs the other side'],
+    ownPicture: ['Choice has no picture of its own', 'give it a picture that nothing else on the same card has, never letters: pick a name from libs/config/src/contract/pictures.rs, or draw a new one in libs/gpui/src/pictures/actions.rs'],
+    lookupPicture: ['Looked-up choices have no picture', 'add lookup_picture = "<picture>" to the field, the picture for every found choice that brings none of its own; the panel numbers choices that would look the same'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
     unhandled: ['Runtime entry is never handled', "handle the id in the plugin's dispatch before declaring it, or delete it from qol-runtime.toml"],
 };
@@ -914,6 +916,49 @@ function switchFindings(docs) {
     return out;
 }
 
+function pictureGap(taken, name, picture) {
+    if (!filled(picture)) return 'has no picture, so its tile shows letters';
+    if (/^(?:numbered:\d+:)?letters(?::|$)/.test(picture)) return `shows letters ("${picture}")`;
+    if (taken.has(picture)) return `has the same picture as ${taken.get(picture)} ("${picture}")`;
+    taken.set(picture, name);
+    return null;
+}
+
+function actionPictureFindings(doc) {
+    const actions = isTable(doc.value.action) ? doc.value.action : {};
+    const entries = tables(actions);
+    const sides = new Set(entries.filter(([, action]) => isTable(action.switch)).flatMap(([, action]) => [action.switch.on, action.switch.off]));
+    const taken = new Map();
+    const out = [];
+    for (const [id, action] of entries) {
+        if (action.hotkey === false || sides.has(id)) continue;
+        const gap = pictureGap(taken, `[action.${id}]`, action.picture);
+        if (gap) out.push(finding(doc.file, toml.keyLine(doc.lines, actions, id), 'ownPicture', id, `[action.${id}] ${gap}`));
+    }
+    return out;
+}
+
+function optionPictureFindings(doc, fields) {
+    const out = [];
+    for (const [id, field] of tables(fields)) {
+        const finds = field.type === 'list' && isTable(field.lead);
+        if (field.type !== 'select' && field.type !== 'string_array' && !finds) continue;
+        const listed = Array.isArray(field.options) ? field.options : [];
+        const named = filled(field.query) && isTable(field.option_labels) ? Object.keys(field.option_labels) : [];
+        const pictures = isTable(field.option_pictures) ? field.option_pictures : {};
+        const line = key => (key in pictures && toml.keyLine(doc.lines, pictures, key)) || toml.keyLine(doc.lines, fields, id);
+        const taken = new Map();
+        for (const option of new Set([...listed, ...named])) {
+            const gap = pictureGap(taken, `"${option}"`, pictures[option]);
+            if (gap) out.push(finding(doc.file, line(option), 'ownPicture', `${id}:${option}`, `[field.${id}] option "${option}" ${gap}`));
+        }
+        if (!filled(field.query)) continue;
+        const gap = pictureGap(new Map(), id, field.lookup_picture);
+        if (gap) out.push(finding(doc.file, toml.keyLine(doc.lines, fields, id), 'lookupPicture', id, `[field.${id}] finds its choices with "${field.query}", but a choice that brings no picture ${filled(field.lookup_picture) ? gap : 'has no lookup_picture to fall back on'}`));
+    }
+    return out;
+}
+
 function headerFindings(doc, fields, sections) {
     const out = [];
     const config = doc.value;
@@ -1005,9 +1050,10 @@ function computeFindings(repo, dir) {
     for (const [name, doc] of Object.entries(docs)) findings.push(...schemaFindings(repo, doc, CONTRACT_TYPES[name]));
     if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) {
         findings.push(...manifestFindings(repo, dir, docs), ...loneActionFindings(docs));
-        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...switchFindings(docs));
+        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...actionPictureFindings(docs['plugin.toml']));
     }
     if (docs['qol-config.toml']) findings.push(...configFindings(repo, dir, docs));
+    if (docs['qol-config.toml'] && dir !== KEYMAP) findings.push(...optionPictureFindings(docs['qol-config.toml'], docs['qol-config.toml'].value.field));
     if (docs['qol-runtime.toml']) findings.push(...runtimeFindings(repo, dir, docs['qol-runtime.toml']));
     return findings;
 }
@@ -1034,6 +1080,7 @@ function trayFindings(repo) {
                 const gap = settingUse.trayGap(repo, readable, stored, id);
                 if (gap) out.push(finding(file, toml.keyLine(doc.lines, fields, id), 'settingUse', id, `[field.${id}] stores a setting that ${gap}`));
             }
+            out.push(...optionPictureFindings({ file, ...doc }, fields));
         }
         return out;
     });
