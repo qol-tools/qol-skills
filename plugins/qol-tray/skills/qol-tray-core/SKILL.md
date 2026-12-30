@@ -189,6 +189,14 @@ or rename changes the rule without touching the hook. It checks:
   or a `qol-config.toml` row sends it one. Declare the `input` of every action
   whose handler reads one: a handler that reads input neither file names is not
   seen.
+- **Switches**: whatever is on or off gets one action labelled "Toggle <thing>"
+  with `switch = { on = "<action>", off = "<action>" }`, and both sides stay
+  actions a key can run. The hotkey list folds the three into one card with a
+  Switch row: Toggle, On or Off. A plugin with a toggle of its own lists only the
+  two sides. Without one, `query` and `value` name where the state is read, the
+  same as `active_query` and `active_value_from` of the settings switch: the
+  tray reads it and runs the other side, so the plugin never sees the toggle's
+  id. A settings switch needs such an action too. The keyremap plugin is exempt.
 - **Binaries**: the plugin's `Cargo.toml` builds `runtime.command`,
   `daemon.command` and every `dependencies.binaries` name.
 - **Icon**: `plugin.icon` is a `qol_theme` mark name.

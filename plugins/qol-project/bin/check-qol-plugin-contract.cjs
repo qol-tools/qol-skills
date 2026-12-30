@@ -88,6 +88,7 @@ const RULES = {
     platformScope: ['Setting is read on one OS only', 'add platforms = [...] naming the OSes whose code reads it, or read it on the others'],
     nameCase: ['Name is not in sentence case', 'capitalise the first word and proper names only: "Turn main light on", "Pair Bluetooth device"'],
     loneAction: ['Hotkey list offers an action a key cannot run', 'add hotkey = false to the action: a key press carries no input, so only a page or a program that sends the input can run it'],
+    switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action labelled "Toggle <thing>" with switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch when the plugin has no toggle of its own: the tray then reads the state and runs the other side'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
     unhandled: ['Runtime entry is never handled', "handle the id in the plugin's dispatch before declaring it, or delete it from qol-runtime.toml"],
 };
@@ -563,6 +564,7 @@ function manifestFindings(repo, dir, docs) {
             out.push(finding(doc.file, actionLine(id), 'toggle', id, `[action.${id}] toggles config_key ${JSON.stringify(action.config_key ?? null)}, which no stored qol-config.toml field declares`));
         }
         if (!EXECUTABLE_KINDS.has(kind) || (kind === 'settings' && hasConfig)) continue;
+        if (isTable(action.switch) && action.switch.query !== undefined) continue;
         const routes = routesFor(id, action, manifest, socket);
         if (routes.length === 0) {
             out.push(finding(doc.file, actionLine(id), 'target', id, `[action.${id}] has no enabled [daemon] socket and no [runtime] command, so the tray cannot run it`));
@@ -857,6 +859,61 @@ function loneActionFindings(docs) {
     return out;
 }
 
+const SWITCH_PAIRS = [[/^Turn (.+) on$/i, x => `turn ${x} off`], [/^Enable (.+)$/i, x => `disable ${x}`], [/^Mute (.+)$/i, x => `unmute ${x}`]];
+
+function tables(value) {
+    return Object.entries(isTable(value) ? value : {}).filter(([, entry]) => isTable(entry));
+}
+
+function onKeys(action) {
+    return isTable(action) && (action.kind ?? 'run') === 'run' && action.hotkey !== false;
+}
+
+function switchGap(actions, action) {
+    const { on, off, query, value } = action.switch;
+    const missing = [on, off].find(id => !onKeys(actions[id]));
+    if (missing !== undefined || on === undefined || off === undefined) return `names "${missing}", which is not an action a key can run`;
+    if (on === off) return `runs "${on}" for both On and Off`;
+    if ((query === undefined) !== (value === undefined)) return 'names a query without its value, or a value without its query';
+    if (!/^Toggle \S/.test(action.label ?? '')) return `is labelled "${action.label}" instead of "Toggle <thing>"`;
+    return null;
+}
+
+function settingSwitchGap(switches, field) {
+    const { action: on, active_action: off, active_query: query, active_value_from: value } = field;
+    if (on === off) return `runs "${on}" both ways, so no action turns it on or off for sure`;
+    const match = switches.find(([, entry]) => entry.switch.on === on && entry.switch.off === off);
+    if (!match) return `switches between "${on}" and "${off}", and no action in plugin.toml puts it on a key`;
+    const [id, { switch: declared }] = match;
+    if (declared.query === undefined || (declared.query === query && declared.value === value)) return null;
+    return `reads ${query}.${value}, but [action.${id}] reads ${declared.query}.${declared.value}`;
+}
+
+function switchFindings(docs) {
+    const doc = docs['plugin.toml'];
+    const actions = isTable(doc.value.action) ? doc.value.action : {};
+    const entries = tables(actions);
+    const switches = entries.filter(([, action]) => isTable(action.switch));
+    const covered = new Set(switches.flatMap(([, action]) => [action.switch.on, action.switch.off]));
+    const report = (id, message) => finding(doc.file, toml.keyLine(doc.lines, actions, id), 'switchKey', id, `[action.${id}] ${message}`);
+    const offered = entries.filter(([id, action]) => onKeys(action) && !isTable(action.switch) && !covered.has(id) && typeof action.label === 'string');
+    const labels = new Set(offered.map(([, action]) => action.label.toLowerCase()));
+    const out = switches.map(([id, action]) => [id, switchGap(actions, action)]).filter(([, gap]) => gap).map(([id, gap]) => report(id, gap));
+    for (const [id, { label }] of offered) {
+        if (/^Toggle\b/i.test(label)) out.push(report(id, `is "${label}" without a switch, so the hotkey list cannot offer On and Off with it`));
+        const pair = SWITCH_PAIRS.map(([on, off]) => [on.exec(label), off]).find(([match]) => match);
+        if (pair && labels.has(pair[1](pair[0][1].toLowerCase()))) out.push(report(id, `is "${label}" with an off action beside it and no Toggle`));
+    }
+    const config = docs['qol-config.toml'];
+    const fields = isTable(config?.value?.field) ? config.value.field : {};
+    for (const [id, field] of tables(fields)) {
+        if (![field.action, field.active_action, field.active_query, field.active_value_from].every(filled)) continue;
+        const gap = settingSwitchGap(switches, field);
+        if (gap) out.push(finding(config.file, toml.keyLine(config.lines, fields, id), 'switchKey', id, `[field.${id}] ${gap}`));
+    }
+    return out;
+}
+
 function headerFindings(doc, fields, sections) {
     const out = [];
     const config = doc.value;
@@ -948,7 +1005,7 @@ function computeFindings(repo, dir) {
     for (const [name, doc] of Object.entries(docs)) findings.push(...schemaFindings(repo, doc, CONTRACT_TYPES[name]));
     if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) {
         findings.push(...manifestFindings(repo, dir, docs), ...loneActionFindings(docs));
-        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']));
+        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...switchFindings(docs));
     }
     if (docs['qol-config.toml']) findings.push(...configFindings(repo, dir, docs));
     if (docs['qol-runtime.toml']) findings.push(...runtimeFindings(repo, dir, docs['qol-runtime.toml']));

@@ -69,6 +69,18 @@ pub struct ActionDecl {
     pub config_key: Option<String>,
     #[serde(default)]
     pub hotkey: Option<bool>,
+    #[serde(default)]
+    pub switch: Option<SwitchDeclaration>,
+}
+
+#[derive(Deserialize)]
+pub struct SwitchDeclaration {
+    pub on: String,
+    pub off: String,
+    #[serde(default)]
+    pub query: Option<String>,
+    #[serde(default)]
+    pub value: Option<String>,
 }
 
 #[derive(Deserialize, Default, Clone, Copy, PartialEq)]
@@ -172,6 +184,12 @@ pub struct FieldSpec {
     pub query: Option<String>,
     #[serde(default)]
     pub active_query: Option<String>,
+    #[serde(default)]
+    pub action: Option<String>,
+    #[serde(default)]
+    pub active_action: Option<String>,
+    #[serde(default)]
+    pub active_value_from: Option<String>,
     #[serde(default)]
     pub section: Option<String>,
     #[serde(default)]
@@ -277,6 +295,9 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
     let _ = (&manifest.menu.label, &manifest.menu.items, &manifest.config.scope, &manifest.dependencies.binaries);
     for action in manifest.actions.values() {
         let _ = (&action.label, &action.kind, &action.args, &action.config_key, &action.hotkey);
+        if let Some(switch) = &action.switch {
+            let _ = (&switch.on, &switch.off, &switch.query, &switch.value);
+        }
     }
     for item in &manifest.menu.items {
         match item {
@@ -295,7 +316,7 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
     }
     let _ = (&config.schema_version, &config.title, &config.description, &config.section);
     for field in config.field.values() {
-        let _ = (&field.kind, &field.label, &field.empty_message, &field.config_key, &field.default, &field.query, &field.active_query, &field.section, &field.platforms, &field.label_map, &field.tone_map, &field.hide_values, &field.min, &field.max, &field.variant, &field.hidden);
+        let _ = (&field.kind, &field.label, &field.empty_message, &field.config_key, &field.default, &field.query, &field.active_query, &field.action, &field.active_action, &field.active_value_from, &field.section, &field.platforms, &field.label_map, &field.tone_map, &field.hide_values, &field.min, &field.max, &field.variant, &field.hidden);
     }
     for section in config.section.values() {
         let _ = (&section.label, &section.description, &section.actions, &section.platforms);
@@ -730,6 +751,73 @@ test('an action a settings row sends input to is denied until it leaves the hotk
     assert.match(reason, /\[action\.run\] can be picked for a hotkey, but a qol-config\.toml row sends it input/);
     const quiet = fixture({ 'plugins/demo/plugin.toml': MANIFEST.replace('args = ["run"]', 'args = ["run"]\nhotkey = false') });
     assert.doesNotMatch(write(quiet, 'plugins/demo/qol-config.toml', slider), /can be picked for a hotkey/);
+});
+
+const SIDES = '[action.lamp_on]\nlabel = "Turn lamp on"\nargs = ["run"]\n\n[action.lamp_off]\nlabel = "Turn lamp off"\nargs = ["run"]\n\n';
+const FLIP = 'on = "lamp_on", off = "lamp_off"';
+const STATE = 'query = "status", value = "lamp.lit"';
+const LAMP_SOURCE = { 'plugins/demo/src/lamp.rs': 'fn sides() -> [&\'static str; 2] { ["lamp_on", "lamp_off"] }\n' };
+
+function lamp({ sides = SIDES, label = 'Toggle lamp', flip = `${FLIP}, ${STATE}`, extra = '' } = {}) {
+    const toggle = flip === null ? '' : `[action.toggle_lamp]\nlabel = "${label}"\n${extra}switch = { ${flip} }\n\n`;
+    return MANIFEST.replace('[action.settings]', `${sides}${toggle}[action.settings]`);
+}
+
+function lampSwitch(fields) {
+    const keys = { action: 'lamp_on', active_action: 'lamp_off', active_query: 'status', active_value_from: 'lamp.lit', ...fields };
+    const lines = Object.entries(keys).map(([key, value]) => `${key} = "${value}"\n`).join('');
+    return `${CONFIG}\n[field.lamp]\ntype = "action"\nlabel = "Lamp"\nvariant = "toggle"\n${lines}`;
+}
+
+test('an on and off pair is denied until one Toggle action joins it', () => {
+    const repo = fixture(LAMP_SOURCE);
+    const reason = denial(write(repo, 'plugins/demo/plugin.toml', lamp({ flip: null })));
+    assert.match(reason, /Switch cannot be put on a key as Toggle, On and Off: \[action\.lamp_on\] is "Turn lamp on" with an off action beside it and no Toggle/);
+    allowed(write(repo, 'plugins/demo/plugin.toml', lamp()));
+    for (const [on, off] of [['Enable lamp', 'Disable lamp'], ['Mute lamp', 'Unmute lamp']]) {
+        const sides = SIDES.replace('Turn lamp on', on).replace('Turn lamp off', off);
+        denial(write(repo, 'plugins/demo/plugin.toml', lamp({ sides, flip: null })));
+        allowed(write(repo, 'plugins/demo/plugin.toml', lamp({ sides })));
+    }
+    allowed(write(repo, 'plugins/demo/plugin.toml', lamp({ sides: SIDES.replaceAll('args = ["run"]', 'args = ["run"]\nhotkey = false'), flip: null })));
+});
+
+test('a Toggle action without a switch is denied', () => {
+    const named = MANIFEST.replace('label = "Run"', 'label = "Toggle lamp"');
+    assert.match(denial(write(fixture(), 'plugins/demo/plugin.toml', named)), /\[action\.run\] is "Toggle lamp" without a switch/);
+});
+
+test('a switch names two key actions, both parts of its state, and a Toggle label', () => {
+    const repo = fixture(LAMP_SOURCE);
+    const cases = [
+        [{ sides: SIDES.replace('args = ["run"]', 'args = ["run"]\nhotkey = false') }, /names "lamp_on", which is not an action a key can run/],
+        [{ flip: `on = "lamp_on", off = "lamp_out", ${STATE}` }, /names "lamp_out"/],
+        [{ flip: `on = "lamp_on", off = "lamp_on", ${STATE}` }, /runs "lamp_on" for both On and Off/],
+        [{ flip: `${FLIP}, query = "status"` }, /names a query without its value/],
+        [{ label: 'Flip lamp' }, /is labelled "Flip lamp" instead of "Toggle <thing>"/],
+    ];
+    for (const [parts, expected] of cases) assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp(parts))), expected);
+});
+
+test('a switch without a query still has to reach the plugin', () => {
+    const repo = fixture(LAMP_SOURCE);
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp({ flip: FLIP }))), /Action is never dispatched/);
+    allowed(write(repo, 'plugins/demo/plugin.toml', lamp({ flip: FLIP, extra: 'args = ["run"]\n' })));
+});
+
+test('a settings switch is denied until a key can flip the same state', () => {
+    const bare = fixture({ ...LAMP_SOURCE, 'plugins/demo/plugin.toml': lamp({ sides: SIDES.replaceAll('args = ["run"]', 'args = ["run"]\nhotkey = false'), flip: null }) });
+    assert.match(denial(write(bare, 'plugins/demo/qol-config.toml', lampSwitch())), /\[field\.lamp\] switches between "lamp_on" and "lamp_off", and no action in plugin\.toml puts it on a key/);
+    const repo = fixture({ ...LAMP_SOURCE, 'plugins/demo/plugin.toml': lamp() });
+    allowed(write(repo, 'plugins/demo/qol-config.toml', lampSwitch()));
+    assert.match(denial(write(repo, 'plugins/demo/qol-config.toml', lampSwitch({ active_value_from: 'lamp.power' }))), /reads status\.lamp\.power, but \[action\.toggle_lamp\] reads status\.lamp\.lit/);
+    assert.match(denial(write(repo, 'plugins/demo/qol-config.toml', lampSwitch({ active_action: 'lamp_on' }))), /runs "lamp_on" both ways/);
+    const own = fixture({ ...LAMP_SOURCE, 'plugins/demo/plugin.toml': lamp({ flip: FLIP, extra: 'args = ["run"]\n' }) });
+    allowed(write(own, 'plugins/demo/qol-config.toml', lampSwitch()));
+});
+
+test('key remapping keeps its own switches', () => {
+    assert.doesNotMatch(write(fixture(), 'plugins/keyremap/plugin.toml', lamp({ flip: null })), /Switch cannot be put on a key/);
 });
 
 test('a status field that never hides is denied, one that hides its normal states passes', () => {
