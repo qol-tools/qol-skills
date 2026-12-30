@@ -587,8 +587,14 @@ text.
 - A window puts `.title()` and `.detail()` in a notice, a pop-up goes through
   `send_failure(&failure)`, and a one-line place takes the whole text with `.into()`.
 - The command line, the doctor and the log keep the raw error.
+- A key press that fails says so. The tray answers for every plugin: `action_executor::press`
+  shows "Could not run "Mute"" with the reason when an action is refused, its plugin is not
+  running or its program ends with an error. An answer that already starts with "Could not"
+  is shown as it stands. Work a plugin finishes after it answered tells its own failure
+  through `send_failure`. A new pop-up replaces the last one about the same thing, so a held
+  key never fills the screen.
 
-Enforced by the design guard rule `could-not` (`qac lint`).
+Enforced by the design guard rules `could-not` and `press-fails` (`qac lint`).
 
 Incident (2026-12): Explorer said "Could not open settings", Updates "Couldn't check for
 updates" and Plugins "Install failed", and several windows showed the raw error.
