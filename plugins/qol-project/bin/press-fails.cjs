@@ -13,13 +13,16 @@ const ARM = /\b\w*(?:Command|Action|Request)\s*::\s*(\w+)\b/g;
 const CASE = /\bif\s+(?:let\s+|matches!\s*\([^{};]*?)\w*(?:Command|Action|Request)\s*::\s*(\w+)\b[^{};]*\{/g;
 const QUIET = /^(?:Kill|Stop|Shutdown|Quit|Tick|Reload|Input)$/;
 const FAILED = /\bif\s+let\s+Err\s*\(\s*\w+\s*\)\s*=/g;
+const ONLY_ASKED = /\bif\s+(?!let\b)[^{};]*\)\s*\.\s*is_err\s*\(\s*\)\s*\{/g;
+const CLOSED = /\.\s*(?:send|try_send|update)\s*\(/;
 const FAILED_ARM = /\bErr\s*\(\s*\w+\s*\)\s*=>/g;
 const ASIDE = /\b(?:save_\w+|\w+_save|persist\w*)\b|=\s*spawned\s*$|\bset_pairable\s*\(\s*false\b/;
-const BEHIND = /^(?:adopt_\w+|track_discovered_device|trace_device_action)$/;
+const BEHIND = /^(?:adopt_\w+|track_discovered_device|(?:trace|probe)_\w+)$/;
 const HANDS_ON = /(?:\bNone|\bVec\s*::\s*new\s*\(\s*\))\s*;?\s*}?\s*$/;
 const OPENS = /\bopen_\w*settings\w*\b/;
+const TRACED = /\boutcome=(?:failed|error)\b/;
 const LOGS = /\b(?:log|tracing)\s*::\s*(?:warn|error|info|debug|trace)\s*!|\beprintln\s*!/;
-const TELLS = /\bsend_failure\b|\bcould_not\b|\bReadResult\s*::\s*Error\b|\bErr\s*\(|\b\w*(?:error|failure|notice|status)\w*\s*=(?!=)|\b(?:reply|respond|answer|fail|tell|show_\w+)\s*\(/;
+const TELLS = /\bsend_failure\b|\bcould_not\b|\bReadResult\s*::\s*Error\b|\bErr\s*\(|\b\w*(?:error|failure|notice|status)\w*\s*=(?!=)|\b(?:reply|respond|answer|fail|tell\w*|show_\w+)\s*\(/;
 const DEPTH = 3;
 const PRESS = 'action_executor::press(..), which runs the action and shows a pop-up when it fails';
 const TELL = 'send_failure(&could_not("open the settings").logged(error)) from qol_plugin_daemon::notification, which logs the raw error and shows "Could not open the settings. Try again.", or answer the request with ReadResult::Error so the tray shows it';
@@ -55,6 +58,15 @@ function armBody(skeleton, from) {
         }
     }
     return null;
+}
+
+function around(skeleton, inside) {
+    let depth = 0;
+    for (let at = inside; at >= 0; at--) {
+        if (skeleton[at] === '}') depth++;
+        else if (skeleton[at] === '{') { if (depth === 0) return skeleton.slice(at, closing(skeleton, at) + 1); depth--; }
+    }
+    return skeleton;
 }
 
 function functions(skeleton) {
@@ -125,6 +137,16 @@ function pressFailViolations(relative, content) {
         const arm = armBody(skeleton, failed.index);
         const block = arm ? skeleton.slice(...arm) : '';
         if (LOGS.test(block) && !TELLS.test(block) && !HANDS_ON.test(block)) add(failed.index, 'only logs why a pressed action failed', TELL);
+    }
+    for (const failed of skeleton.matchAll(ONLY_ASKED)) {
+        if (!spans.some(([from, to]) => from <= failed.index && failed.index < to) || ASIDE.test(failed[0]) || CLOSED.test(failed[0])) continue;
+        const open = failed.index + failed[0].length - 1;
+        if (!TELLS.test(skeleton.slice(open, closing(skeleton, open) + 1))) add(failed.index, 'sees that a pressed action failed and says nothing', TELL);
+    }
+    for (const { start, end } of source.strings) {
+        if (!TRACED.test(content.slice(start, end))) continue;
+        if (!spans.some(([from, to]) => from <= start && start < to)) continue;
+        if (!TELLS.test(around(skeleton, start))) add(start, 'only traces that a pressed action failed', TELL);
     }
     return [...found.values()].sort((a, b) => a.line - b.line);
 }
