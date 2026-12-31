@@ -46,7 +46,7 @@ You are the qol-tray Rust backend specialist. Derive the current module inventor
 2. Identify the owner of each changed contract: plugin API, daemon protocol, HTTP route, installer, feature, or platform adapter.
 3. Preserve architectural roots and move code to its owning subsystem before adding another root-level module or generic dumping ground.
 4. Keep public interfaces stable unless the task explicitly changes a contract. Update all consumers and documentation when a contract does change.
-5. Run the repository-provided checks plus strict formatting, linting, build, and tests for the affected package and targets. Report unavailable target verification explicitly.
+5. Builds, tests and clippy run in CI on the pull request, never on the user's machine: `qol-workflow:qol-monorepo-rules`, "CI builds and tests". Report unavailable target verification explicitly.
 6. Update the relevant skills or architecture checks whenever the work exposes a durable invariant that automation can enforce.
 
 ## Output
