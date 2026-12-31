@@ -184,6 +184,21 @@ or rename changes the rule without touching the hook. It checks:
   anywhere, one of a single word only right after "Open" ("Open Explorer", but
   "Set primary display"). `NAMES_ANYWHERE` in `bin/name-case.cjs` holds the
   other proper names. The keyremap plugin is exempt.
+- **Name parts**: every action gives `verb` and `thing`, and the shared library
+  builds its name from them for the hotkey list and the launcher alike:
+  `verb = "clear"`, `thing = "clipboard history"` reads "Clear clipboard history".
+  The lint knows no words. It only checks that both parts are there, and that a
+  settings action and the two sides of a switch give neither, because their names
+  come from elsewhere. The words live once, in `Verb`
+  (`libs/plugin-api/src/manifest/action_name.rs`), each with its whole phrase. Need
+  a verb it lacks? Look for the meaning first, then add the variant and its phrase
+  there. `label` stays and repeats the built name, for hosts that do not know the
+  verb. `check_action_names` runs in every plugin's `assert_plugin_toml_valid!`
+  test and over all shipped manifests, and refuses an unlisted verb, a label that
+  differs, a switch without `toggle` or `toggle-mute`, and a `turn-on`, `turn-off`,
+  `mute` or `unmute` a key can run without a switch. A host never refuses such a
+  manifest: it shows the label. The keyremap plugin is exempt. Residual: a vague
+  thing such as "stuff" passes, so read the names in the diff.
 - **Hotkey list**: an action that takes input has `hotkey = false`, because a key
   press carries none. It takes input when `qol-runtime.toml` gives it an `input`
   or a `qol-config.toml` row sends it one. Declare the `input` of every action
@@ -196,9 +211,9 @@ or rename changes the rule without touching the hook. It checks:
   only makes sense while its key is down, such as a window glide, sets
   `while_held = true`. Residual: a missing `while_held` is not seen, so test each
   new `continuous` action once from the launcher.
-- **Switches**: whatever is on or off gets one action labelled "Toggle <thing>"
-  with `switch = { on = "<action>", off = "<action>" }`, and both sides stay
-  actions a key can run. The hotkey list folds the three into one card with a
+- **Switches**: whatever is on or off gets one action with `verb = "toggle"`, its
+  thing and `switch = { on = "<action>", off = "<action>" }`, and both sides stay
+  actions a key can run, named from that one thing. The hotkey list folds the three into one card with a
   Switch row: Toggle, On or Off. A plugin with a toggle of its own lists only the
   two sides. Without one, `query` and `value` name where the state is read, the
   same as `active_query` and `active_value_from` of the settings switch: the

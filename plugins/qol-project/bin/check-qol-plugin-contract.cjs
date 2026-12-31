@@ -54,6 +54,7 @@ const APPLY_STEP = [
     /\bapply\s+button\b/i,
 ];
 const KEYMAP = 'plugins/keyremap';
+const NAME_PARTS = ['verb', 'thing'];
 const MAX_LISTED = 12;
 const CACHE_SLACK = 4;
 
@@ -88,8 +89,9 @@ const RULES = {
     retiredSlider: ['Slider variant is retired', 'use variant = "slider", the one slider; a live level is a flavor of it, given by level_query and level_value_from on the same field'],
     platformScope: ['Setting is read on one OS only', 'add platforms = [...] naming the OSes whose code reads it, or read it on the others'],
     nameCase: ['Name is not in sentence case', 'capitalise the first word and proper names only: "Turn main light on", "Pair Bluetooth device"'],
+    nameParts: ['Action name is not built from its parts', 'give the action verb and thing, and qol builds its name from them the same way everywhere: verb = "clear", thing = "clipboard history" reads "Clear clipboard history". The two sides of a switch and settings actions give neither, because their names come from the switch and from qol'],
     loneAction: ['Hotkey list offers an action a key cannot run', 'add hotkey = false to the action: a key press carries no input, so only a page or a program that sends the input can run it'],
-    switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action labelled "Toggle <thing>" with switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch when the plugin has no toggle of its own: the tray then reads the state and runs the other side'],
+    switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action with verb = "toggle", its thing and switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch when the plugin has no toggle of its own: the tray then reads the state and runs the other side'],
     ownPicture: ['Choice has no picture of its own', 'give it a picture that nothing else on the same card has, never letters: pick a name from libs/config/src/contract/pictures.rs, or draw a new one in libs/gpui/src/pictures/actions.rs'],
     lookupPicture: ['Looked-up choices have no picture', 'add lookup_picture = "<picture>" to the field, the picture for every found choice that brings none of its own; the panel numbers choices that would look the same'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
@@ -842,6 +844,32 @@ function nameFindings(repo, doc) {
     ];
 }
 
+function namesByParts(repo) {
+    return repo.memo('namesByParts', () => {
+        const probe = { action: { probe: { label: 'probe', verb: 'open', thing: 'probe' } } };
+        const result = rust.checkDocument(contractSchema(repo), CONTRACT_TYPES['plugin.toml'], probe);
+        return Boolean(result) && !result.problems.some(problem => problem.kind === 'unknown');
+    });
+}
+
+function partsGap(action, namedBySwitch) {
+    const builtElsewhere = (action.kind === 'settings' && 'is a settings action') || (namedBySwitch && 'is one side of a switch');
+    if (builtElsewhere) {
+        const given = NAME_PARTS.filter(part => action[part] !== undefined);
+        return given.length ? `${builtElsewhere}, so ${given.join(' and ')} would name it twice` : null;
+    }
+    const missing = NAME_PARTS.filter(part => !filled(action[part]));
+    return missing.length ? `has no ${missing.join(' and no ')}` : null;
+}
+
+function namePartFindings(repo, doc) {
+    if (!namesByParts(repo)) return [];
+    const actions = isTable(doc.value.action) ? doc.value.action : {};
+    const sides = switchSides(actions);
+    return tables(actions).map(([id, action]) => [id, partsGap(action, sides.has(id))]).filter(([, gap]) => gap)
+        .map(([id, gap]) => finding(doc.file, toml.keyLine(doc.lines, actions, id), 'nameParts', id, `[action.${id}] ${gap}`));
+}
+
 function inputSenders(value) {
     if (Array.isArray(value)) return value.flatMap(inputSenders);
     if (!isTable(value)) return [];
@@ -865,10 +893,12 @@ function loneActionFindings(docs) {
     return out;
 }
 
-const SWITCH_PAIRS = [[/^Turn (.+) on$/i, x => `turn ${x} off`], [/^Enable (.+)$/i, x => `disable ${x}`], [/^Mute (.+)$/i, x => `unmute ${x}`]];
-
 function tables(value) {
     return Object.entries(isTable(value) ? value : {}).filter(([, entry]) => isTable(entry));
+}
+
+function switchSides(actions) {
+    return new Set(tables(actions).filter(([, action]) => isTable(action.switch)).flatMap(([, action]) => [action.switch.on, action.switch.off]));
 }
 
 function onKeys(action) {
@@ -881,7 +911,6 @@ function switchGap(actions, action) {
     if (missing !== undefined || on === undefined || off === undefined) return `names "${missing}", which is not an action a key can run`;
     if (on === off) return `runs "${on}" for both On and Off`;
     if ((query === undefined) !== (value === undefined)) return 'names a query without its value, or a value without its query';
-    if (!/^Toggle \S/.test(action.label ?? '')) return `is labelled "${action.label}" instead of "Toggle <thing>"`;
     return null;
 }
 
@@ -900,16 +929,8 @@ function switchFindings(docs) {
     const actions = isTable(doc.value.action) ? doc.value.action : {};
     const entries = tables(actions);
     const switches = entries.filter(([, action]) => isTable(action.switch));
-    const covered = new Set(switches.flatMap(([, action]) => [action.switch.on, action.switch.off]));
     const report = (id, message) => finding(doc.file, toml.keyLine(doc.lines, actions, id), 'switchKey', id, `[action.${id}] ${message}`);
-    const offered = entries.filter(([id, action]) => onKeys(action) && !isTable(action.switch) && !covered.has(id) && typeof action.label === 'string');
-    const labels = new Set(offered.map(([, action]) => action.label.toLowerCase()));
     const out = switches.map(([id, action]) => [id, switchGap(actions, action)]).filter(([, gap]) => gap).map(([id, gap]) => report(id, gap));
-    for (const [id, { label }] of offered) {
-        if (/^Toggle\b/i.test(label)) out.push(report(id, `is "${label}" without a switch, so the hotkey list cannot offer On and Off with it`));
-        const pair = SWITCH_PAIRS.map(([on, off]) => [on.exec(label), off]).find(([match]) => match);
-        if (pair && labels.has(pair[1](pair[0][1].toLowerCase()))) out.push(report(id, `is "${label}" with an off action beside it and no Toggle`));
-    }
     const config = docs['qol-config.toml'];
     const fields = isTable(config?.value?.field) ? config.value.field : {};
     for (const [id, field] of tables(fields)) {
@@ -931,7 +952,7 @@ function pictureGap(taken, name, picture) {
 function actionPictureFindings(doc) {
     const actions = isTable(doc.value.action) ? doc.value.action : {};
     const entries = tables(actions);
-    const sides = new Set(entries.filter(([, action]) => isTable(action.switch)).flatMap(([, action]) => [action.switch.on, action.switch.off]));
+    const sides = switchSides(actions);
     const taken = new Map();
     const out = [];
     for (const [id, action] of entries) {
@@ -1054,7 +1075,7 @@ function computeFindings(repo, dir) {
     for (const [name, doc] of Object.entries(docs)) findings.push(...schemaFindings(repo, doc, CONTRACT_TYPES[name]));
     if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) {
         findings.push(...manifestFindings(repo, dir, docs), ...loneActionFindings(docs));
-        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...actionPictureFindings(docs['plugin.toml']));
+        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...actionPictureFindings(docs['plugin.toml']));
     }
     if (docs['qol-config.toml']) findings.push(...configFindings(repo, dir, docs));
     if (docs['qol-config.toml'] && dir !== KEYMAP) findings.push(...optionPictureFindings(docs['qol-config.toml'], docs['qol-config.toml'].value.field));

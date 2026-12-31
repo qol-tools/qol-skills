@@ -62,6 +62,10 @@ pub struct DaemonConfig {
 pub struct ActionDecl {
     pub label: String,
     #[serde(default)]
+    pub verb: Option<DeclaredVerb>,
+    #[serde(default)]
+    pub thing: Option<String>,
+    #[serde(default)]
     pub kind: ActionType,
     #[serde(default)]
     pub args: Option<Vec<String>>,
@@ -73,6 +77,20 @@ pub struct ActionDecl {
     pub switch: Option<SwitchDeclaration>,
     #[serde(default)]
     pub picture: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum DeclaredVerb {
+    Listed(Verb),
+    Unlisted(String),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Verb {
+    Open,
+    Toggle,
 }
 
 #[derive(Deserialize)]
@@ -310,7 +328,7 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
     let _ = (&manifest.capabilities.gpui, &manifest.capabilities.doctor, manifest.capabilities.extras.get("peer_trust"));
     let _ = (&manifest.menu.label, &manifest.menu.items, &manifest.config.scope, &manifest.dependencies.binaries);
     for action in manifest.actions.values() {
-        let _ = (&action.label, &action.kind, &action.args, &action.config_key, &action.hotkey, &action.picture);
+        let _ = (&action.label, &action.verb, &action.thing, &action.kind, &action.args, &action.config_key, &action.hotkey, &action.picture);
         if let Some(switch) = &action.switch {
             let _ = (&switch.on, &switch.off, &switch.query, &switch.value);
         }
@@ -357,6 +375,8 @@ command = "qol-demo"
 
 [action.run]
 label = "Run"
+verb = "run"
+thing = "demo"
 picture = "run"
 args = ["run"]
 
@@ -559,7 +579,7 @@ test('an action whose token the plugin never mentions is denied', () => {
 
 test('an action token built from two literals counts as handled', () => {
     const repo = fixture({ 'plugins/demo/src/main.rs': SOURCE.replace('Some("status")', 'Some("status") | Some("touchpad") | Some("_on")') });
-    allowed(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.touchpad_on]\nlabel = "Touchpad on"\npicture = "trackpad"\nargs = ["touchpad_on"]\n`));
+    allowed(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.touchpad_on]\nlabel = "Touchpad on"\nverb = "open"\nthing = "touchpad"\npicture = "trackpad"\nargs = ["touchpad_on"]\n`));
 });
 
 test('an action with no daemon socket and no runtime command is denied', () => {
@@ -647,7 +667,7 @@ test('a config scope must name a stored key or a parent path of one', () => {
 
 test('a toggle-config action must name a stored field', () => {
     const repo = fixture();
-    allowed(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.flip]\nlabel = "Flip"\npicture = "sticky"\nkind = "toggle-config"\nconfig_key = "general.enabled"\n`));
+    allowed(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.flip]\nlabel = "Flip"\nverb = "toggle"\nthing = "demo"\npicture = "sticky"\nkind = "toggle-config"\nconfig_key = "general.enabled"\n`));
     assert.match(denial(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n[action.flip]\nlabel = "Flip"\npicture = "sticky"\nkind = "toggle-config"\nconfig_key = "state"\n`)), /toggles config_key "state", which no stored qol-config\.toml field declares/);
 });
 
@@ -788,8 +808,10 @@ const FLIP = 'on = "lamp_on", off = "lamp_off"';
 const STATE = 'query = "status", value = "lamp.lit"';
 const LAMP_SOURCE = { 'plugins/demo/src/lamp.rs': 'fn sides() -> [&\'static str; 2] { ["lamp_on", "lamp_off"] }\n' };
 
-function lamp({ sides = SIDES, label = 'Toggle lamp', flip = `${FLIP}, ${STATE}`, extra = '' } = {}) {
-    const toggle = flip === null ? '' : `[action.toggle_lamp]\nlabel = "${label}"\npicture = "light:toggle"\n${extra}switch = { ${flip} }\n\n`;
+const NAMED = 'verb = "toggle"\nthing = "lamp"\n';
+
+function lamp({ sides = SIDES, named = NAMED, flip = `${FLIP}, ${STATE}`, extra = '' } = {}) {
+    const toggle = flip === null ? '' : `[action.toggle_lamp]\n${named}label = "Toggle lamp"\npicture = "light:toggle"\n${extra}switch = { ${flip} }\n\n`;
     return MANIFEST.replace('[action.settings]', `${sides}${toggle}[action.settings]`);
 }
 
@@ -799,32 +821,49 @@ function lampSwitch(fields) {
     return `${CONFIG}\n[field.lamp]\ntype = "action"\nlabel = "Lamp"\nvariant = "toggle"\n${lines}`;
 }
 
-test('an on and off pair is denied until one Toggle action joins it', () => {
+test('an action is denied until it gives the verb and the thing its name is built from', () => {
+    const repo = fixture();
+    const parts = lines => MANIFEST.replace('verb = "run"\nthing = "demo"\n', lines);
+    const cases = [
+        ['', /\[action\.run\] has no verb and no thing/],
+        ['verb = "run"\n', /\[action\.run\] has no thing/],
+        ['thing = "demo"\n', /\[action\.run\] has no verb/],
+        ['verb = "run"\nthing = " "\n', /\[action\.run\] has no thing/],
+        ['verb = "run"\nthing = "demo"\nplace = "left"\n', /action\.run\.place is not a field/],
+    ];
+    for (const [lines, expected] of cases) assert.match(denial(write(repo, 'plugins/demo/plugin.toml', parts(lines))), expected);
+    allowed(write(repo, 'plugins/demo/plugin.toml', parts('verb = "teleport"\nthing = "stuff"\n')));
+    denial(write(repo, 'plugins/demo/plugin.toml', parts('hotkey = false\n')));
+});
+
+test('a settings action and the sides of a switch are named elsewhere', () => {
     const repo = fixture(LAMP_SOURCE);
-    const reason = denial(write(repo, 'plugins/demo/plugin.toml', lamp({ flip: null })));
-    assert.match(reason, /Switch cannot be put on a key as Toggle, On and Off: \[action\.lamp_on\] is "Turn lamp on" with an off action beside it and no Toggle/);
+    const settings = MANIFEST.replace('label = "Settings"', 'label = "Settings"\nverb = "open"\nthing = "settings"');
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', settings)), /\[action\.settings\] is a settings action, so verb and thing would name it twice/);
     allowed(write(repo, 'plugins/demo/plugin.toml', lamp()));
-    for (const [on, off] of [['Enable lamp', 'Disable lamp'], ['Mute lamp', 'Unmute lamp']]) {
-        const sides = SIDES.replace('Turn lamp on', on).replace('Turn lamp off', off);
-        denial(write(repo, 'plugins/demo/plugin.toml', lamp({ sides, flip: null })));
-        allowed(write(repo, 'plugins/demo/plugin.toml', lamp({ sides })));
-    }
-    allowed(write(repo, 'plugins/demo/plugin.toml', lamp({ sides: SIDES.replaceAll('args = ["run"]', 'args = ["run"]\nhotkey = false'), flip: null })));
+    const sides = SIDES.replace('label = "Turn lamp on"', 'label = "Turn lamp on"\nthing = "lamp"');
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp({ sides }))), /\[action\.lamp_on\] is one side of a switch, so thing would name it twice/);
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp({ named: '' }))), /\[action\.toggle_lamp\] has no verb and no thing/);
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp({ flip: null }))), /\[action\.lamp_on\] has no verb and no thing/);
 });
 
-test('a Toggle action without a switch is denied', () => {
-    const named = MANIFEST.replace('label = "Run"', 'label = "Toggle lamp"');
-    assert.match(denial(write(fixture(), 'plugins/demo/plugin.toml', named)), /\[action\.run\] is "Toggle lamp" without a switch/);
+test('a tree whose manifest struct has no name parts is not asked for them', () => {
+    const older = SCHEMA.replace(/    #\[serde\(default\)\]\n    pub (?:verb|thing): [^\n]+\n/g, '');
+    const repo = fixture({ 'libs/plugin-api/src/lib.rs': older });
+    assert.doesNotMatch(write(repo, 'plugins/demo/plugin.toml', MANIFEST.replace('verb = "run"\nthing = "demo"\n', '')), /not built from its parts/);
 });
 
-test('a switch names two key actions, both parts of its state, and a Toggle label', () => {
+test('key remapping names its own actions', () => {
+    assert.doesNotMatch(write(fixture(), 'plugins/keyremap/plugin.toml', MANIFEST.replace('verb = "run"\nthing = "demo"\n', '')), /not built from its parts/);
+});
+
+test('a switch names two key actions, and both parts of its state', () => {
     const repo = fixture(LAMP_SOURCE);
     const cases = [
         [{ sides: SIDES.replace('args = ["run"]', 'args = ["run"]\nhotkey = false') }, /names "lamp_on", which is not an action a key can run/],
         [{ flip: `on = "lamp_on", off = "lamp_out", ${STATE}` }, /names "lamp_out"/],
         [{ flip: `on = "lamp_on", off = "lamp_on", ${STATE}` }, /runs "lamp_on" for both On and Off/],
         [{ flip: `${FLIP}, query = "status"` }, /names a query without its value/],
-        [{ label: 'Flip lamp' }, /is labelled "Flip lamp" instead of "Toggle <thing>"/],
     ];
     for (const [parts, expected] of cases) assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp(parts))), expected);
 });
@@ -1043,7 +1082,7 @@ test('a source edit that drops a handled token is denied', () => {
 });
 
 test('a changed file on disk is re-read rather than served from the cache', () => {
-    const manifest = `${MANIFEST}\n[action.export]\nlabel = "Export"\npicture = "copy-path"\nargs = ["export"]\n`;
+    const manifest = `${MANIFEST}\n[action.export]\nlabel = "Export"\nverb = "open"\nthing = "export"\npicture = "copy-path"\nargs = ["export"]\n`;
     for (const commit of [false, true]) {
         const repo = fixture({}, { commit });
         assert.match(denial(write(repo, 'plugins/demo/plugin.toml', manifest)), /\[action\.export\] reaches the plugin as "export"/);
