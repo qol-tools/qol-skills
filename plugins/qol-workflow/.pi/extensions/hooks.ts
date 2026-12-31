@@ -5,14 +5,7 @@ import path from "node:path";
 const PLUGIN_DIR = path.resolve(__dirname, "../..");
 
 const PRE_TOOL_USE_HOOKS = [
-    { matcher: "Bash", script: "bin/commit-skill-context.cjs" },
-    { matcher: "Bash", script: "bin/branch-deny-checkout-in-main-clone.cjs" },
-    { matcher: "Bash", script: "bin/branch-deny-pid-branch-name.cjs" },
-    { matcher: "Bash", script: "bin/build-deny-local.cjs" },
-    { matcher: "Bash", script: "bin/worktree-deny-divergent-layout.cjs" },
-    { matcher: "Bash", script: "bin/pr-deny-unconventional-title.cjs" },
-    { matcher: "Bash", script: "bin/pr-watch-context.cjs" },
-    { matcher: "Bash", script: "bin/pr-watch-park-guard.cjs" },
+    { matcher: "Bash", script: "bin/bash-guards.cjs" },
     { matcher: "^(?![Bb]ash$)", script: "bin/pr-watch-park-guard.cjs" },
     { matcher: "Agent|Task|EnterWorktree", script: "bin/worktree-deny-divergent-layout.cjs" },
 ];

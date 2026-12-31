@@ -7,6 +7,7 @@ const path = require('node:path');
 const { trigger, armsPullRequest, parkBinary, isSwitchboard, watchedPullRequests } = require('./pr-watch-context.cjs');
 const { scriptCommand } = require('./code-mode-script.cjs');
 const { agentRecord } = require('../hooks/_kit/context.mjs');
+const { runGuards } = require('../hooks/_kit/guards.mjs');
 
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 
@@ -167,14 +168,6 @@ function lookupPart({ words: [name, ...args], piped }) {
 function readOnlyLookup(command) {
     const parts = shellParts(command);
     return Boolean(parts?.length) && parts.every(lookupPart);
-}
-
-function readPayload() {
-    try {
-        return JSON.parse(fs.readFileSync(0, 'utf8'));
-    } catch {
-        return null;
-    }
 }
 
 function unparkedWatcher(command) {
@@ -414,18 +407,14 @@ function decide(payload, read = readTranscript, exec, env = process.env, settled
     return null;
 }
 
-function main() {
-    const decision = decide(readPayload());
-    if (decision) process.stdout.write(JSON.stringify(decision));
-    return 0;
-}
-
-module.exports = { decide, unparkedWatcher, misplacedWatcher, readOnlyLookup, bashCalls, unparkedPullRequest, unparkedArming, settledArmings, watcherMarks };
-
-if (require.main === module) {
+function answer(payload) {
     try {
-        process.exit(main());
+        return decide(payload);
     } catch {
-        process.exit(0);
+        return null;
     }
 }
+
+module.exports = { answer, decide, unparkedWatcher, misplacedWatcher, readOnlyLookup, bashCalls, unparkedPullRequest, unparkedArming, settledArmings, watcherMarks };
+
+if (require.main === module) runGuards([answer]);

@@ -16,22 +16,14 @@
 
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 const { findMove, worktreeCommand } = require('../hooks/_kit/branch-move.mjs');
+const { runGuards } = require('../hooks/_kit/guards.mjs');
 
 const QOL_REPO = /^qol-/;
 
-function readPayload() {
-    try {
-        return JSON.parse(fs.readFileSync(0, 'utf8'));
-    } catch {
-        return null;
-    }
-}
-
-function emitBlock(move, command) {
-    process.stderr.write(`git branch switch BLOCKED by qol-workflow:branch-deny-checkout-in-main-clone hook.
+function denyReason(move, command) {
+    return `git branch switch BLOCKED by qol-workflow:branch-deny-checkout-in-main-clone hook.
 
 This command would move the main clone away from main: ${move.root}
 
@@ -48,19 +40,24 @@ Use a worktree instead, from ${move.root}:
   ${worktreeCommand(move)}
   # work, commit, push, open PR from there
 
-Bypass (rare, e.g. recovery): append \` # intentional\` to the command.
-`);
+Bypass (rare, e.g. recovery): append \` # intentional\` to the command.`;
 }
 
-function main() {
-    const payload = readPayload();
-    if (!payload || (payload.tool_name || payload.tool || '') !== 'Bash') return 0;
+function answer(payload) {
+    if ((payload.tool_name || payload.tool || '') !== 'Bash') return null;
     const command = payload.tool_input?.command;
-    if (!command || /#\s*intentional\b/.test(command)) return 0;
+    if (!command || /#\s*intentional\b/.test(command)) return null;
     const move = findMove(command, payload.tool_input.cwd || payload.cwd || process.cwd());
-    if (!move || !QOL_REPO.test(path.basename(move.root))) return 0;
-    emitBlock(move, command);
-    return 2;
+    if (!move || !QOL_REPO.test(path.basename(move.root))) return null;
+    return {
+        hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'deny',
+            permissionDecisionReason: denyReason(move, command),
+        },
+    };
 }
 
-process.exit(main());
+module.exports = { answer };
+
+if (require.main === module) runGuards([answer]);

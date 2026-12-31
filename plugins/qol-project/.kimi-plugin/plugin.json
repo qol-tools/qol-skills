@@ -42,12 +42,7 @@
     {
       "event": "PreToolUse",
       "matcher": "Bash",
-      "command": "node bin/check-qol-logging.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node hooks/qac-trust-guard.mjs"
+      "command": "node hooks/bash-guards.mjs"
     },
     {
       "event": "SessionStart",

@@ -6,6 +6,12 @@ The code is the owner of every detail below: `bin/pr-watch.cjs` (`--help` lists
 its flags and exit codes), `bin/pr-watch-context.cjs`, `bin/pr-watch-park-guard.cjs`,
 `bin/build-deny-local.cjs` and `hooks/hooks.json` in the qol-workflow plugin.
 
+A Bash call starts one process of this plugin, `bin/bash-guards.cjs`, which runs
+every guard its `GUARDS` list names and joins their denials and reminders into
+one answer. A new Bash guard exports `answer(payload)`, which returns the hook
+output or null, and joins that list instead of `hooks.json`: every hook there
+costs a process on every Bash call of every agent.
+
 ## The watcher
 
 The watcher polls GitHub inside its own process, so no turn is spent until
@@ -89,8 +95,8 @@ watcher. Stop does not read the marker, so a watcher that failed to start is
 still caught there. An arming that a waiting park already watches, or whose pull request
 is closed, is looked up once and remembered as a marker file in the system temp
 folder, so the filter calls `gh` once per arming, not once per tool call.
-`hooks.json` lists the guard in the Bash group and in a `^(?![Bb]ash$)` group
-for every other tool, so it runs once per call (Claude Code also tests a tool's
+The Bash runner names the guard, and `hooks.json` lists it in a `^(?![Bb]ash$)`
+group for every other tool, so it runs once per call (Claude Code also tests a tool's
 legacy names, and `bash` is Bash's). Residual: a push to an open pull request is
 held only at Stop, because telling it apart needs a network call; a tool call
 sent in the same message as the arm command runs before the arm's result lands;

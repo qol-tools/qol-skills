@@ -218,23 +218,22 @@ function commandRsPaths(command, cwd) {
 
 function evaluateCommand(payload) {
     const command = (payload.tool_input || {}).command || '';
-    if (!SHELL_WRITE_RE.test(command)) return false;
+    if (!SHELL_WRITE_RE.test(command)) return null;
     const cwd = payload.cwd || process.cwd();
     const targets = commandRsPaths(command, cwd).map(inspectedSignals).filter(signals => signals.length);
-    if (targets.length === 0) return false;
+    if (targets.length === 0) return null;
     const added = SIGNALS
         .filter(signal => targets.some(signals => signals.includes(signal)))
         .filter(signal => shellSignal(signal).test(command))
         .map(signal => signal.name);
-    if (added.length === 0) return false;
-    process.stdout.write(JSON.stringify({
+    if (added.length === 0) return null;
+    return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
             permissionDecisionReason: denyReason('a shell command that writes Rust files', added),
         },
-    }) + '\n');
-    return true;
+    };
 }
 
 function git(cwd, args) {
@@ -314,11 +313,22 @@ function reviewCommand(payload) {
     }) + '\n');
 }
 
+function answer(payload) {
+    try {
+        const denied = evaluateCommand(payload);
+        if (!denied) snapshotCommand(payload);
+        return denied;
+    } catch {
+        return null;
+    }
+}
+
 function evaluate(payload) {
     const tool = payload.tool_name || '';
     if (tool === 'Bash') {
         if (payload.hook_event_name === 'PostToolUse') return reviewCommand(payload);
-        if (!evaluateCommand(payload)) snapshotCommand(payload);
+        const denied = answer(payload);
+        if (denied) process.stdout.write(JSON.stringify(denied) + '\n');
         return;
     }
     if (!INSPECTED_TOOLS.has(tool)) return;
@@ -345,7 +355,7 @@ function lintFile(filePath, content, baseline = null) {
 
 const LOCATORS = SIGNALS.map(signal => ({ label: signal.name, re: signal.re }));
 
-module.exports = { lintFile, LOCATORS };
+module.exports = { answer, lintFile, LOCATORS };
 
 if (require.main === module) {
     try {

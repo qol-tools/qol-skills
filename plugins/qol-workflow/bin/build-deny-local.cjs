@@ -3,6 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { runGuards } = require('../hooks/_kit/guards.mjs');
 
 const MONOREPO = /(^|[\\/])qol-monorepo(-worktrees)?([\\/]|$)/;
 const APPROVED = /#\s*user approved local build\b/;
@@ -16,14 +17,6 @@ const CARGO_VALUE_FLAGS = new Set(['-Z', '-C', '--config', '--color', '--manifes
 const QOL_COMPILES = new Set(['build', 'check', 'dev', 'install', 'setup']);
 const NO_VALUE_FLAGS = new Set();
 const WRAPPERS = new Set(['nice', 'ionice', 'time', 'env', 'nohup', 'exec', 'command', 'timeout', 'sudo', 'chrt', 'taskset']);
-
-function readStdin() {
-    try {
-        return fs.readFileSync(0, 'utf8');
-    } catch {
-        return '';
-    }
-}
 
 function stripHeredocs(command) {
     const kept = [];
@@ -165,39 +158,26 @@ function denyReason(compile) {
 [build-deny-local] push and read CI through the watcher, live test with \`qol pr try <number>\`, keep cargo fmt and qac lint local, and append \` # user approved local build\` only after the user approved this build.`;
 }
 
-function main() {
-    const raw = readStdin().trim();
-    if (!raw) return 0;
-
-    let payload;
-    try {
-        payload = JSON.parse(raw);
-    } catch {
-        return 0;
-    }
-
-    if ((payload.tool_name || payload.tool || '') !== 'Bash') return 0;
+function answer(payload) {
+    if ((payload.tool_name || payload.tool || '') !== 'Bash') return null;
     const command = (payload.tool_input && payload.tool_input.command) || '';
-    if (!command || APPROVED.test(command)) return 0;
+    if (!command || APPROVED.test(command)) return null;
 
     const compile = findLocalCompile(command);
-    if (!compile) return 0;
+    if (!compile) return null;
 
     const cwd = (payload.tool_input && payload.tool_input.cwd) || payload.cwd || process.cwd();
-    if (!inMonorepo(cwd, command)) return 0;
+    if (!inMonorepo(cwd, command)) return null;
 
-    process.stdout.write(JSON.stringify({
+    return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
             permissionDecisionReason: denyReason(compile),
         },
-    }));
-    return 0;
+    };
 }
 
-module.exports = { findLocalCompile, inMonorepo };
+module.exports = { answer, findLocalCompile, inMonorepo };
 
-if (require.main === module) {
-    process.exit(main());
-}
+if (require.main === module) runGuards([answer]);

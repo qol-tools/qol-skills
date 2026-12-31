@@ -94,12 +94,7 @@
     {
       "event": "PreToolUse",
       "matcher": "Bash",
-      "command": "node plugins/qol-project/bin/check-qol-logging.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node plugins/qol-project/hooks/qac-trust-guard.mjs"
+      "command": "node plugins/qol-project/hooks/bash-guards.mjs"
     },
     {
       "event": "SessionStart",
@@ -163,42 +158,7 @@
     {
       "event": "PreToolUse",
       "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/commit-skill-context.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/branch-deny-checkout-in-main-clone.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/branch-deny-pid-branch-name.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/build-deny-local.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/worktree-deny-divergent-layout.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/pr-deny-unconventional-title.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/pr-watch-context.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node plugins/qol-workflow/bin/pr-watch-park-guard.cjs"
+      "command": "node plugins/qol-workflow/bin/bash-guards.cjs"
     },
     {
       "event": "PreToolUse",

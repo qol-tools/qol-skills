@@ -25,7 +25,7 @@
 
 'use strict';
 
-const fs = require('node:fs');
+const { runGuards } = require('../hooks/_kit/guards.mjs');
 
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 const PID_PATTERN = /^[a-z][a-z0-9]*-\d+(-|$)/;
@@ -42,14 +42,6 @@ const CREATE_PATTERNS = [
 // preceded it.
 const BRANCH_ADMIN_FLAGS = /\bgit\s+branch\s+-[dDmMcCvrCu]|\bgit\s+branch\s+--/;
 const BRANCH_CREATE = /\bgit\s+branch\s+(?!-|--)(\S+)/;
-
-function readStdin() {
-    try {
-        return fs.readFileSync(0, 'utf8');
-    } catch {
-        return '';
-    }
-}
 
 function unquoted(word) {
     return word.replace(/^(['"])(.*)\1$/, '$2');
@@ -72,55 +64,43 @@ function inQolToolsTree(cwd) {
     return QOL_PATH_COMPONENT.test(cwd);
 }
 
-function emitDeny(name) {
+function denial(name) {
     const reason = `Branch name "${name}" looks PID-prefixed; qol worktree branches need a topic-led name because \`qol dev <worktree>\` selects the dev build by branch name and a topic outlives any single issue or PR.
 [branch-deny-pid-branch-name] pick a topic name such as wasm, theming or sync-v2 (qol-workflow:git-trees, "Branch naming"), or append \` # intentional\` for genuine single-repo work.`;
 
-    process.stdout.write(JSON.stringify({
+    return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
             permissionDecisionReason: reason,
         },
-    }));
+    };
 }
 
-function main() {
-    const raw = readStdin().trim();
-    if (!raw) return 0;
-
-    let payload;
-    try {
-        payload = JSON.parse(raw);
-    } catch {
-        return 0;
-    }
-
-    if ((payload.tool_name || payload.tool || '') !== 'Bash') return 0;
+function answer(payload) {
+    if ((payload.tool_name || payload.tool || '') !== 'Bash') return null;
     const cmd = (payload.tool_input && payload.tool_input.command) || '';
-    if (!cmd) return 0;
-    if (INTENTIONAL_SUFFIX.test(cmd)) return 0;
+    if (!cmd) return null;
+    if (INTENTIONAL_SUFFIX.test(cmd)) return null;
 
     const baseCwd =
         (payload.tool_input && payload.tool_input.cwd) ||
         payload.cwd ||
         process.cwd();
-    if (!inQolToolsTree(baseCwd)) return 0;
+    if (!inQolToolsTree(baseCwd)) return null;
 
     const name = detectNewBranchName(cmd);
-    if (!name) return 0;
-    if (!PID_PATTERN.test(name)) return 0;
+    if (!name) return null;
+    if (!PID_PATTERN.test(name)) return null;
 
-    emitDeny(name);
-    return 0;
+    return denial(name);
 }
 
 module.exports = {
+    answer,
     detectNewBranchName,
     inQolToolsTree,
     PID_PATTERN,
 };
 
-if (require.main === module) {
-    process.exit(main());
-}
+if (require.main === module) runGuards([answer]);

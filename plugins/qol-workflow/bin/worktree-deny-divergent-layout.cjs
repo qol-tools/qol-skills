@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { runGuards } = require('../hooks/_kit/guards.mjs');
 
 const TAG = 'worktree-deny-divergent-layout';
 const MAIN_NAME = 'qol-monorepo';
@@ -15,14 +16,6 @@ const REVISION = /[~^@:]|^HEAD$|^refs\//;
 const SHA = /^[0-9a-f]{7,40}$/i;
 const UNRESOLVED = 'cannot be resolved before it runs; spell it out';
 const SHOWN = /^[A-Za-z0-9._\/\\@+:~^-]{1,200}$/;
-
-function readStdin() {
-    try {
-        return fs.readFileSync(0, 'utf8');
-    } catch {
-        return '';
-    }
-}
 
 function stripHeredocs(command) {
     const kept = [];
@@ -549,34 +542,23 @@ function decide(payload) {
     return checkBash(command, cwd);
 }
 
-function main() {
-    const raw = readStdin().trim();
-    if (!raw) return 0;
-    let payload;
-    try {
-        payload = JSON.parse(raw);
-    } catch {
-        return 0;
-    }
+function answer(payload) {
     let reason = null;
     try {
         reason = decide(payload);
     } catch {
-        return 0;
+        return null;
     }
-    if (!reason) return 0;
-    process.stdout.write(JSON.stringify({
+    if (!reason) return null;
+    return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
             permissionDecisionReason: reason,
         },
-    }));
-    return 0;
+    };
 }
 
-module.exports = { parseCommands, decide, layoutFeature, monorepo };
+module.exports = { answer, parseCommands, decide, layoutFeature, monorepo };
 
-if (require.main === module) {
-    process.exit(main());
-}
+if (require.main === module) runGuards([answer]);

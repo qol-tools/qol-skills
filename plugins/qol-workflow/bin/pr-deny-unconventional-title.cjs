@@ -5,17 +5,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { runGuards } = require('../hooks/_kit/guards.mjs');
 
 const PR_INVOCATION = /(^|[\s;&|`(])gh\s+pr\s+(create|edit)(\s|$)/;
 const REPO_FLAG = /(?:^|\s)(?:--repo(?:=|\s+)|-R(?:=|\s*))/;
-
-function readStdin() {
-    try {
-        return fs.readFileSync(0, 'utf8');
-    } catch {
-        return '';
-    }
-}
 
 function words(command) {
     const out = [];
@@ -215,47 +208,42 @@ function refusalLine(title, gateOutput) {
 
 const MISSING_TITLE = 'gh pr create needs an explicit --title here: the merge queue squashes the pull request into one commit with that title, and versioning reads it.';
 
-function emitDeny(line1, line2) {
-    process.stdout.write(JSON.stringify({
+function denial(line1, line2) {
+    return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
             permissionDecisionReason: `${line1}\n${TAG} ${line2}`,
         },
-    }));
+    };
 }
 
-function main() {
-    let payload;
-    try {
-        payload = JSON.parse(readStdin().trim() || '{}');
-    } catch {
-        return 0;
-    }
-    if ((payload.tool_name || payload.tool || '') !== 'Bash') return 0;
+function decide(payload) {
+    if ((payload.tool_name || payload.tool || '') !== 'Bash') return null;
     const command = (payload.tool_input && payload.tool_input.command) || '';
     const found = prTitle(command);
-    if (!found) return 0;
+    if (!found) return null;
     const base = (payload.tool_input && payload.tool_input.cwd) || payload.cwd || process.cwd();
     const dir = gateDir(base, found.dir);
     const root = dir && repoRoot(dir);
-    if (!root || !fs.existsSync(path.join(root, '.githooks', 'commit-msg')) || namesAnotherRepo(root, found.repo)) return 0;
+    if (!root || !fs.existsSync(path.join(root, '.githooks', 'commit-msg')) || namesAnotherRepo(root, found.repo)) return null;
     if (found.title === null) {
-        if (found.verb === 'create') emitDeny(MISSING_TITLE, `pass --title "${TITLE_SHAPE}" (at most 72 characters, scope from the workspace members); --fill is refused.`);
-        return 0;
+        if (found.verb !== 'create') return null;
+        return denial(MISSING_TITLE, `pass --title "${TITLE_SHAPE}" (at most 72 characters, scope from the workspace members); --fill is refused.`);
     }
-    if (found.title.includes('$')) return 0;
+    if (found.title.includes('$')) return null;
     const reason = refusal(root, found.title);
-    if (reason) emitDeny(refusalLine(found.title, reason), hint(reason));
-    return 0;
+    return reason ? denial(refusalLine(found.title, reason), hint(reason)) : null;
 }
 
-module.exports = { prTitle, words, skeleton, hint, nearestScopes };
-
-if (require.main === module) {
+function answer(payload) {
     try {
-        process.exit(main());
+        return decide(payload);
     } catch {
-        process.exit(0);
+        return null;
     }
 }
+
+module.exports = { answer, prTitle, words, skeleton, hint, nearestScopes };
+
+if (require.main === module) runGuards([answer]);

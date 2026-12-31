@@ -12,42 +12,7 @@
     {
       "event": "PreToolUse",
       "matcher": "Bash",
-      "command": "node bin/commit-skill-context.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node bin/branch-deny-checkout-in-main-clone.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node bin/branch-deny-pid-branch-name.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node bin/build-deny-local.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node bin/worktree-deny-divergent-layout.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node bin/pr-deny-unconventional-title.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node bin/pr-watch-context.cjs"
-    },
-    {
-      "event": "PreToolUse",
-      "matcher": "Bash",
-      "command": "node bin/pr-watch-park-guard.cjs"
+      "command": "node bin/bash-guards.cjs"
     },
     {
       "event": "PreToolUse",

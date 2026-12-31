@@ -283,9 +283,9 @@ test('malformed input passes', () => {
     }
 });
 
-test('hooks.json runs the guard for Bash and for EnterWorktree and Agent', () => {
+test('hooks.json runs the guard for EnterWorktree and Agent, and the Bash runner names it', () => {
     const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8')).hooks.PreToolUse;
     const groups = hooks.filter((group) => group.hooks.some((h) => h.command.includes('bin/worktree-deny-divergent-layout.cjs')));
-    const matchers = groups.map((group) => group.matcher).sort();
-    assert.deepEqual(matchers, ['Agent|Task|EnterWorktree', 'Bash']);
+    assert.deepEqual(groups.map((group) => group.matcher), ['Agent|Task|EnterWorktree']);
+    assert.ok(require('../bin/bash-guards.cjs').GUARDS.includes('worktree-deny-divergent-layout'));
 });

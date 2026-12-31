@@ -33,7 +33,8 @@ function run(command, cwd, extra = {}) {
         encoding: 'utf8',
         env: { ...process.env, TMPDIR: SYSTEM_TMP, TEMP: SYSTEM_TMP, TMP: SYSTEM_TMP },
     });
-    return { exitCode: r.status, stderr: r.stderr };
+    assert.strictEqual(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
 }
 
 for (const command of [
@@ -44,11 +45,11 @@ for (const command of [
     'git switch -',
 ]) {
     test(`blocks \`${command}\` in a qol-* main clone`, () => {
-        const r = run(command, MAIN_CLONE);
-        assert.strictEqual(r.exitCode, 2);
-        assert.match(r.stderr, /branch switch BLOCKED/);
-        assert.ok(r.stderr.includes(MAIN_CLONE));
-        assert.match(r.stderr, /git worktree add \.\.\/worktrees\//);
+        const denial = run(command, MAIN_CLONE);
+        assert.strictEqual(denial.permissionDecision, 'deny');
+        assert.match(denial.permissionDecisionReason, /branch switch BLOCKED/);
+        assert.ok(denial.permissionDecisionReason.includes(MAIN_CLONE));
+        assert.match(denial.permissionDecisionReason, /git worktree add \.\.\/worktrees\//);
     });
 }
 
@@ -61,26 +62,26 @@ for (const command of [
     'git checkout -b emergency # intentional',
 ]) {
     test(`allows \`${command}\` in a qol-* main clone`, () => {
-        assert.strictEqual(run(command, MAIN_CLONE).exitCode, 0);
+        assert.strictEqual(run(command, MAIN_CLONE), null);
     });
 }
 
 test('follows cd and git -C into the main clone from elsewhere', () => {
-    assert.strictEqual(run(`cd '${MAIN_CLONE}' && git checkout -b feat-x`, SANDBOX).exitCode, 2);
-    assert.strictEqual(run(`git -C '${MAIN_CLONE}' checkout -b feat-x`, SANDBOX).exitCode, 2);
+    assert.strictEqual(run(`cd '${MAIN_CLONE}' && git checkout -b feat-x`, SANDBOX)?.permissionDecision, 'deny');
+    assert.strictEqual(run(`git -C '${MAIN_CLONE}' checkout -b feat-x`, SANDBOX)?.permissionDecision, 'deny');
 });
 
 test('reads the folder the tool call names before the session folder', () => {
     const command = 'git checkout -b feat-x';
-    assert.strictEqual(run(command, SANDBOX, { tool_input: { command, cwd: MAIN_CLONE } }).exitCode, 2);
+    assert.strictEqual(run(command, SANDBOX, { tool_input: { command, cwd: MAIN_CLONE } })?.permissionDecision, 'deny');
 });
 
 test('allows branch work in a worktree', () => {
-    assert.strictEqual(run('git checkout -b feat-x', WORKTREE).exitCode, 0);
-    assert.strictEqual(run(`cd '${WORKTREE}' && git checkout -b feat-x`, MAIN_CLONE).exitCode, 0);
+    assert.strictEqual(run('git checkout -b feat-x', WORKTREE), null);
+    assert.strictEqual(run(`cd '${WORKTREE}' && git checkout -b feat-x`, MAIN_CLONE), null);
 });
 
 test('ignores a repository that is not qol-*, and other tools', () => {
-    assert.strictEqual(run('git checkout -b feat-x', OTHER_REPO).exitCode, 0);
-    assert.strictEqual(run('git checkout -b feat-x', MAIN_CLONE, { tool_name: 'Read' }).exitCode, 0);
+    assert.strictEqual(run('git checkout -b feat-x', OTHER_REPO), null);
+    assert.strictEqual(run('git checkout -b feat-x', MAIN_CLONE, { tool_name: 'Read' }), null);
 });

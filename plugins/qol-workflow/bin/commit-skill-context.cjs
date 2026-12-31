@@ -15,19 +15,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { saidInContext } = require('../hooks/_kit/context.mjs');
+const { runGuards } = require('../hooks/_kit/guards.mjs');
 
 const CONTEXT_MARKER = 'REMINDER from pre-commit hook';
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 
 const COMMIT_INVOCATION = /(^|[\s;&|`])git\s+([a-z-]+\s+)*commit(\s|$)/;
-
-function readStdin() {
-    try {
-        return fs.readFileSync(0, 'utf8');
-    } catch {
-        return '';
-    }
-}
 
 function stripFrontmatter(skillContent) {
     const lines = skillContent.split(/\r?\n/);
@@ -52,38 +45,28 @@ function resolvePluginRoot() {
     return path.resolve(__dirname, '..');
 }
 
-function main() {
-    const raw = readStdin().trim();
-    if (!raw) return 0;
-
-    let payload;
-    try {
-        payload = JSON.parse(raw);
-    } catch {
-        return 0;
-    }
-
-    if (!QOL_PATH_COMPONENT.test(payload.cwd || process.cwd())) return 0;
+function answer(payload) {
+    if (!QOL_PATH_COMPONENT.test(payload.cwd || process.cwd())) return null;
 
     const tool = payload.tool_name || payload.tool || '';
-    if (tool !== 'Bash') return 0;
+    if (tool !== 'Bash') return null;
 
     const cmd = (payload.tool_input && payload.tool_input.command) || '';
-    if (!cmd || !COMMIT_INVOCATION.test(cmd)) return 0;
-    if (saidInContext(payload, CONTEXT_MARKER)) return 0;
+    if (!cmd || !COMMIT_INVOCATION.test(cmd)) return null;
+    if (saidInContext(payload, CONTEXT_MARKER)) return null;
 
     const skillFile = path.join(resolvePluginRoot(), 'skills', 'commit', 'SKILL.md');
-    if (!fs.existsSync(skillFile)) return 0;
+    if (!fs.existsSync(skillFile)) return null;
 
     let skillContent;
     try {
         skillContent = fs.readFileSync(skillFile, 'utf8');
     } catch {
-        return 0;
+        return null;
     }
 
     const body = stripFrontmatter(skillContent).trim();
-    if (!body) return 0;
+    if (!body) return null;
 
     const context = `${CONTEXT_MARKER} (plugin:qol-workflow:commit skill):
 
@@ -92,18 +75,14 @@ ${body}
 Apply these rules to the commit you are about to make. The hard rule on no
 AI attribution is enforced by the kit plugin's commit-guard hook; do not test it.`;
 
-    const out = {
+    return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             additionalContext: context,
         },
     };
-    process.stdout.write(JSON.stringify(out));
-    return 0;
 }
 
-module.exports = { stripFrontmatter, COMMIT_INVOCATION };
+module.exports = { answer, stripFrontmatter, COMMIT_INVOCATION };
 
-if (require.main === module) {
-    process.exit(main());
-}
+if (require.main === module) runGuards([answer]);

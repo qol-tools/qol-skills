@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { saidInContext } = require('../hooks/_kit/context.mjs');
+const { runGuards } = require('../hooks/_kit/guards.mjs');
 
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 
@@ -28,14 +29,6 @@ const FLAG = '.qol-pr-watch-reminder-off';
 const GH_TIMEOUT_MS = 4000;
 const FULL_MARKER_LENGTH = 48;
 const WATCHER_COMMAND = /`([^`]*pr-watch\.cjs <pr-url>[^`]*)`/;
-
-function readStdin() {
-    try {
-        return fs.readFileSync(0, 'utf8');
-    } catch {
-        return '';
-    }
-}
 
 function pluginRoot() {
     return process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..');
@@ -155,37 +148,28 @@ function contextText(text, payload) {
     return `[qol-pr-watch] Watch it: \`${command}\``;
 }
 
-function main() {
-    let payload;
-    try {
-        payload = JSON.parse(readStdin());
-    } catch {
-        return 0;
-    }
-    if ((payload.tool_name || payload.tool) !== 'Bash') return 0;
-    if (!QOL_PATH_COMPONENT.test(payload.cwd || process.cwd())) return 0;
-    if (silenced()) return 0;
+function answer(payload) {
+    if ((payload.tool_name || payload.tool) !== 'Bash') return null;
+    if (!QOL_PATH_COMPONENT.test(payload.cwd || process.cwd())) return null;
+    if (silenced()) return null;
 
     const command = payload.tool_input?.command ?? '';
     const hit = trigger(command, payload.cwd || process.cwd());
     const subagent = Boolean(payload.agent_id);
-    if (!hit || (!subagent && isSwitchboard()) || (hit.url && watchedPullRequests().has(hit.url))) return 0;
+    if (!hit || (!subagent && isSwitchboard()) || (hit.url && watchedPullRequests().has(hit.url))) return null;
 
     const root = pluginRoot();
     const text = reminderText(root, subagent);
-    if (!text) return 0;
+    if (!text) return null;
 
-    process.stdout.write(JSON.stringify({
+    return {
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             additionalContext: render(contextText(text, payload), root, hit.url),
         },
-    }));
-    return 0;
+    };
 }
 
-module.exports = { trigger, armsPullRequest, render, parkBinary, reminderText, silenced, pushDir, openPullRequestUrl, isSwitchboard, watchedPullRequests };
+module.exports = { answer, trigger, armsPullRequest, render, parkBinary, reminderText, silenced, pushDir, openPullRequestUrl, isSwitchboard, watchedPullRequests };
 
-if (require.main === module) {
-    process.exit(main());
-}
+if (require.main === module) runGuards([answer]);
