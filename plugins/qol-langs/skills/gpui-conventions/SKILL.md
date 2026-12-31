@@ -300,15 +300,9 @@ No need for `cx.app_mut()`. Call `cx.quit()` from any view context.
 
 If you get a compiler error that `.on_click()` or `.overflow_y_scroll()` doesn't exist on `div()`, it is because they require the element to preserve state (i.e. implement `StatefulInteractiveElement`). You MUST give the div an element ID first via `.id("some-id")` to unlock these methods.
 
-### `.hover()` closure argument is a `StyleRefinement`
+### Hover goes through the kit
 
-The `.hover(|h| ...)` closure on elements does not pass a `Div`, it passes a blank `StyleRefinement`. You cannot use builder methods like `.bg()`. You must modify the properties directly:
-```rust
-.hover(|mut h| {
-    h.background = Some(rgb(0x1e2640).into());
-    h
-})
-```
+Never style `.hover()` by hand: `kit.lit(element)` lights the words and icons of what takes a click (`qol-project:qol-gpui-theme`, section "Hover lights the words").
 
 ### Eagerly stealing OS window focus
 
@@ -388,11 +382,7 @@ window.focus(&view.focus_handle(cx));  // 1 arg only
 div()
     .id("my-element")
     .track_focus(&self.focus_handle)
-    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
-        match event.keystroke.key.as_str() {
-            "backspace" => { this.query.pop(); cx.notify(); }
-            "a" => { this.query.push('a'); cx.notify(); }
-            _ => {}
-        }
-    }))
+    .on_key_down(cx.listener(Self::handle_key))
 ```
+
+Typed text never goes through a key match of the view's own: `text_edit::apply_edit_key(field, keystroke, clipboard)` edits it (`qol-project:qol-gpui-theme`, section "The keys in typed text").
