@@ -48,7 +48,7 @@ The manifest test in `src/main.rs` parses `plugin.toml` via `PluginManifest` and
 
 ## Required verification
 
-Before reporting work complete, run format, Clippy with warnings denied, build, the plugin tests, and `cargo run -q -p qol -- check`. Change `libs/zigbee` only with its own tests green too.
+The checks in `qol-project:qol-arch-code`, section "Verification matrix", plugin tests, the `libs/zigbee` tests and `qol check` run in CI (`qol-workflow:qol-monorepo-rules`, section "CI builds and tests").
 
 If you touched `plugin.toml`, the daemon protocol, the action dispatcher, or the ZNP/ZCL stack, restart the daemon before judging behavior (see `qol-tray:qol-tray-dev-recompile`). Verify actual hardware behavior: toggle the main light, change brightness, set color, set color temp. A passing type-check does not mean the feature works; Zigbee is full of silent failure modes (frame ack lost, device address changed after re-pair, ZCL command unsupported by the device profile).
 
