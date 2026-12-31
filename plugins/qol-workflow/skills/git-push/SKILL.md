@@ -1,17 +1,22 @@
 ---
 name: git-push
-description: Use when the user asks to push a repo or branch, or asks you to decide whether to push. Reviews the unpushed commits for iteration chains and squashes them before they leave the machine, verifies local branch state, syncs with the remote using git pull --rebase before pushing, and handles divergence safely for the qol workspace repos.
+description: Use when the user asks to push a repo or branch, or asks you to decide whether to push. Before a direct push to main, squashes iteration chains in the unpushed commits; verifies local branch state, syncs with the remote using git pull --rebase before pushing, and handles divergence safely for the qol workspace repos.
 ---
 
 # git-push
 
 Use this skill when the user asks to push a branch or update a remote.
 
-## The squash ritual, before every push
+## The squash ritual, before a direct push to `main`
 
-Run this every single time, on every repo, before any verification or pull. A
-push is the moment iteration becomes permanent, and it is the last moment the
-history is still yours to shape.
+Run this before every direct push to `main`, the normal route of qol-skills,
+before any verification or pull. A push is the moment iteration becomes
+permanent, and it is the last moment the history is still yours to shape.
+
+A pull request branch is not squashed by hand: it may carry work-in-progress and
+fix commits, because the merge queue squashes it (`qol-workflow:git-trees`,
+"Final delivery invariant"). When and how to push it:
+`qol-workflow:qol-monorepo-rules`.
 
 ```bash
 git log --format="%h %ad %s" --date=format:"%m-%d %H:%M" origin/<branch>..<branch>
@@ -73,7 +78,7 @@ driver with a manual lockfile conflict resolution.
 
 ## Workflow
 
-1. Run the squash ritual above on the unpushed range, then check the repository root, branch, upstream, worktree location, and dirty state. Confirm that `main` is in the main clone or that a feature branch is in its worktree.
+1. Before a direct push to `main`, run the squash ritual above on the unpushed range. Then check the repository root, branch, upstream, worktree location, and dirty state. Confirm that `main` is in the main clone or that a feature branch is in its worktree.
 2. Confirm the requested repository and branch. Call out unrelated dirty changes before any pull, rebase, or push.
 3. **Run the repo-native verification workflow first.** In qol-monorepo the build, test and lint gate is CI on the pull request (`qol-workflow:qol-monorepo-rules`, "CI builds and tests"), so steps 3 to 5 do not run there. Elsewhere, if the repo has a native verification command or project script, run that exact workflow before raw tool commands.
 4. **Run the CI-equivalent lint and test suite for the affected scope.** Prefer the repository's affected-target planner or documented verification command. For a standalone Rust repo without a more specific workflow, use:
@@ -92,11 +97,11 @@ driver with a manual lockfile conflict resolution.
 9. Fetch immediately after the push and compare `HEAD` with `origin/<branch>`. Release automation may create a version-only descendant commit as soon as the push lands.
 10. If the remote is strictly ahead by expected automation commits, run `git pull --ff-only` and verify the checkout is clean and synchronized. If histories diverged or the remote commit is unexpected, stop and report instead of guessing.
 
-**NEVER push based on partial verification. NEVER fix-commit-push iteratively. Get it right locally first, and never push a `feat, fix, fix, fix` chain that should have been one commit.**
+**NEVER push based on partial verification. On a direct push to `main`, never fix-commit-push iteratively: get it right locally first, and never push a `feat, fix, fix, fix` chain that should have been one commit.**
 
 ## Guardrails
 
-- Never force-push unless the user explicitly asks for it.
+- Force-push follows `qol-workflow:qol-monorepo-rules`, "Never ask whether to push or open a pull request".
 - Never discard local changes to make a push succeed.
 - If the checkout has unrelated dirty changes, call that out before pulling or pushing.
 - If the target is `main`, be especially strict about rebasing first.

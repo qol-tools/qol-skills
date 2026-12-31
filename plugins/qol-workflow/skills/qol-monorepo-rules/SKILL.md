@@ -73,8 +73,8 @@ run `gh pr merge --disable-auto <number>` and wait for their word.
 When your work leaves commits on a branch, push the branch and open its pull
 request without asking, as "Every pull request merges itself" says. Put
 `Session: <key>` as the last line of the pull request body, where `<key>` is your
-spawn key in `sessions_list`. Never force-push. Skip the push only when the user
-said not to push.
+spawn key in `sessions_list`. Never force-push unless the user explicitly asks
+for it. Skip the push only when the user said not to push.
 
 ## Forks and lanes report to their parent
 
