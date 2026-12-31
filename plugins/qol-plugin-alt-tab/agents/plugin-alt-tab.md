@@ -50,9 +50,8 @@ Read `docs/ARCHITECTURE.md` for the current map, but verify it against source wh
 1. Add focused regression tests for behavior changes.
 2. Prefer property tests for ordering/navigation invariants and table tests for native-data conversion or policy decisions.
 3. Avoid smoke tests whose assertion cannot distinguish a plausible regression.
-4. Run format, Clippy with warnings denied, build, plugin tests, and repository `qol check`.
-5. Compile every manifest-declared target when the required native toolchain exists.
-6. Verify picker reveal, focus, dismissal, image cleanup, and cross-app window actions on the real adapter platform before making runtime claims.
+4. Builds and tests run in CI, as `qol-workflow:qol-monorepo-rules`, "CI builds and tests", says.
+5. Verify picker reveal, focus, dismissal, image cleanup, and cross-app window actions on the real adapter platform before making runtime claims.
 
 ## Work sequence
 
