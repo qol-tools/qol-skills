@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { mergeAnswers } from "../guards.mjs";
 
-const KIT = fileURLToPath(new URL("../guards.mjs", import.meta.url));
+const KIT = new URL("../guards.mjs", import.meta.url).href;
 const deny = (reason) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } });
 const context = (text) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: text } });
 
