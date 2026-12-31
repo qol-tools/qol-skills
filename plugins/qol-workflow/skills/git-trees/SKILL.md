@@ -20,7 +20,7 @@ A commit on its local `main` is the mistake this rule exists to prevent; create 
 
 **NEVER `git checkout -b`, `git checkout <other-branch>`, `git switch -c`, or `git switch <other-branch>` inside a qol main clone.**
 
-The branch-switch ban is enforced by the `branch-deny-checkout-in-main-clone` PreToolUse hook.
+The branch-switch ban is enforced by the `branch-deny-checkout-in-main-clone` PreToolUse hook. It reads branch moves with the shared `kit-src/hook-kit/branch-move.mjs`, the same reader the general `branch-switch-guard` plugin uses.
 It exists to keep the main clone on `main` so `qol sync` and `qol dev` see fresh code.
 Work happens in worktrees, so the main clone never needs to switch branches.
 
@@ -71,10 +71,10 @@ Follow `qol-workflow:commit` for message and hook rules before invoking `git com
 ### What the main-clone hook allows
 
 - `git checkout main` / `git checkout master` / `git switch main`
-- `git checkout -- <files>` (path checkout, not branch switch)
-- `git checkout HEAD~1` / `git checkout <SHA>` (revision checkout)
-- Anything inside a `worktrees/<feature>/` directory (you're already in a worktree - branch ops are expected)
-- Any command suffixed with ` # intentional` (rare recovery path; document why in the same turn)
+- File restores: `git checkout -- <files>`, `git checkout .`, `git checkout <ref> -- <files>`, `git checkout <file>`
+- Revisions: `git checkout HEAD~1`, a SHA, a tag, `origin/main`, `--detach`
+- Anything in a linked worktree or in a clone under the system temp folder
+- Any command suffixed with ` # intentional` (rare recovery path; document why in the same turn). `branch-switch-guard` does not read that suffix
 
 ## qol-monorepo: worktree and PR by default. Direct-to-main only on an explicit ask.
 
