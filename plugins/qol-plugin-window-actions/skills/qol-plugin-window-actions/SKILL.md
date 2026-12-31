@@ -47,7 +47,8 @@ module does not by itself make that platform supported.
 
 The end-to-end flow crosses qol-tray and the plugin:
 
-1. `plugin.toml` marks each glide action as continuous.
+1. `plugin.toml` marks each glide action as `continuous` and `while_held`, so the
+   launcher does not list it.
 2. qol-tray registers the hotkey and emits structured `start`, `heartbeat`, and
    `stop` phases.
 3. `src/app/` parses the phase and keeps one `GlideController` alive for
