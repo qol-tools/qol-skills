@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const PR_INVOCATION = /(^|[\s;&|`(])gh\s+pr\s+(create|edit)(\s|$)/;
+const REPO_FLAG = /(?:^|\s)(?:--repo(?:=|\s+)|-R(?:=|\s*))/;
 
 function readStdin() {
     try {
@@ -34,6 +35,8 @@ function words(command) {
         } else if (/\s/.test(char)) {
             if (current !== null) out.push(current);
             current = null;
+        } else if (char === '\\' && command[index + 1] === '\n') {
+            index += 1;
         } else if (char === '\\' && index + 1 < command.length) {
             current = (current ?? '') + command[++index];
         } else {
@@ -77,6 +80,7 @@ function skeleton(command) {
         if (char === "'" || char === '"') {
             quote = char;
         } else if (char === '\\') {
+            if (command[index + 1] === '\n') shape[index] = shape[index + 1] = ' ';
             index += 1;
         } else if (char === '\n' && terminators.length) {
             index = blankHeredocBodies(command, index + 1, terminators, shape) - 1;
@@ -104,19 +108,26 @@ function cdTarget(command, shape, before) {
     return target;
 }
 
+function repoFlag(command, shape, start) {
+    const end = start + segment(command, shape, start).length;
+    const flag = REPO_FLAG.exec(shape.slice(start, end));
+    return flag ? words(command.slice(start + flag.index + flag[0].length, end))[0] ?? null : null;
+}
+
 function prTitle(command) {
     const shape = skeleton(command);
     const match = shape.match(PR_INVOCATION);
     if (!match) return null;
     const verb = match[2];
     const dir = cdTarget(command, shape, match.index);
+    const repo = repoFlag(command, shape, match.index + match[0].length);
     const args = words(segment(command, shape, match.index + match[0].length));
     for (let index = 0; index < args.length; index += 1) {
         const arg = args[index];
-        if (arg === '--title' || arg === '-t') return { verb, title: args[index + 1] ?? '', dir };
-        if (arg.startsWith('--title=')) return { verb, title: arg.slice('--title='.length), dir };
+        if (arg === '--title' || arg === '-t') return { verb, title: args[index + 1] ?? '', dir, repo };
+        if (arg.startsWith('--title=')) return { verb, title: arg.slice('--title='.length), dir, repo };
     }
-    return { verb, title: null, dir };
+    return { verb, title: null, dir, repo };
 }
 
 function workingDir(base, dir) {
@@ -148,8 +159,19 @@ function commonDir(cwd) {
 function gateDir(base, dir) {
     const target = workingDir(base, dir);
     if (target === base) return base;
-    const own = commonDir(base);
-    return own && commonDir(target) === own ? target : base;
+    const other = commonDir(target);
+    if (!other) return base;
+    return commonDir(base) === other ? target : null;
+}
+
+function repoSlug(value) {
+    return value.replace(/\/+$/, '').replace(/\.git$/, '').split(/[/:]/).slice(-2).join('/').toLowerCase();
+}
+
+function namesAnotherRepo(root, named) {
+    if (!named || named.includes('$')) return false;
+    const origin = spawnSync('git', ['-C', root, 'remote', 'get-url', 'origin'], { encoding: 'utf8' });
+    return origin.status === 0 && repoSlug(origin.stdout.trim()) !== repoSlug(named);
 }
 
 function refusal(root, title) {
@@ -215,8 +237,9 @@ function main() {
     const found = prTitle(command);
     if (!found) return 0;
     const base = (payload.tool_input && payload.tool_input.cwd) || payload.cwd || process.cwd();
-    const root = repoRoot(gateDir(base, found.dir));
-    if (!root || !fs.existsSync(path.join(root, '.githooks', 'commit-msg'))) return 0;
+    const dir = gateDir(base, found.dir);
+    const root = dir && repoRoot(dir);
+    if (!root || !fs.existsSync(path.join(root, '.githooks', 'commit-msg')) || namesAnotherRepo(root, found.repo)) return 0;
     if (found.title === null) {
         if (found.verb === 'create') emitDeny(MISSING_TITLE, `pass --title "${TITLE_SHAPE}" (at most 72 characters, scope from the workspace members); --fill is refused.`);
         return 0;

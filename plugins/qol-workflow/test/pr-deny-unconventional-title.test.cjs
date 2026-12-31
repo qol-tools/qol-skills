@@ -56,10 +56,10 @@ function denyLines(denied) {
 }
 
 test('reads the title from every flag form', () => {
-    assert.deepEqual(prTitle('gh pr create --title "feat: a b" --body x'), { verb: 'create', title: 'feat: a b', dir: null });
-    assert.deepEqual(prTitle("gh pr edit 41 -t 'fix(peers): c'"), { verb: 'edit', title: 'fix(peers): c', dir: null });
-    assert.deepEqual(prTitle('cd x && gh pr create --title=refactor:\\ d'), { verb: 'create', title: 'refactor: d', dir: 'x' });
-    assert.deepEqual(prTitle('gh pr create --fill'), { verb: 'create', title: null, dir: null });
+    assert.deepEqual(prTitle('gh pr create --title "feat: a b" --body x'), { verb: 'create', title: 'feat: a b', dir: null, repo: null });
+    assert.deepEqual(prTitle("gh pr edit 41 -t 'fix(peers): c'"), { verb: 'edit', title: 'fix(peers): c', dir: null, repo: null });
+    assert.deepEqual(prTitle('cd x && gh pr create --title=refactor:\\ d'), { verb: 'create', title: 'refactor: d', dir: 'x', repo: null });
+    assert.deepEqual(prTitle('gh pr create --fill'), { verb: 'create', title: null, dir: null, repo: null });
     assert.equal(prTitle('gh pr view 41'), null);
 });
 
@@ -73,6 +73,24 @@ test('ignores gh pr create written inside a heredoc body or a quoted string', ()
     assert.equal(prTitle(`cat > notes.md <<EOF\nopen it with \`gh pr create --draft\`\nEOF`), null);
     assert.equal(prTitle(`rg -n "gh pr create --fill" skills`), null);
     assert.equal(prTitle(`cat <<'EOF'\nx\nEOF\ngh pr create --title "fix(tray): a"`).title, 'fix(tray): a');
+});
+
+test('reads flags after a backslash line break', () => {
+    const broken = 'cd /a && gh pr create \\\n  --repo o/r \\\n  --title "fix(tray): a" \\\n  --body x\ngh pr view';
+    assert.deepEqual(prTitle(broken), { verb: 'create', title: 'fix(tray): a', dir: '/a', repo: 'o/r' });
+    assert.equal(prTitle('gh pr \\\n  create --fill').verb, 'create');
+    assert.equal(prTitle('gh pr create --fill\n--title "fix(tray): a"').title, null);
+});
+
+test('reads the repository from every flag form, never from quoted text', () => {
+    assert.equal(prTitle('gh pr create --repo o/r --title x').repo, 'o/r');
+    assert.equal(prTitle('gh pr create --repo=o/r --title x').repo, 'o/r');
+    assert.equal(prTitle('gh pr create --title x -R "o/r"').repo, 'o/r');
+    assert.equal(prTitle('gh pr edit 4 -Ro/r --title x').repo, 'o/r');
+    assert.equal(prTitle('gh pr edit 4 -R=o/r --title x').repo, 'o/r');
+    assert.equal(prTitle('gh pr create --fill --repo https://github.com/o/r').repo, 'https://github.com/o/r');
+    assert.equal(prTitle('gh pr create --title "docs: the -R flag" --body "use --repo a/b"').repo, null);
+    assert.equal(prTitle('gh pr create --title x && gh pr view -R o/r').repo, null);
 });
 
 test('takes the directory from the last cd before the call', () => {
@@ -143,8 +161,34 @@ test('never runs the gate of a foreign repository a cd names', () => {
     const marker = path.join(foreign, 'ran');
     fs.mkdirSync(path.join(foreign, '.githooks'));
     fs.writeFileSync(path.join(foreign, '.githooks', 'commit-msg'), `#!/usr/bin/env bash\ntouch "${marker}"\nexit 0\n`);
-    denyLines(run(`cd '${foreign}' && gh pr create --title "feat(update-manager): add it"`, main));
+    assert.equal(run(`cd '${foreign}' && gh pr create --title "feat(update-manager): add it"`, main), null);
+    assert.equal(run(`cd '${foreign}' && gh pr create --fill`, main), null);
     assert.equal(fs.existsSync(marker), false);
+});
+
+test('leaves a pull request in another repository alone when --repo or -R names it', () => {
+    const root = repo({ gate: true, scopes: 'tray' });
+    spawnSync('git', ['-C', root, 'remote', 'add', 'origin', 'git@github.com:Acme/mono.git']);
+    const title = '--title "Anything goes"';
+    for (const flag of ['--repo other/tool', '--repo=other/mono', '-R acme/other', '-R https://github.com/other/mono']) {
+        assert.equal(run(`gh pr create ${flag} ${title}`, root), null, flag);
+        assert.equal(run(`gh pr edit 4 ${title} ${flag}`, root), null, flag);
+    }
+    for (const flag of ['--repo acme/mono', '-R github.com/ACME/mono', '--repo=https://github.com/acme/mono.git', '-R "$REPO"']) {
+        denyLines(run(`gh pr create ${flag} ${title}`, root));
+    }
+});
+
+test('judges a named repository against the origin of the worktree a cd names', () => {
+    const main = repo({ gate: true, scopes: 'tray' });
+    spawnSync('git', ['-C', main, 'remote', 'add', 'origin', 'https://github.com/acme/mono']);
+    const branch = worktreeOf(main, 'tray');
+    assert.equal(run(`cd '${branch}' && gh pr create -R other/tool --title "Anything goes"`, main), null);
+    denyLines(run(`cd '${branch}' && gh pr create -R acme/mono --title "Anything goes"`, main));
+});
+
+test('keeps judging a named repository when the folder has no origin to compare', () => {
+    denyLines(run('gh pr create -R other/tool --title "Anything goes"', repo({ gate: true })));
 });
 
 test('denies gh pr create without a title and allows an edit without one', () => {

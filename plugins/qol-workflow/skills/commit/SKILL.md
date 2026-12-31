@@ -70,8 +70,10 @@ Enforced by `bin/pr-deny-unconventional-title.cjs`, which runs the repository's
 own `.githooks/commit-msg` on the `gh pr create` / `gh pr edit` title and
 refuses `gh pr create` without `--title`. When a leading `cd` names a worktree
 of the session's own repository it runs that worktree's gate, so a new plugin's
-scope passes; any other directory's gate never runs, since the hook executes
-before permission approval. It ignores
+scope passes. The gate judges only its own repository: a command whose `cd`
+names another repository, or whose `--repo` or `-R` names another than the
+folder's `origin`, passes unjudged, and the other repository's gate never runs,
+since the hook executes before permission approval. It ignores
 `gh pr create` written inside a heredoc body or a quoted string. Its deny names
 the actual length against the cap, or the nearest and all allowed scopes.
 Residual: a title built by shell expansion or set in the web UI is not seen;
