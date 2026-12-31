@@ -189,6 +189,13 @@ or rename changes the rule without touching the hook. It checks:
   or a `qol-config.toml` row sends it one. Declare the `input` of every action
   whose handler reads one: a handler that reads input neither file names is not
   seen.
+- **Launcher list**: anything a key can run is also in the launcher, from the same
+  `[action.<id>]` entry (`PluginManifest::launcher_actions`), so a plugin writes no
+  entry for it. Only `open` keeps an exported `[[shortcuts]]`, because it is the
+  app itself; an exported shortcut for any other action is denied. An action that
+  only makes sense while its key is down, such as a window glide, sets
+  `while_held = true`. Residual: a missing `while_held` is not seen, so test each
+  new `continuous` action once from the launcher.
 - **Switches**: whatever is on or off gets one action labelled "Toggle <thing>"
   with `switch = { on = "<action>", off = "<action>" }`, and both sides stay
   actions a key can run. The hotkey list folds the three into one card with a
