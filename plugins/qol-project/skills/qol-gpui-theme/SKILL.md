@@ -1034,7 +1034,7 @@ plugin's settings and every list a search fills.
 Enforced by the design guard rule `tile-letters` and the contract lint rules `ownPicture` and
 `lookupPicture` (`qac lint`).
 
-Incident (2026-12): 82 of the 102 actions in the hotkey picker, every plugin in it and 45
+Incident (2026-12): most actions in the hotkey picker, every plugin in it and many
 choices in settings showed one to three letters, such as `BM` and `DM` for brighter and dimmer.
 
 ### Rows that open
