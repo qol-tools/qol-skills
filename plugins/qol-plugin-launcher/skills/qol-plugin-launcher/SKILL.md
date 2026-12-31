@@ -45,7 +45,7 @@ Keep platform differences inside feature-owned `platform/` modules. Keep ranking
 - File caches are versioned/validated and fail closed to a rescan when corrupt or incompatible.
 - Time arithmetic saturates under clock skew; frecency cannot underflow or become negative.
 - Property-test generators must actually distinguish query and padding alphabets.
-- Plugin actions come from `launcher-actions.json`, which the tray writes (`qol_plugin_api::launcher_actions`). Every typed word must start a word of the label or of the plugin's name. Enter hides the launcher first and then asks the tray to run the action like a key press (`host_exec::press_action`), so a window action meets the window that was in front and the tray shows any failure.
+- Plugin actions come from `launcher-actions.json`, which the tray writes (`qol_plugin_api::launcher_actions`). Every typed word must start a word of the label or of the plugin's name. Enter hides the launcher first and then asks the tray to run the action like a key press (`host_exec::press_action`), so a window action meets the window that was in front and the tray shows any failure. The launcher starts before the tray has written its lists, so once it is subscribed to `LauncherAppsSynced` it reads them and the app folders again (`WatchSignal::Listening`). A toggle outranks its on and off sides and is sized by the word that matched (`sizing::toggle_strength`), so it is never drawn smaller than them.
 - Launch functions receive structured paths/arguments. Never reconstruct shell command strings for application bundles or user paths.
 - Unsupported target behavior returns a typed error from its adapter.
 
