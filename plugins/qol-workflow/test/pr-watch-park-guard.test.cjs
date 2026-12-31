@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const HOOK = path.join(__dirname, '..', 'bin', 'pr-watch-park-guard.cjs');
-const { decide, unparkedWatcher, misplacedWatcher, settledArmings, subagentTranscript } = require('../bin/pr-watch-park-guard.cjs');
+const { decide, unparkedWatcher, misplacedWatcher, settledArmings, subagentTranscript, readOnlyLookup, watcherMarks } = require('../bin/pr-watch-park-guard.cjs');
 
 const URL = 'https://github.com/o/r/pull/7';
 const PARK = `qol-cli-sessions park -- node /p/bin/pr-watch.cjs ${URL} --pretty`;
@@ -146,9 +146,14 @@ test('the hook process prints the deny and exits 0', () => {
 
 const READ = { tool_name: 'Read', tool_input: { file_path: '/x' } };
 const run = (command) => ({ tool_name: 'Bash', tool_input: { command } });
-function pre(lines, tool = READ, exec = () => null, env = {}, extra = {}, settled = new Set()) {
+function memoryMarks() {
+    const times = new Map();
+    return { at: (id) => times.get(id), add: (id) => (id ? times.set(id, Date.now()) : null) };
+}
+
+function pre(lines, tool = READ, exec = () => null, env = {}, extra = {}, settled = new Set(), marks = memoryMarks()) {
     const transcript = lines.flat().join('\n');
-    return decide({ hook_event_name: 'PreToolUse', transcript_path: '/t.jsonl', cwd: '/work/qol-monorepo', ...tool, ...extra }, () => transcript, exec, env, settled);
+    return decide({ hook_event_name: 'PreToolUse', transcript_path: '/t.jsonl', cwd: '/work/qol-monorepo', ...tool, ...extra }, () => transcript, exec, env, settled, undefined, marks);
 }
 
 const CREATE = 'gh pr create --title "a: b"';
@@ -389,9 +394,9 @@ for (const [name, command, background, denied] of watcherCalls) {
     });
 }
 
-function subPre(lines, tool = READ, exec = () => null, extra = {}, settled = new Set()) {
+function subPre(lines, tool = READ, exec = () => null, extra = {}, settled = new Set(), marks = memoryMarks()) {
     const transcript = lines.flat().join('\n');
-    return decide({ hook_event_name: 'PreToolUse', transcript_path: '/parent.jsonl', cwd: '/work/qol-monorepo', ...AGENT, ...tool, ...extra }, () => transcript, exec, {}, settled, () => '/sub.jsonl');
+    return decide({ hook_event_name: 'PreToolUse', transcript_path: '/parent.jsonl', cwd: '/work/qol-monorepo', ...AGENT, ...tool, ...extra }, () => transcript, exec, {}, settled, () => '/sub.jsonl', marks);
 }
 
 const runBg = (command) => ({ tool_name: 'Bash', tool_input: { command, run_in_background: true } });
@@ -591,4 +596,139 @@ test('hooks.json registers the guard for SubagentStop', () => {
     const hooks = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8')).hooks;
     assert.match(hooks.SubagentStop[0].hooks[0].command, /bin\/pr-watch-park-guard\.cjs/);
     assert.equal(hooks.SubagentStop[0].hooks[0].command, hooks.Stop[0].hooks[0].command);
+});
+
+const lookupCases = [
+    ['a view', 'gh pr view 7 --json url,state', true],
+    ['a list', 'gh pr list --head my-branch --json url', true],
+    ['a status', 'gh pr status', true],
+    ['checks', 'gh pr checks 7', true],
+    ['checks that watch', 'gh pr checks 7 --watch', false],
+    ['checks that watch with a value', 'gh pr checks 7 --watch=true', false],
+    ['a view after a cd', "cd '/work/my repo' && gh pr view 7", true],
+    ['a view piped into jq with a pipe in the filter', "gh pr list --json url | jq '.[] | .url'", true],
+    ['a view piped through several filters', 'gh pr view 7 --json url -q .url | rg pull | cut -d/ -f7 | tail -n 1 | head -1', true],
+    ['two lookups', 'gh pr view 7; gh pr status', true],
+    ['two lookups on two lines', 'gh pr view 7\ngh pr status', true],
+    ['a lookup with stderr dropped', 'gh pr view 7 2>/dev/null || gh pr list 2>&1', true],
+    ['a lookup with a comment', 'gh pr view 7 # find the address', true],
+    ['the watcher help', 'node /p/bin/pr-watch.cjs --help', true],
+    ['the watcher help piped', 'node /p/bin/pr-watch.cjs -h 2>&1 | head -20', true],
+    ['a watcher run', 'node /p/bin/pr-watch.cjs 7', false],
+    ['another pull request verb', 'gh pr close 7', false],
+    ['a lookup and a push', 'gh pr view 7 && git push', false],
+    ['a lookup and a background job', 'gh pr view 7 & rm -rf /tmp/x', false],
+    ['a lookup redirected into a file', 'gh pr view 7 > /work/pr.json', false],
+    ['a lookup with a command substitution', 'gh pr view $(git push)', false],
+    ['a substitution inside double quotes', 'gh pr view "$(git push)"', false],
+    ['a backtick substitution', 'gh pr view `git push`', false],
+    ['a filter without a pipe', 'head -1 /etc/hostname', false],
+    ['a filter that runs a program', 'gh pr view 7 | rg --pre sh url', false],
+    ['a pipe into a shell', 'gh pr view 7 | sh', false],
+    ['an unterminated quote', "gh pr view '7", false],
+    ['an empty command', '', false],
+];
+
+for (const [name, command, expected] of lookupCases) {
+    test(`readOnlyLookup: ${name}`, () => {
+        assert.equal(readOnlyLookup(command), expected);
+    });
+}
+
+test('PreToolUse lets a read-only lookup through while a pull request is unwatched', () => {
+    const lookup = run('cd /work/qol-monorepo && gh pr view --json url | jq -r .url');
+    assert.equal(pre([bash(CREATE)], lookup), null);
+    assert.equal(subPre([bash(CREATE)], lookup), null);
+    assert.equal(pre([READY], script(template('gh pr view 7 --json url'))), null);
+    assert.equal(pre([bash(CREATE)], run('gh pr view 7 && git status')).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+const stamped = (lines, at) => [JSON.stringify({ ...JSON.parse(lines[0]), timestamp: new Date(at).toISOString() }), lines[1]];
+const earlier = () => stamped(bash(CREATE), Date.now() - 60000);
+const later = () => stamped(bash(CREATE), Date.now() + 60000);
+
+test('a background watcher that passed counts for the pull requests opened before it', () => {
+    const marks = memoryMarks();
+    const before = earlier();
+    assert.equal(subPre([before], READ, undefined, {}, new Set(), marks).hookSpecificOutput.permissionDecision, 'deny');
+    assert.equal(subPre([before], runBg(WATCH), undefined, {}, new Set(), marks), null);
+    assert.equal(subPre([before], READ, undefined, {}, new Set(), marks), null);
+    assert.equal(subPre([before, later()], READ, undefined, {}, new Set(), marks).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('a parked watcher that passed counts for the pull requests opened before it', () => {
+    const marks = memoryMarks();
+    const before = earlier();
+    const session = { session_id: 'sess-1' };
+    const at = (lines, tool) => pre(lines, tool, undefined, {}, session, new Set(), marks);
+    assert.equal(at([before], READ).hookSpecificOutput.permissionDecision, 'deny');
+    assert.equal(at([before], run(PARK)), null);
+    assert.equal(at([before], READ), null);
+    assert.equal(at([before, later()], READ).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('a watcher marks only its own agent, and help or a denied call marks nothing', () => {
+    const before = earlier();
+    for (const [call, extra] of [
+        [runBg('node /p/bin/pr-watch.cjs --help'), {}],
+        [run(WATCH), {}],
+        [runBg(WATCH), { agent_id: 'other' }],
+    ]) {
+        const marks = memoryMarks();
+        subPre([], call, undefined, extra, new Set(), marks);
+        assert.equal(subPre([before], READ, undefined, {}, new Set(), marks).hookSpecificOutput.permissionDecision, 'deny');
+    }
+});
+
+test('a call without a timestamp is not covered by a watcher mark', () => {
+    const marks = memoryMarks();
+    subPre([], runBg(WATCH), undefined, {}, new Set(), marks);
+    assert.equal(subPre([bash(CREATE)], READ, undefined, {}, new Set(), marks).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('Stop still blocks a watcher that passed and then failed to start', () => {
+    const marks = memoryMarks();
+    const before = earlier();
+    assert.equal(subPre([before], runBg(WATCH), undefined, {}, new Set(), marks), null);
+    assert.equal(subStop([before, bash(WATCH, false, true)]).decision, 'block');
+    assert.equal(stop([before, bash(PARK, false)]).decision, 'block');
+});
+
+test('watcher marks persist with their time and refuse ids that are not plain names', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'park-guard-marks-'));
+    try {
+        const store = watcherMarks(path.join(dir, 'store'));
+        assert.equal(store.at('a1'), undefined);
+        const started = Date.now();
+        assert.equal(store.add('a1'), true);
+        const at = watcherMarks(path.join(dir, 'store')).at('a1');
+        assert.ok(at >= started && at <= Date.now());
+        assert.equal(store.add('../escape'), false);
+        assert.equal(store.add(undefined), false);
+        assert.equal(store.at(undefined), undefined);
+        assert.equal(fs.existsSync(path.join(dir, 'escape')), false);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('the hook process remembers a watcher it let through', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'park-guard-mark-proc-'));
+    const parent = path.join(dir, 'sess-1.jsonl');
+    const sub = path.join(dir, 'sess-1', 'subagents', 'agent-a1b2c3.jsonl');
+    fs.mkdirSync(path.dirname(sub), { recursive: true });
+    fs.writeFileSync(parent, '');
+    fs.writeFileSync(sub, earlier().join('\n'));
+    const call = (tool) => spawnSync(process.execPath, [HOOK], {
+        input: JSON.stringify({ hook_event_name: 'PreToolUse', ...tool, transcript_path: parent, cwd: '/work/qol-monorepo', ...AGENT }),
+        encoding: 'utf8',
+        env: { ...process.env, XDG_CONFIG_HOME: dir, TMPDIR: dir },
+    }).stdout;
+    try {
+        assert.match(call(READ), /deny/);
+        assert.equal(call(runBg(WATCH)), '');
+        assert.equal(call(READ), '');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 });

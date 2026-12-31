@@ -23,6 +23,10 @@ const TOOL_USE_ID = /^[\w-]+$/;
 const WATCHER_REF = /pr-watch\.cjs\s+(https:\/\/\S+\/pull\/\d+|\d+)(?=\s|$)/;
 const BACKGROUND_TASK = /Command running in background with ID: (\w+)/;
 const TASK_ENDED = /<task-id>(\w+)<\/task-id>/g;
+const LOOKUP_VERBS = new Set(['view', 'list', 'status', 'checks']);
+const PIPE_FILTERS = new Set(['jq', 'head', 'tail', 'rg', 'grep', 'cut', 'wc', 'tr']);
+const DROPPED_OUTPUT = /^(?:2>&1|(?:[12]|&)?>\s*\/dev\/null)(?=[\s;&|]|$)/;
+const WATCHER_PATH = /(^|[\\/])pr-watch\.cjs$/;
 
 function parkCommand(url) {
     const root = process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..');
@@ -89,6 +93,105 @@ function settledArmings(dir = path.join(os.tmpdir(), HOOK_NAME)) {
             }
         },
     };
+}
+
+function watcherMarks(dir = path.join(os.tmpdir(), HOOK_NAME)) {
+    const marker = (id) => (TOOL_USE_ID.test(id ?? '') ? path.join(dir, `watch-${id}`) : null);
+    return {
+        at: (id) => {
+            if (!marker(id)) return undefined;
+            try {
+                return Number(fs.readFileSync(marker(id), 'utf8')) || undefined;
+            } catch {
+                return undefined;
+            }
+        },
+        add: (id) => {
+            if (!marker(id)) return false;
+            try {
+                fs.mkdirSync(dir, { recursive: true });
+                fs.writeFileSync(marker(id), String(Date.now()));
+                return true;
+            } catch {
+                return false;
+            }
+        },
+    };
+}
+
+function shellParts(command) {
+    const parts = [];
+    let part = { words: [], piped: false };
+    let word = null;
+    let quote = null;
+    const endWord = () => {
+        if (word !== null) part.words.push(word);
+        word = null;
+    };
+    const endPart = (piped) => {
+        endWord();
+        if (part.words.length) parts.push(part);
+        part = { words: [], piped: piped || (!part.words.length && part.piped) };
+    };
+    for (let index = 0; index < command.length; index += 1) {
+        const char = command[index];
+        if (quote === "'") {
+            if (char === quote) quote = null;
+            else word += char;
+            continue;
+        }
+        if (char === '`' || (char === '$' && command[index + 1] === '(')) return null;
+        if (quote) {
+            if (char === quote) quote = null;
+            else if (char === '\\' && index + 1 < command.length) word += command[++index];
+            else word += char;
+            continue;
+        }
+        const dropped = word === null && DROPPED_OUTPUT.exec(command.slice(index));
+        if (dropped) {
+            index += dropped[0].length - 1;
+        } else if (char === "'" || char === '"') {
+            quote = char;
+            word = word ?? '';
+        } else if (char === '\\') {
+            const next = command[++index] ?? '';
+            if (next !== '\n') word = (word ?? '') + next;
+        } else if (char === '#' && word === null) {
+            const newline = command.indexOf('\n', index);
+            index = (newline === -1 ? command.length : newline) - 1;
+        } else if ('<>()'.includes(char)) {
+            return null;
+        } else if (char === '|') {
+            const or = command[index + 1] === '|';
+            if (or) index += 1;
+            endPart(!or);
+        } else if (char === '&') {
+            if (command[index + 1] !== '&') return null;
+            index += 1;
+            endPart(false);
+        } else if (char === ';' || char === '\n') {
+            endPart(false);
+        } else if (/\s/.test(char)) {
+            endWord();
+        } else {
+            word = (word ?? '') + char;
+        }
+    }
+    if (quote) return null;
+    endPart(false);
+    return parts;
+}
+
+function lookupPart({ words: [name, ...args], piped }) {
+    if (piped && PIPE_FILTERS.has(name)) return !args.some((arg) => arg.startsWith('--pre'));
+    if (name === 'cd') return true;
+    if (name === 'gh') return args[0] === 'pr' && LOOKUP_VERBS.has(args[1]) && !args.some((arg) => arg.startsWith('--watch'));
+    return name === 'node' && args.length === 2 && WATCHER_PATH.test(args[0]) && (args[1] === '-h' || args[1] === '--help');
+}
+
+function readOnlyLookup(command) {
+    const parts = shellParts(command);
+    return Boolean(parts?.length) && parts.every(lookupPart);
 }
 
 function readPayload() {
@@ -169,7 +272,7 @@ function bashCalls(transcript) {
         if (!Array.isArray(content)) continue;
         for (const block of content) {
             if (block?.type === 'tool_use' && block.name === 'Bash' && typeof block.input?.command === 'string') {
-                calls.push({ id: block.id, command: block.input.command, cwd: entry.cwd, background: block.input.run_in_background === true });
+                calls.push({ id: block.id, command: block.input.command, cwd: entry.cwd, background: block.input.run_in_background === true, at: Date.parse(entry.timestamp) });
             } else if (block?.type === 'tool_use' && block.name === 'TaskStop' && typeof block.input?.task_id === 'string') {
                 ended.add(block.input.task_id);
             } else if (block?.type === 'tool_result') {
@@ -204,7 +307,7 @@ function unparkedPullRequest(calls, cwd, exec, watches = parkedCall) {
     return null;
 }
 
-function unparkedArming(calls, cwd, exec, settled, watches = parkedCall) {
+function unparkedArming(calls, cwd, exec, settled, watches = parkedCall, watcherPassed = undefined) {
     let watched;
     for (let index = calls.length - 1; index >= 0; index -= 1) {
         const call = calls[index];
@@ -212,6 +315,7 @@ function unparkedArming(calls, cwd, exec, settled, watches = parkedCall) {
         if (!call.ok) continue;
         if (HOLD.test(call.command)) return null;
         if (!armsPullRequest(call.command) || settled.has(call.id)) continue;
+        if (call.at < watcherPassed) return null;
         const hit = trigger(call.command, call.cwd || cwd, exec);
         if (hit && !hit.url) return hit;
         if (hit) {
@@ -225,7 +329,9 @@ function unparkedArming(calls, cwd, exec, settled, watches = parkedCall) {
 
 function scriptLetsThrough(code, subagent) {
     const call = scriptCommand(code);
-    if (!call || WATCHER_HELP.test(call.command)) return false;
+    if (!call) return false;
+    if (readOnlyLookup(call.command)) return true;
+    if (WATCHER_HELP.test(call.command)) return false;
     if (HOLD_START.test(call.command)) return HOLD.test(call.command);
     if (subagent) return WATCHER_START.test(call.command) && backgroundCall(call);
     return PARK_START.test(call.command) && parkedCall(call);
@@ -237,7 +343,7 @@ function letsThrough(payload, subagent) {
     if (tool !== 'Bash') return false;
     const command = payload.tool_input?.command ?? '';
     const watch = subagent ? backgroundWatcher(command, payload.tool_input?.run_in_background) : PARKED_RUN.test(command);
-    return watch || HOLD.test(command) || armsPullRequest(command) === 'arm';
+    return watch || HOLD.test(command) || armsPullRequest(command) === 'arm' || readOnlyLookup(command);
 }
 
 function scriptHint(payload, command, background) {
@@ -288,16 +394,21 @@ function blockStop(hit) {
     };
 }
 
-function decide(payload, read = readTranscript, exec, env = process.env, settled = settledArmings(), locate = subagentTranscript) {
+function decide(payload, read = readTranscript, exec, env = process.env, settled = settledArmings(), locate = subagentTranscript, marks = watcherMarks()) {
     if (!QOL_PATH_COMPONENT.test(payload?.cwd || process.cwd())) return null;
     const event = payload?.hook_event_name;
     const subagent = Boolean(payload?.agent_id);
     const watches = subagent ? backgroundCall : parkedCall;
+    const owner = subagent ? payload?.agent_id : payload?.session_id;
     if (event === 'PreToolUse') {
         const bash = (payload.tool_name || payload.tool) === 'Bash';
         const command = payload.tool_input?.command ?? '';
         if (bash && subagent && misplacedWatcher(command, payload.tool_input?.run_in_background)) return denyForegroundWatcher(command);
         if (bash && !subagent && unparkedWatcher(command)) return denyUnparked();
+        const startsWatcher = subagent
+            ? backgroundWatcher(command, payload.tool_input?.run_in_background)
+            : PARKED_RUN.test(command) && !WATCHER_HELP.test(command);
+        if (bash && startsWatcher) marks.add(owner);
         const file = subagent ? locate(payload) : payload.transcript_path;
         if (!file || letsThrough(payload, subagent)) return null;
         let transcript;
@@ -306,7 +417,7 @@ function decide(payload, read = readTranscript, exec, env = process.env, settled
         } catch {
             return null;
         }
-        const hit = unparkedArming(bashCalls(transcript), payload.cwd || process.cwd(), exec, settled, watches);
+        const hit = unparkedArming(bashCalls(transcript), payload.cwd || process.cwd(), exec, settled, watches, marks.at(owner));
         if (!hit) return null;
         if (subagent) return denyUntilWatched(hit, payload);
         return isSwitchboard(env, exec) ? null : denyUntilParked(hit, payload);
@@ -334,7 +445,7 @@ function main() {
     return 0;
 }
 
-module.exports = { decide, unparkedWatcher, misplacedWatcher, bashCalls, unparkedPullRequest, unparkedArming, settledArmings, subagentTranscript };
+module.exports = { decide, unparkedWatcher, misplacedWatcher, readOnlyLookup, bashCalls, unparkedPullRequest, unparkedArming, settledArmings, watcherMarks, subagentTranscript };
 
 if (require.main === module) {
     try {

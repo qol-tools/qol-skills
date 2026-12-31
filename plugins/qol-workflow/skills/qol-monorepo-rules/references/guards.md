@@ -72,7 +72,18 @@ The filter lets through the park itself, `gh pr merge --disable-auto`, and the
 `gh pr merge --auto` or `gh pr ready` that follows a create; opening another
 pull request waits for the park. A failed park attempt releases it, so a broken
 park cannot trap the session. A park spelled through shell variables is not
-recognized. An arming that a waiting park already watches, or whose pull request
+recognized.
+It also lets through a read-only lookup, such as finding the address the deny
+asks for: a Bash command in which every part is `gh pr view`, `gh pr list`,
+`gh pr status`, `gh pr checks` without `--watch`, a `cd`, a plain filter behind
+a pipe, or `pr-watch.cjs --help`. A command that also does anything else, or
+writes a file, is judged like any other.
+Calls sent in one message are checked before the watcher's own result is in the
+transcript, so when the park passes PreToolUse the guard writes a marker file
+with the time for the session, and every pull request whose transcript line is
+older counts as watched. A pull request opened after the marker needs its own
+watcher. Stop does not read the marker, so a watcher that failed to start is
+still caught there. An arming that a waiting park already watches, or whose pull request
 is closed, is looked up once and remembered as a marker file in the system temp
 folder, so the filter calls `gh` once per arming, not once per tool call.
 `hooks.json` lists the guard in the Bash group and in a `^(?![Bb]ash$)` group
@@ -80,6 +91,8 @@ for every other tool, so it runs once per call (Claude Code also tests a tool's
 legacy names, and `bash` is Bash's). Residual: a push to an open pull request is
 held only at Stop, because telling it apart needs a network call; a tool call
 sent in the same message as the arm command runs before the arm's result lands;
+a pull request opened by a call sent after the park in the same message can be
+older than the marker, and then only Stop holds it;
 a park covers every arming before it, so arming two existing pull requests back
 to back and parking one leaves the other unwatched; and like the Stop check it
 reads only Claude Code's JSONL transcript.
@@ -126,7 +139,8 @@ the switchboard exemption never applies to it. PreToolUse denies a watcher run
 that is wrapped in `qol-cli-sessions park --` or lacks
 `tool_input.run_in_background: true`, and the deny names the exact bare command.
 An arming counts as watched once a later successful Bash call with
-`run_in_background: true` runs `pr-watch.cjs`; `gh pr merge --disable-auto`
+`run_in_background: true` runs `pr-watch.cjs`, or the marker for that agent is
+newer than the arming; `gh pr merge --disable-auto`
 releases it and a failed watcher start releases it like a failed park. The
 subagent's own transcript is
 `<parent transcript folder>/<parent session id>/subagents/agent-<agent_id>.jsonl`
