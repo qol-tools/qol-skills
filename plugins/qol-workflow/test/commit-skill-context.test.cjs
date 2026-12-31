@@ -110,3 +110,53 @@ test('silent when SKILL.md is missing', () => {
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
+
+const attachment = (...texts) => ({ type: 'attachment', attachment: { type: 'hook_additional_context', content: texts } });
+const compaction = { type: 'user', isCompactSummary: true, message: { role: 'user', content: 'summary' } };
+const plain = { type: 'user', message: { role: 'user', content: 'commit it' } };
+
+function records(t) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'commit-said-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    return (name, entries) => {
+        const file = path.join(dir, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join('\n'));
+        return file;
+    };
+}
+
+function said(root, payload) {
+    const r = runWithRoot(
+        { tool_name: 'Bash', tool_input: { command: 'git commit -m "x"' }, cwd: '/x/qol-skills', ...payload },
+        root,
+    );
+    assert.equal(r.exitCode, 0);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '';
+}
+
+test('the commit rules are said once per context', (t) => {
+    const root = makeSkillRoot('---\nname: commit\n---\nBe brief.\n');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const write = records(t);
+
+    const first = said(root, { transcript_path: write('first.jsonl', [plain]) });
+    assert.match(first, /^REMINDER from pre-commit hook/);
+    assert.equal(said(root, { transcript_path: write('second.jsonl', [attachment(first), plain]) }), '');
+    assert.equal(said(root, { transcript_path: write('compacted.jsonl', [attachment(first), compaction, plain]) }), first);
+    assert.equal(said(root, { transcript_path: write('again.jsonl', [attachment(first), compaction, attachment(first)]) }), '');
+    const quoted = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: first }] } };
+    assert.equal(said(root, { transcript_path: write('quoted.jsonl', [quoted]) }), first);
+    assert.equal(said(root, {}), first);
+});
+
+test('a subagent is told the commit rules from its own record', (t) => {
+    const root = makeSkillRoot('---\nname: commit\n---\nBe brief.\n');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const write = records(t);
+    const first = said(root, {});
+    const transcript_path = write('s1.jsonl', [attachment(first)]);
+    write(path.join('s1', 'subagents', 'agent-a1.jsonl'), [plain]);
+    assert.equal(said(root, { transcript_path }), '');
+    assert.equal(said(root, { transcript_path, agent_id: 'a1' }), first);
+});

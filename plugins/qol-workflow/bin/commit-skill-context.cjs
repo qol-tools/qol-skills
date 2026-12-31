@@ -14,7 +14,9 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { saidInContext } = require('../hooks/_kit/context.mjs');
 
+const CONTEXT_MARKER = 'REMINDER from pre-commit hook';
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 
 const COMMIT_INVOCATION = /(^|[\s;&|`])git\s+([a-z-]+\s+)*commit(\s|$)/;
@@ -68,6 +70,7 @@ function main() {
 
     const cmd = (payload.tool_input && payload.tool_input.command) || '';
     if (!cmd || !COMMIT_INVOCATION.test(cmd)) return 0;
+    if (saidInContext(payload, CONTEXT_MARKER)) return 0;
 
     const skillFile = path.join(resolvePluginRoot(), 'skills', 'commit', 'SKILL.md');
     if (!fs.existsSync(skillFile)) return 0;
@@ -82,7 +85,7 @@ function main() {
     const body = stripFrontmatter(skillContent).trim();
     if (!body) return 0;
 
-    const context = `REMINDER from pre-commit hook (plugin:qol-workflow:commit skill):
+    const context = `${CONTEXT_MARKER} (plugin:qol-workflow:commit skill):
 
 ${body}
 

@@ -12,12 +12,13 @@ const SKILL = path.join(__dirname, '..', 'skills', 'qol-sessions', 'SKILL.md');
 const BRIDGE_MAX_TIMEOUT_SECONDS = 86_400;
 const os = require('node:os');
 const {
-    alreadyInContext,
     laneSpawnAvailable,
     TIER_RULE_MARKER,
     ARCHITECT_ENVELOPE_PATTERN,
     ARCHITECT_RECEIVER_CONTEXT,
     BRIDGE_CONTEXT,
+    BRIDGE_MARKER,
+    ARCHITECT_RECEIVER_MARKER,
     BRIDGE_TOPIC_PATTERN,
     QOL_WORKSPACE_PATTERN,
     TIER_RULE,
@@ -34,6 +35,29 @@ childProcess.spawnSync = () => (probe.missing
 `;
 
 const LANES_READY = { status: 0, stdout: JSON.stringify({ lane_spawn: true }) };
+const QOL_CWD = '/work/Git/qol-skills';
+
+const attachment = (...texts) => ({ type: 'attachment', attachment: { type: 'hook_additional_context', content: texts } });
+const compaction = { type: 'user', isCompactSummary: true, message: { role: 'user', content: 'summary of earlier work' } };
+const plain = { type: 'user', message: { role: 'user', content: 'fix the padding' } };
+
+function records(t) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qol-said-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const write = (name, entries) => {
+        const file = path.join(dir, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, entries.map((item) => JSON.stringify(item)).join('\n'));
+        return file;
+    };
+    return { dir, write };
+}
+
+function contextOf(payload) {
+    const result = run({ hook_event_name: 'UserPromptSubmit', ...payload });
+    assert.equal(result.status, 0);
+    return result.stdout ? JSON.parse(result.stdout).hookSpecificOutput.additionalContext : '';
+}
 
 function run(payload, probe = LANES_READY) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qol-probe-'));
@@ -97,33 +121,69 @@ test('the tier rule fires on any prompt inside a qol workspace', () => {
     assert.doesNotMatch(context, /sessions_list/);
 });
 
-test('the tier rule is repeated only when the live context has lost it', () => {
-    const qolCwd = '/media/kmrh47/WD_SN850X/Git/qol-skills';
-    const entry = (content, extra = {}) => ({ type: 'user', message: { role: 'user', content }, ...extra });
-    const write = (entries) => {
-        const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qol-tier-')), 'transcript.jsonl');
-        fs.writeFileSync(file, entries.map((item) => JSON.stringify(item)).join('\n'));
-        return file;
-    };
-    const ruled = entry(`${TIER_RULE_MARKER} The current session is the architect`);
-    const compacted = entry('summary of earlier work', { isCompactSummary: true });
-    const plain = entry('fix the padding');
+test('the tier rule is repeated only when the live context has lost it', (t) => {
+    const { write } = records(t);
+    const ruled = attachment(`${TIER_RULE_MARKER} The current session is the architect`);
+    const quoted = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: TIER_RULE }] } };
+    const payload = (file) => ({ prompt: 'fix padding', cwd: QOL_CWD, transcript_path: file });
 
-    const carried = write([plain, ruled, plain]);
-    assert.ok(alreadyInContext(carried, TIER_RULE_MARKER));
-    assert.ok(!shouldInjectTierRule({ hook_event_name: 'UserPromptSubmit', prompt: 'fix padding', cwd: qolCwd, transcript_path: carried }, () => true));
-    assert.equal(run({ hook_event_name: 'UserPromptSubmit', prompt: 'fix padding', cwd: qolCwd, transcript_path: carried }).stdout, '');
-
-    const dropped = write([ruled, compacted, plain]);
-    assert.ok(!alreadyInContext(dropped, TIER_RULE_MARKER));
-    assert.ok(shouldInjectTierRule({ hook_event_name: 'UserPromptSubmit', prompt: 'fix padding', cwd: qolCwd, transcript_path: dropped }, () => true));
-
-    const reinjected = write([plain, compacted, ruled, plain]);
-    assert.ok(alreadyInContext(reinjected, TIER_RULE_MARKER));
-
-    assert.ok(!alreadyInContext(undefined, TIER_RULE_MARKER));
-    assert.ok(!alreadyInContext('/nonexistent/transcript.jsonl', TIER_RULE_MARKER));
+    assert.match(contextOf(payload(write('none.jsonl', [plain]))), /tier rule/);
+    assert.equal(contextOf(payload(write('carried.jsonl', [plain, ruled, plain]))), '');
+    assert.match(contextOf(payload(write('dropped.jsonl', [ruled, compaction, plain]))), /tier rule/);
+    assert.equal(contextOf(payload(write('again.jsonl', [ruled, compaction, ruled]))), '');
+    assert.match(contextOf(payload(write('quoted.jsonl', [plain, quoted]))), /tier rule/);
+    assert.match(contextOf(payload('/nonexistent/transcript.jsonl')), /tier rule/);
+    assert.ok(!shouldInjectTierRule({ hook_event_name: 'UserPromptSubmit', ...payload(write('c.jsonl', [ruled])) }, () => true));
     assert.ok(TIER_RULE.startsWith(TIER_RULE_MARKER));
+});
+
+test('the bridge text is said once per context', (t) => {
+    const { write } = records(t);
+    const prompt = 'hand off implementation to another agent terminal';
+    const elsewhere = (file) => ({ prompt, cwd: '/tmp/elsewhere', transcript_path: file });
+
+    assert.ok(BRIDGE_CONTEXT.startsWith(BRIDGE_MARKER));
+    const first = contextOf(elsewhere(write('first.jsonl', [plain])));
+    assert.equal(first, BRIDGE_CONTEXT);
+    assert.equal(contextOf(elsewhere(write('second.jsonl', [plain, attachment(first), plain]))), '');
+    assert.equal(contextOf(elsewhere(write('compacted.jsonl', [attachment(first), compaction, plain]))), BRIDGE_CONTEXT);
+    const quoted = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: first }] } };
+    assert.equal(contextOf(elsewhere(write('quoted.jsonl', [quoted]))), BRIDGE_CONTEXT);
+});
+
+test('a bridge text said together with the tier rule is not repeated', (t) => {
+    const { write } = records(t);
+    const prompt = 'hand off implementation to another agent terminal';
+    const first = contextOf({ prompt, cwd: QOL_CWD, transcript_path: write('first.jsonl', [plain]) });
+    assert.match(first, /\[qol-sessions tier rule\]/);
+    assert.match(first, /sessions_list/);
+    const second = write('second.jsonl', [plain, attachment(first)]);
+    assert.equal(contextOf({ prompt, cwd: QOL_CWD, transcript_path: second }), '');
+});
+
+test('the architect receiver text is said once per context', (t) => {
+    const { write } = records(t);
+    const prompt = '[qol session bridge to architect]\nA request is open on this session.';
+    const elsewhere = (file) => ({ prompt, cwd: '/tmp/elsewhere', transcript_path: file });
+
+    assert.ok(ARCHITECT_RECEIVER_CONTEXT.startsWith(ARCHITECT_RECEIVER_MARKER));
+    const first = contextOf(elsewhere(write('first.jsonl', [plain])));
+    assert.equal(first, ARCHITECT_RECEIVER_CONTEXT);
+    assert.equal(contextOf(elsewhere(write('second.jsonl', [attachment(first)]))), '');
+    assert.equal(contextOf(elsewhere(write('compacted.jsonl', [attachment(first), compaction]))), ARCHITECT_RECEIVER_CONTEXT);
+
+    const both = contextOf({ prompt, cwd: QOL_CWD, transcript_path: write('qol.jsonl', [plain]) });
+    assert.match(both, /tier rule[\s\S]*architect receiver/);
+    assert.equal(contextOf({ prompt, cwd: QOL_CWD, transcript_path: write('qol2.jsonl', [attachment(both)]) }), '');
+});
+
+test('a subagent reads its own record and not its parent\'s', (t) => {
+    const { write } = records(t);
+    const transcript_path = write('s1.jsonl', [attachment(BRIDGE_CONTEXT)]);
+    write(path.join('s1', 'subagents', 'agent-a1.jsonl'), [plain]);
+    const prompt = 'hand off implementation to another agent terminal';
+    assert.equal(contextOf({ prompt, cwd: '/tmp/elsewhere', transcript_path }), '');
+    assert.equal(contextOf({ prompt, cwd: '/tmp/elsewhere', transcript_path, agent_id: 'a1' }), BRIDGE_CONTEXT);
 });
 
 test('the tier rule waits until a lane can actually spawn at the tier', () => {
@@ -169,7 +229,7 @@ test('a failed capability probe is silent instead of an error', () => {
 test('a bridge-topic prompt still receives the bridge context after the tier rule is settled', () => {
     const qolCwd = '/media/kmrh47/WD_SN850X/Git/qol-skills';
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qol-tier-')), 'transcript.jsonl');
-    fs.writeFileSync(file, JSON.stringify({ type: 'user', message: { role: 'user', content: `${TIER_RULE_MARKER} settled` } }));
+    fs.writeFileSync(file, JSON.stringify(attachment(`${TIER_RULE_MARKER} settled`)));
     const result = run({
         hook_event_name: 'UserPromptSubmit',
         prompt: 'hand off implementation to another agent terminal',

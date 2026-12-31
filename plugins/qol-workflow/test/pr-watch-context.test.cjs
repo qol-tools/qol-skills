@@ -232,3 +232,86 @@ test('the reader flag silences the subagent reminder too', () => {
 test('the subagent reminder stays silent on unrelated commands', () => {
     assert.equal(runSubagentHook('ls').stdout, '');
 });
+
+const attachment = (...texts) => ({ type: 'attachment', attachment: { type: 'hook_additional_context', content: texts } });
+const compaction = { type: 'user', isCompactSummary: true, message: { role: 'user', content: 'summary' } };
+const plain = { type: 'user', message: { role: 'user', content: 'open it' } };
+
+function records(t) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-watch-said-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    return (name, entries) => {
+        const file = path.join(dir, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join('\n'));
+        return file;
+    };
+}
+
+function said(payload, env = {}) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'qol-pr-watch-said-'));
+    const result = spawnSync('node', [HOOK], {
+        input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'gh pr create --title "a: b"' }, cwd: home, ...payload }),
+        encoding: 'utf8',
+        env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT, KITTY_WINDOW_ID: '', ...env },
+    });
+    fs.rmSync(home, { recursive: true, force: true });
+    assert.equal(result.status, 0);
+    return result.stdout ? JSON.parse(result.stdout).hookSpecificOutput.additionalContext : '';
+}
+
+const forms = [
+    ['session', {}, /park -- node/],
+    ['subagent', { agent_id: 'a1b2c3' }, /^\[qol-pr-watch\] [^`]*`node /],
+];
+
+for (const [name, agent, command] of forms) {
+    test(`the full text is said once per context for a ${name}, then one short line`, (t) => {
+        const write = records(t);
+        const sub = agent.agent_id;
+        const payload = (file, entries) => {
+            const transcript_path = write(path.join(file, 's1.jsonl'), sub ? [plain] : entries);
+            if (sub) write(path.join(file, 's1', 'subagents', `agent-${sub}.jsonl`), entries);
+            return { ...agent, transcript_path };
+        };
+
+        const full = said(payload('first', [plain]));
+        assert.match(full, /Exit 1\b/);
+
+        const short = said(payload('second', [attachment(full), plain]));
+        assert.doesNotMatch(short, /Exit 1\b|\n/);
+        assert.match(short, /^\[qol-pr-watch\] /);
+        assert.match(short, command);
+        assert.ok(short.includes(`${PLUGIN_ROOT}/bin/pr-watch.cjs <pr-url> --pretty`));
+        assert.ok(short.length < 250);
+
+        assert.equal(said(payload('after-short', [attachment(full), attachment(short)])), short);
+        assert.equal(said(payload('only-short', [attachment(short)])), full);
+        assert.equal(said(payload('compacted', [attachment(full), compaction, plain])), full);
+        const quoted = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: full }] } };
+        assert.equal(said(payload('quoted', [quoted])), full);
+        assert.equal(said({ ...agent }), full);
+    });
+}
+
+const SKIP_WIN = process.platform === 'win32' && 'the stand-in gh is a shell script';
+
+test('the short line carries the pull request the command is about', { skip: SKIP_WIN }, (t) => {
+    const write = records(t);
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'qol-gh-'));
+    t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho '${JSON.stringify({ url: URL, state: 'OPEN' })}'\n`, { mode: 0o755 });
+    const env = { PATH: `${bin}:${process.env.PATH}` };
+    const command = { tool_input: { command: 'gh pr ready 7' } };
+    const full = said({ ...command, transcript_path: write('first.jsonl', [plain]) }, env);
+    const short = said({ ...command, transcript_path: write('second.jsonl', [attachment(full)]) }, env);
+    assert.ok(short.includes(`pr-watch.cjs ${URL} --pretty`));
+});
+
+test('a subagent does not count the parent record', (t) => {
+    const write = records(t);
+    const full = said({ agent_id: 'a1' });
+    const transcript_path = write('s1.jsonl', [attachment(full)]);
+    write(path.join('s1', 'subagents', 'agent-a1.jsonl'), [plain]);
+    assert.equal(said({ agent_id: 'a1', transcript_path }), full);
+});

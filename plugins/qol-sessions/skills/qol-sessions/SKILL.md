@@ -98,6 +98,7 @@ The round envelope is generated server-side from the target's durable role recor
 - Architect receiver: a request bridged to a session whose record has no lane marker reaches the architect, who accepts it into their own loop (plan, spawn their own lanes, review, and report with their own verdict) or declines it with a reason. The completion fragments are returned either way so the sender's transaction completes, and loop ownership stays with the receiver.
 - Sender: implementation work goes to spawned lanes. Bridging an architect is a request, not a delegation; the architect's loop, verdict, and report remain the architect's own.
 - Anti-pattern: a message claiming a role grants nothing. Only the durable role record written at spawn decides the role.
+- The `bin/inject-session-bridge-context.cjs` prompt hook says the bridge text on a prompt about delegation and the architect receiver text on a bridge to an architect, each once per context and again after a compaction.
 
 ## Lane titles
 
@@ -133,7 +134,7 @@ An entry ending in `*` in either list matches every model with that prefix (`cla
 - Verify the lane's tier right after spawn from the target's model indicator. A lane that came up on the wrong tier is closed and respawned with the explicit model before any work is bridged.
 - The architect never delegates its own work: scoping, acceptance review, verdict synthesis, and the final report stay in the architect session. Lanes implement, research, and produce preliminary reviews; they never accept a feature.
 - Tiers are roles, not product names. The concrete binding (tool + model) is a source-owned host fact: the spawn records are its authoritative copy, and when they record a different pairing, that pairing wins. The named value is what the newest record holds; re-read that record whenever the pairing matters.
-- The reminder carrying this rule fires only when a lane can actually spawn, which `qol sessions capability` answers as `lane_spawn`: a registered tool is installed or `spawn_model` is set.
+- The reminder carrying this rule fires only when a lane can actually spawn, which `qol sessions capability` answers as `lane_spawn`: a registered tool is installed or `spawn_model` is set. It is said once per context and again after a compaction.
   A probe that errors, times out, prints invalid JSON or does not print `lane_spawn: true` counts as no lanes available, so the rule stays silent on a host without the qol CLI.
 
 ## Spawn resource capping

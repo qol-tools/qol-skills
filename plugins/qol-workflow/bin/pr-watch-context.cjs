@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { saidInContext } = require('../hooks/_kit/context.mjs');
 
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 
@@ -25,6 +26,8 @@ const BLOCK = /<!-- inject:pr-watch:start -->\s*([\s\S]*?)\s*<!-- inject:pr-watc
 const SUBAGENT_BLOCK = /<!-- inject:pr-watch-subagent:start -->\s*([\s\S]*?)\s*<!-- inject:pr-watch-subagent:end -->/;
 const FLAG = '.qol-pr-watch-reminder-off';
 const GH_TIMEOUT_MS = 4000;
+const FULL_MARKER_LENGTH = 48;
+const WATCHER_COMMAND = /`([^`]*pr-watch\.cjs <pr-url>[^`]*)`/;
 
 function readStdin() {
     try {
@@ -146,6 +149,12 @@ function render(text, root, url, park = parkBinary()) {
     return url ? filled.replace('<pr-url>', url) : filled;
 }
 
+function contextText(text, payload) {
+    const command = WATCHER_COMMAND.exec(text)?.[1];
+    if (!command || !saidInContext(payload, text.slice(0, FULL_MARKER_LENGTH))) return text;
+    return `[qol-pr-watch] Watch it: \`${command}\``;
+}
+
 function main() {
     let payload;
     try {
@@ -169,7 +178,7 @@ function main() {
     process.stdout.write(JSON.stringify({
         hookSpecificOutput: {
             hookEventName: 'PreToolUse',
-            additionalContext: render(text, root, hit.url),
+            additionalContext: render(contextText(text, payload), root, hit.url),
         },
     }));
     return 0;

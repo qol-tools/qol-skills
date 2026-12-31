@@ -4,8 +4,9 @@ description: >
   Use when discussing, designing, or modifying CI workflows, git hooks, or repo
   bootstrap across qol-tools. Routes each change to the automation owned by the
   current repository, with extra architecture guidance for qol-monorepo product
-  CI. Loaded automatically by a UserPromptSubmit hook for CI and workflow
-  prompts rooted in qol repositories.
+  CI. A UserPromptSubmit hook loads it for CI and workflow prompts rooted in
+  qol repositories, once per context and again after a compaction; a word
+  inside a path does not count unless the path is under `.github/`.
 ---
 
 # Route automation to its repository owner

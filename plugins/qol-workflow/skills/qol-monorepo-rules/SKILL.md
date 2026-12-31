@@ -153,9 +153,11 @@ no new watcher. Run the park
 or watcher command a guard's deny names as written: a command spelled through
 shell variables is not recognized.
 
-`pr-watch-context.cjs` injects the paragraph above that fits the session, and
-`pr-watch-park-guard.cjs` holds every other tool call but a read-only lookup,
-and the end of the turn, until the watcher runs. How the watcher and both hooks work, their incidents and
+`pr-watch-context.cjs` injects the paragraph above that fits the session, in full
+once per context and again after a compaction, and later as one line with the
+watcher command. `pr-watch-park-guard.cjs` holds every other tool call but a
+read-only lookup, and the end of the turn, until the watcher runs. How the
+watcher and both hooks work, their incidents and
 what they miss: `references/guards.md` in this skill's folder
 (`plugins/qol-workflow/skills/qol-monorepo-rules/` in qol-skills).
 

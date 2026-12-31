@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
@@ -126,3 +128,67 @@ test('silent for non-JSON stdin', () => {
     assert.equal(r.status, 0);
     assert.equal(r.stdout.trim(), '');
 });
+
+const attachment = (...texts) => ({ type: 'attachment', attachment: { type: 'hook_additional_context', content: texts } });
+const compaction = { type: 'user', isCompactSummary: true, message: { role: 'user', content: 'summary' } };
+const plain = { type: 'user', message: { role: 'user', content: 'look at CI' } };
+
+function records(t) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cicd-said-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    return (name, entries) => {
+        const file = path.join(dir, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join('\n'));
+        return file;
+    };
+}
+
+function said(prompt, payload = {}) {
+    const r = run({ hook_event_name: 'UserPromptSubmit', prompt, cwd: '/x/qol-skills', ...payload });
+    assert.equal(r.exitCode, 0);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '';
+}
+
+test('the text is said once per context', (t) => {
+    const write = records(t);
+    const first = said('fix CI', { transcript_path: write('first.jsonl', [plain]) });
+    assert.match(first, /^REMINDER from qol-cicd-context hook/);
+    assert.equal(said('fix CI', { transcript_path: write('second.jsonl', [attachment(first), plain]) }), '');
+    assert.equal(said('fix CI', { transcript_path: write('compacted.jsonl', [attachment(first), compaction]) }), first);
+    const quoted = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: first }] } };
+    assert.equal(said('fix CI', { transcript_path: write('quoted.jsonl', [quoted]) }), first);
+    const transcript_path = write('s1.jsonl', [attachment(first)]);
+    write(path.join('s1', 'subagents', 'agent-a1.jsonl'), [plain]);
+    assert.equal(said('fix CI', { transcript_path }), '');
+    assert.equal(said('fix CI', { transcript_path, agent_id: 'a1' }), first);
+});
+
+const paths = [
+    'read /home/x/Git/qol-skills/plugins/qol-workflow/bin/a.cjs',
+    'edit plugins/qol-workflow/skills/commit/SKILL.md',
+    'open C:\\Git\\qol-workflow\\README.md',
+    'see (/tmp/qol-workflow/x).',
+    'the link https://github.com/qol-tools/qol-workflow is dead',
+];
+
+for (const prompt of paths) {
+    test(`a path does not count as a topic: ${prompt}`, () => {
+        assert.equal(said(prompt), '');
+    });
+}
+
+const topics = [
+    'the CI/CD setup',
+    'is CI/CD, broken?',
+    'edit .github/workflows/tests.yml',
+    'look at /home/x/Git/qol-skills/.github/workflows/tests.yml',
+    'the CI is red in plugins/qol-workflow/bin',
+    'rename the workflow in ./scripts',
+];
+
+for (const prompt of topics) {
+    test(`a topic still counts: ${prompt}`, () => {
+        assert.match(said(prompt), /^REMINDER from qol-cicd-context hook/);
+    });
+}

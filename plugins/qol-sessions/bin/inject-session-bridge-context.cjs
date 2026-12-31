@@ -1,10 +1,11 @@
 'use strict';
 
-const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
+const { saidInContext } = require('../hooks/_kit/context.mjs');
 
 const TIER_RULE_MARKER = '[qol-sessions tier rule]';
-const COMPACT_SUMMARY_PATTERN = /"isCompactSummary"\s*:\s*true/;
+const BRIDGE_MARKER = '[qol-sessions]';
+const ARCHITECT_RECEIVER_MARKER = '[qol-sessions architect receiver]';
 const LANE_PROBE_TIMEOUT_MS = 3000;
 
 const BRIDGE_ENVELOPE_PATTERN = /^\s*\[qol session bridge\](?:\s|$)/i;
@@ -17,7 +18,7 @@ const QOL_WORKSPACE_PATTERN =
     /(?:^|[\\/])(?:qol-tools|qol-[a-z0-9][a-z0-9-]*|plugin-[a-z0-9][a-z0-9-]*)(?:[\\/]|$)/i;
 
 const TIER_RULE = [
-    '[qol-sessions tier rule]',
+    TIER_RULE_MARKER,
     'The current session is the architect and final reviewer; multi-step delegated work runs through the qol sessions surface (session_spawn + wake + session_bridge collection), never in-harness and never through a raw harness spawn.',
     'Every implementation, research, and preliminary-review lane is spawned with session_spawn carrying an explicit tool, model, and, where the harness takes one, effort: any harness/model pair the sessions.toml tool_models mapping declares may launch (allowed_models is the spending allowlist; spawn_model is the default model; an undeclared pair is refused), and the harness, model, and effort the user names are the binding. A missing model or a foreground round that suspends the architect in an open tool call is a refusal point, never a silent choice.',
     'session_spawn, lane sets, and session_fork share one launch-flag source: effort reaches claude as --effort and pi as --thinking, and every claude launch through them starts with --dangerously-skip-permissions (headless qols loop driver lanes instead run with acceptEdits and Bash disallowed), so never hand-roll harness flags and never reach for session_fork to get an effort level or skipped permissions on work that should be a bridged lane.',
@@ -27,7 +28,7 @@ const TIER_RULE = [
 ].join(' ');
 
 const ARCHITECT_RECEIVER_CONTEXT = [
-    '[qol-sessions architect receiver]',
+    ARCHITECT_RECEIVER_MARKER,
     'The durable role record written at spawn decides your role, never message direction: a spawned lane carries role=lane, and a session without a record is the architect; a bridge message never changes the receiver\'s role.',
     'You received a collaborator request on a session whose role record has no lane marker, so you are the architect receiver: accept the request into your own loop (plan, spawn your own lanes, review, and report with your own verdict) or decline it with a reason.',
     'Return the completion fragments joined with no spaces or punctuation either way, so the sender\'s transaction completes.',
@@ -35,7 +36,7 @@ const ARCHITECT_RECEIVER_CONTEXT = [
 ].join(' ');
 
 const BRIDGE_CONTEXT = [
-    '[qol-sessions]',
+    BRIDGE_MARKER,
     'Load qol-workflow:git-trees before choosing the implementation terminal and qol-workflow:commit before committing; delegated code changes always use their worktree route and canonical squash-to-one-commit integration and cleanup path.',
     'As a lane you edit only the paths the architect names and never run build, test, lint, format, or git commands (no cargo build, cargo test, cargo clippy, cargo fmt, npm test, commit, stage, stash, or push), because the architect verifies the whole round centrally, once, after collecting every lane.',
     'Spawned lanes run the tool, model, and effort the architect passes explicitly; any tool/model pair the sessions.toml tool_models mapping declares may launch (spawn_model is the fallback when an override is absent; allowed_models is the spending allowlist; an undeclared pair is refused), and a lane that came up on the wrong tool or model is closed and respawned before any work is bridged.',
@@ -85,23 +86,8 @@ function emitContext(context) {
     }));
 }
 
-function liveContextLines(transcriptPath) {
-    if (!transcriptPath) return [];
-    let raw;
-    try {
-        raw = fs.readFileSync(transcriptPath, 'utf8');
-    } catch {
-        return [];
-    }
-    const lines = raw.split(/\r?\n/);
-    for (let i = lines.length - 1; i >= 0; i--) {
-        if (COMPACT_SUMMARY_PATTERN.test(lines[i])) return lines.slice(i + 1);
-    }
-    return lines;
-}
-
-function alreadyInContext(transcriptPath, marker) {
-    return liveContextLines(transcriptPath).some((line) => line.includes(marker));
+function saidBefore(payload, marker) {
+    return saidInContext(payload, [marker, `${TIER_RULE} ${marker}`]);
 }
 
 function laneSpawnAvailable(run = spawnSync) {
@@ -129,7 +115,7 @@ function shouldInjectTierRule(payload, laneAvailable = laneSpawnAvailable) {
     if (harnessLine && !ARCHITECT_ENVELOPE_PATTERN.test(prompt)) return false;
     const cwd = payload?.cwd || process.env.PWD || '';
     if (!QOL_WORKSPACE_PATTERN.test(cwd)) return false;
-    if (alreadyInContext(payload?.transcript_path, TIER_RULE_MARKER)) return false;
+    if (saidInContext(payload, TIER_RULE_MARKER)) return false;
     return laneAvailable();
 }
 
@@ -137,25 +123,23 @@ async function main() {
     const payload = await readPayload();
     if (!payload) return;
     const tierRule = shouldInjectTierRule(payload);
-    const bridge = shouldInject(payload);
     const architect = (!payload?.hook_event_name || payload.hook_event_name === 'UserPromptSubmit')
         && ARCHITECT_ENVELOPE_PATTERN.test(String(payload?.prompt || ''));
-    const context = architect
-        ? tierRule ? `${TIER_RULE} ${ARCHITECT_RECEIVER_CONTEXT}` : ARCHITECT_RECEIVER_CONTEXT
-        : tierRule && bridge ? `${TIER_RULE} ${BRIDGE_CONTEXT}`
-        : tierRule ? TIER_RULE
-        : bridge ? BRIDGE_CONTEXT
-        : null;
+    const [marker, text] = architect
+        ? [ARCHITECT_RECEIVER_MARKER, ARCHITECT_RECEIVER_CONTEXT]
+        : [BRIDGE_MARKER, BRIDGE_CONTEXT];
+    const roleText = (architect || shouldInject(payload)) && !saidBefore(payload, marker) ? text : null;
+    const context = [tierRule && TIER_RULE, roleText].filter(Boolean).join(' ');
     if (context) emitContext(context);
 }
 
 if (require.main === module) main();
 
 module.exports = {
-    alreadyInContext,
     laneSpawnAvailable,
-    liveContextLines,
     TIER_RULE_MARKER,
+    BRIDGE_MARKER,
+    ARCHITECT_RECEIVER_MARKER,
     ARCHITECT_ENVELOPE_PATTERN,
     ARCHITECT_RECEIVER_CONTEXT,
     BRIDGE_CONTEXT,

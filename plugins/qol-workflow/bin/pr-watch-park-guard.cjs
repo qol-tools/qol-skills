@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { trigger, armsPullRequest, parkBinary, isSwitchboard, watchedPullRequests } = require('./pr-watch-context.cjs');
 const { scriptCommand } = require('./code-mode-script.cjs');
+const { agentRecord } = require('../hooks/_kit/context.mjs');
 
 const QOL_PATH_COMPONENT = /(^|[\\/])qol-[^\\/]+([\\/]|$)/;
 
@@ -36,32 +37,6 @@ function parkCommand(url) {
 function watcherCommand(url) {
     const root = process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..');
     return `node ${path.join(root, 'bin', 'pr-watch.cjs')} ${url ?? '<pr-url>'} --pretty`;
-}
-
-function findFile(dir, name) {
-    let entries;
-    try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-        return null;
-    }
-    const direct = entries.find((entry) => entry.isFile() && entry.name === name);
-    if (direct) return path.join(dir, name);
-    for (const entry of entries) {
-        if (!entry.isDirectory()) continue;
-        const found = findFile(path.join(dir, entry.name), name);
-        if (found) return found;
-    }
-    return null;
-}
-
-function subagentTranscript(payload) {
-    const parent = payload?.transcript_path;
-    if (!parent || !TOOL_USE_ID.test(payload.agent_id ?? '')) return null;
-    const dir = path.join(path.dirname(parent), path.basename(parent, '.jsonl'), 'subagents');
-    const name = `agent-${payload.agent_id}.jsonl`;
-    const direct = path.join(dir, name);
-    return fs.existsSync(direct) ? direct : findFile(dir, name);
 }
 
 function readTranscript(file, tail) {
@@ -394,7 +369,7 @@ function blockStop(hit) {
     };
 }
 
-function decide(payload, read = readTranscript, exec, env = process.env, settled = settledArmings(), locate = subagentTranscript, marks = watcherMarks()) {
+function decide(payload, read = readTranscript, exec, env = process.env, settled = settledArmings(), locate = agentRecord, marks = watcherMarks()) {
     if (!QOL_PATH_COMPONENT.test(payload?.cwd || process.cwd())) return null;
     const event = payload?.hook_event_name;
     const subagent = Boolean(payload?.agent_id);
@@ -445,7 +420,7 @@ function main() {
     return 0;
 }
 
-module.exports = { decide, unparkedWatcher, misplacedWatcher, readOnlyLookup, bashCalls, unparkedPullRequest, unparkedArming, settledArmings, watcherMarks, subagentTranscript };
+module.exports = { decide, unparkedWatcher, misplacedWatcher, readOnlyLookup, bashCalls, unparkedPullRequest, unparkedArming, settledArmings, watcherMarks };
 
 if (require.main === module) {
     try {

@@ -55,6 +55,9 @@ A PreToolUse hook injects the `inject:pr-watch` block of the skill (the
 `inject:pr-watch-subagent` block when the payload has `agent_id`), with the
 absolute path filled in, before `gh pr create`, `gh pr ready`,
 `gh pr merge --auto`, and a `git push` to a branch with an open pull request.
+The whole block is injected once per agent context and again after a compaction;
+a later trigger injects one line, `[qol-pr-watch]` with the filled-in watcher
+command.
 `~/.claude/.qol-pr-watch-reminder-off` silences it. Residual: the hook cannot
 see a pull request opened from the web UI or through an API call.
 

@@ -17,7 +17,12 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { saidInContext } = require('../hooks/_kit/context.mjs');
 
+const CONTEXT_MARKER = 'REMINDER from qol-cicd-context hook';
+const PATH_SEPARATOR = /[\\/]/;
+const CICD_WORD = /^\W*CI\/CD[^\\/]*$/i;
+const GITHUB_DIR = /\.github[\\/]/i;
 const CICD_TOPIC_PATTERN = /\b(CI|CI\/CD|pipeline|workflow|workflows|github actions|reusable workflow|workflow_call|workflow_dispatch|git hook|git hooks|pre-commit|pre-push|commit-msg|cargo-husky|lefthook|husky|cargo-assist|qol-cicd|qol-install-hooks|qol-sync|rustfmt|cargo fmt|cargo clippy|bootstrap|repo setup)\b/i;
 const QOL_WORKSPACE_PATTERN =
     /(?:^|[\\/])(?:qol-tools|qol-[a-z0-9][a-z0-9-]*|plugin-[a-z0-9][a-z0-9-]*)(?:[\\/]|$)/i;
@@ -47,6 +52,14 @@ function stripFrontmatter(skillContent) {
     return lines.slice(bodyStart).join('\n');
 }
 
+function withoutPaths(prompt) {
+    return prompt.split(/\s+/).map((word) => {
+        const github = word.search(GITHUB_DIR);
+        if (github !== -1) return word.slice(github);
+        return PATH_SEPARATOR.test(word) && !CICD_WORD.test(word) ? '' : word;
+    }).join(' ');
+}
+
 function resolvePluginRoot() {
     if (process.env.CLAUDE_PLUGIN_ROOT) return process.env.CLAUDE_PLUGIN_ROOT;
     return path.resolve(__dirname, '..');
@@ -71,8 +84,9 @@ function main() {
 
     const cwd = payload.cwd || process.env.PWD || '';
 
-    if (!CICD_TOPIC_PATTERN.test(prompt)) return 0;
+    if (!CICD_TOPIC_PATTERN.test(withoutPaths(prompt))) return 0;
     if (!QOL_WORKSPACE_PATTERN.test(cwd)) return 0;
+    if (saidInContext(payload, CONTEXT_MARKER)) return 0;
 
     const skillFile = path.join(resolvePluginRoot(), 'skills', 'qol-cicd-infra', 'SKILL.md');
     if (!fs.existsSync(skillFile)) return 0;
@@ -87,7 +101,7 @@ function main() {
     const body = stripFrontmatter(skillContent).trim();
     if (!body) return 0;
 
-    const context = `REMINDER from qol-cicd-context hook (plugin:qol-workflow:qol-cicd-infra skill):
+    const context = `${CONTEXT_MARKER} (plugin:qol-workflow:qol-cicd-infra skill):
 
 ${body}
 

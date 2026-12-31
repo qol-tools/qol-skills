@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const HOOK = path.join(__dirname, '..', 'bin', 'pr-watch-park-guard.cjs');
-const { decide, unparkedWatcher, misplacedWatcher, settledArmings, subagentTranscript, readOnlyLookup, watcherMarks } = require('../bin/pr-watch-park-guard.cjs');
+const { decide, unparkedWatcher, misplacedWatcher, settledArmings, readOnlyLookup, watcherMarks } = require('../bin/pr-watch-park-guard.cjs');
 
 const URL = 'https://github.com/o/r/pull/7';
 const PARK = `qol-cli-sessions park -- node /p/bin/pr-watch.cjs ${URL} --pretty`;
@@ -544,26 +544,6 @@ test('SubagentStop reads the agent transcript, never the parent one', () => {
 
 test('SubagentStop outside a qol tree is silent', () => {
     assert.equal(subStop([bash(CREATE)], { cwd: '/work/other' }), null);
-});
-
-test('subagentTranscript derives the subagent file from the parent transcript path', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'park-guard-sub-'));
-    try {
-        const parent = path.join(dir, 'sess-1.jsonl');
-        const direct = path.join(dir, 'sess-1', 'subagents', 'agent-a1.jsonl');
-        const nested = path.join(dir, 'sess-1', 'subagents', 'workflows', 'run-9', 'agent-b2.jsonl');
-        fs.mkdirSync(path.dirname(nested), { recursive: true });
-        fs.writeFileSync(direct, '');
-        fs.writeFileSync(nested, '');
-        assert.equal(subagentTranscript({ transcript_path: parent, agent_id: 'a1' }), direct);
-        assert.equal(subagentTranscript({ transcript_path: parent, agent_id: 'b2' }), nested);
-        assert.equal(subagentTranscript({ transcript_path: parent, agent_id: 'c3' }), null);
-        assert.equal(subagentTranscript({ transcript_path: parent, agent_id: '../x' }), null);
-        assert.equal(subagentTranscript({ transcript_path: parent }), null);
-        assert.equal(subagentTranscript({ agent_id: 'a1' }), null);
-    } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
-    }
 });
 
 test('the hook process holds a subagent from the derived transcript path', () => {
