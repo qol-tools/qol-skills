@@ -193,7 +193,7 @@ or rename changes the rule without touching the hook. It checks:
   (`libs/plugin-api/src/manifest/action_name.rs`), each with its whole phrase. Need
   a verb it lacks? Look for the meaning first, then add the variant and its phrase
   there. `label` stays and repeats the built name, for hosts that do not know the
-  verb. `check_action_names` runs in every plugin's `assert_plugin_toml_valid!`
+  verb. `check_action_names` (`manifest/testing.rs`) runs in every plugin's `assert_plugin_toml_valid!`
   test and over all shipped manifests, and refuses an unlisted verb, a label that
   differs, a switch without `toggle` or `toggle-mute`, and a `turn-on`, `turn-off`,
   `mute` or `unmute` a key can run without a switch. A host never refuses such a
