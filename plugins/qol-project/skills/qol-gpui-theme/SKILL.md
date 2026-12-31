@@ -798,12 +798,16 @@ without the user asking for it by name.
    per page, and a head that forgets to ask reads as quiet instead of as the
    cursor.
    The mouse is a cursor too. While it is used, the section under it is the lit
-   one, whatever `.current(..)` says and even while the rail holds focus, and the
-   rail captions go quiet; the band stays on the selected row. A key press, or a
-   mouse outside every section, gives the light back to the section of the
+   one, whatever `.current(..)` says and even while the rail holds focus, and
+   every other head goes quiet; the band stays on the selected row. A key press,
+   or a mouse outside every section, gives the light back to the section of the
    selected row. The empty space under the last row counts as the last section.
-   `settings_panel/section_pointer.rs` owns this for every settings page, so a
-   page never asks where the mouse is. The user asked for it on 2026-12-26.
+   The rail's `core` and `plugins` captions are sections too: the mouse lights
+   the one it is in, also beside a page a click opened, while the entries of the
+   group without the selection stay dimmed. A rail covered by a page never lights.
+   `settings_panel/section_pointer.rs` owns this for the rail and every settings
+   page, so a page never asks where the mouse is. The user asked for it on
+   2026-12-26, and for the rail on 2026-12-31.
    The masthead name carries `line_height(relative(1.15))`, which is what
    keeps a descender ("plugins") off the clip edge. The
    rail obeys the same law: while the cursor is in the body the rail carries
