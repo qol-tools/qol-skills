@@ -68,6 +68,7 @@ const RULES = {
     target: ['Action has no execution target', 'give the plugin an enabled [daemon] socket or a [runtime] command, or delete the action'],
     dispatch: ['Action is never dispatched', 'handle this token in the plugin before declaring the action, or delete the action'],
     shortcut: ['Shortcut runs no declared action', 'point the shortcut at a run or settings [action.*] id'],
+    launcherExport: ['Launcher entry is written by hand', 'delete the [[shortcuts]] entry: qol lists every action a key can run in the launcher too, from its [action.*] entry. Only "open" keeps one, because it is the app itself'],
     duplicate: ['Shortcut id is declared twice', 'give every [[shortcuts]] entry its own id'],
     binary: ['Command is not built by this plugin', "name a binary the plugin's Cargo.toml builds"],
     icon: ['Icon names no mark', 'use a qol_theme::Mark name from libs/theme, or draw the mark there'],
@@ -585,6 +586,9 @@ function manifestFindings(repo, dir, docs) {
         const target = typeof shortcut.action === 'string' ? shortcut.action : 'open';
         if (!executable.has(target)) {
             out.push(finding(doc.file, line, 'shortcut', String(shortcut.id), `[[shortcuts]] ${shortcut.id} runs action "${target}", which plugin.toml does not declare as run or settings`));
+        }
+        if (target !== 'open' && shortcut.export_to_launcher !== false && dir !== KEYMAP) {
+            out.push(finding(doc.file, line, 'launcherExport', String(shortcut.id), `[[shortcuts]] ${shortcut.id} puts [action.${target}] in the launcher by hand`));
         }
         if (seen.has(shortcut.id)) out.push(finding(doc.file, line, 'duplicate', String(shortcut.id), `[[shortcuts]] id "${shortcut.id}" appears more than once`));
         seen.add(shortcut.id);

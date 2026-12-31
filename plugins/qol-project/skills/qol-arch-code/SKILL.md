@@ -1199,13 +1199,13 @@ Residual: a method passes when any type's method of that name is called, and an 
 
 ### Enforcement: plugin data guard
 
-A plugin ships, in its `plugin.toml`, the entries that let a user reach it. The tray builds launcher entries only from manifest data: `[[shortcuts]]` with `export_to_launcher` (the default) become launcher apps, a `[launcher]` table becomes a launcher flow, and an action with `kind = "settings"` becomes "Settings > <name>". A plugin that leaves them out still installs and runs, so nothing else notices.
+A plugin ships, in its `plugin.toml`, the entries that let a user reach it. The tray builds launcher entries only from manifest data: `[[shortcuts]]` with `export_to_launcher` (the default) become launcher apps, a `[launcher]` table becomes a launcher flow, an action with `kind = "settings"` becomes "Settings > <name>", and every other action a key can run becomes a launcher action by itself (`PluginManifest::launcher_actions`). A plugin that leaves them out still installs and runs, so nothing else notices.
 
 Incident: the explorer plugin shipped `[action.open]` with no shortcut and no flow, so its Open row in qol settings was the only way to start it.
 
 `bin/check-qol-plugin-data.cjs` enforces this at edit time on a `plugin.toml` in a qol repository. It denies an edit that adds either gap:
 
-- an `[action.open]` run action that no exported `[[shortcuts]]` entry with `action = "open"` and no `[launcher]` table reaches. `qol-launcher` (it would open itself) and `qol-alt-tab` (a hotkey picker) are exempt in the hook.
+- an `[action.open]` run action, the plugin as an app, that no exported `[[shortcuts]]` entry with `action = "open"` and no `[launcher]` table reaches. `qol-launcher` (it would open itself) and `qol-alt-tab` (a hotkey picker) are exempt in the hook.
 - a `qol-config.toml` beside the manifest with no `kind = "settings"` action. The tray hosts that page itself.
 - a `[daemon] port` that another `plugin.toml` in a sibling plugin folder already declares. Whichever daemon starts second cannot bind it; before this rule only the runtime doctor check saw the collision.
 

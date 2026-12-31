@@ -108,7 +108,7 @@ function dataGaps(content, dir) {
     if (runs && !OPENS_WITHOUT_LAUNCHER_ENTRY.has(manifest.plugin.values.id) && !reachesOpenFromLauncher(manifest)) {
         gaps.push({
             rule: 'launcher',
-            text: `Open action has no launcher entry in ${MANIFEST}: line ${open.line} declares [action.open], but no [[shortcuts]] entry exports it and there is no [launcher] flow, so the launcher cannot start this plugin and only its Open row in qol settings can. Add [[shortcuts]] with id = "open", name = "<what the launcher lists>", action = "open", export_to_launcher = true.`,
+            text: `Open action has no launcher entry in ${MANIFEST}: line ${open.line} declares [action.open], but no [[shortcuts]] entry exports it and there is no [launcher] flow, so the launcher and the system's app menu do not list this plugin as an app; the launcher shows Open only as one action among the others. Add [[shortcuts]] with id = "open", name = "<what the launcher lists>", action = "open", export_to_launcher = true.`,
         });
     }
     const settings = [...manifest.actions.values()].some(action => action.values.kind === 'settings');

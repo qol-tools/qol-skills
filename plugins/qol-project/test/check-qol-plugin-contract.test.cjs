@@ -112,6 +112,8 @@ pub struct ShortcutDeclaration {
     pub name: String,
     #[serde(default = "default_shortcut_action")]
     pub action: String,
+    #[serde(default)]
+    pub export_to_launcher: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -320,7 +322,7 @@ const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtim
         }
     }
     for shortcut in &manifest.shortcuts {
-        let _ = (&shortcut.id, &shortcut.name, &shortcut.action);
+        let _ = (&shortcut.id, &shortcut.name, &shortcut.action, &shortcut.export_to_launcher);
     }
     if let Some(daemon) = &manifest.daemon {
         let _ = (daemon.enabled, &daemon.command, &daemon.socket);
@@ -590,6 +592,18 @@ test('a shortcut to an undeclared action and a duplicate shortcut id are denied'
     assert.match(reason, /\[\[shortcuts\]\] id "go" appears more than once/);
 });
 
+test('only the open action keeps a hand-written launcher entry', () => {
+    const repo = fixture();
+    const shortcut = (action, extra = '') => `\n[[shortcuts]]\nid = "${action}"\nname = "Go"\naction = "${action}"\n${extra}`;
+    const reason = denial(write(repo, 'plugins/demo/plugin.toml', MANIFEST + shortcut('run')));
+    assert.match(reason, /Launcher entry is written by hand: \[\[shortcuts\]\] run puts \[action\.run\] in the launcher by hand/);
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', MANIFEST + shortcut('settings'))), /\[\[shortcuts\]\] settings puts \[action\.settings\]/);
+    allowed(write(repo, 'plugins/demo/plugin.toml', MANIFEST + shortcut('run', 'export_to_launcher = false\n')));
+    const opens = MANIFEST.replace('[action.run]', '[action.open]');
+    const source = SOURCE.replace('Some("run")', 'Some("run") | Some("open")');
+    allowed(write(fixture({ 'plugins/demo/src/main.rs': source }), 'plugins/demo/plugin.toml', opens + shortcut('open')));
+});
+
 test('a command the plugin does not build is denied', () => {
     const repo = fixture();
     const reason = denial(write(repo, 'plugins/demo/plugin.toml', MANIFEST.replace('command = "qol-demo"', 'command = "qol-dmeo"')));
@@ -734,7 +748,7 @@ test('an action or shortcut named in title case is denied with its sentence case
     assert.match(reason, /Name is not in sentence case: \[action\.run\] is named "Turn Main Light On" instead of "Turn main light on"/);
     denial(write(repo, 'plugins/demo/plugin.toml', named('turn on')));
     allowed(write(repo, 'plugins/demo/plugin.toml', named('Turn main light on')));
-    const shortcut = name => `${MANIFEST}\n[[shortcuts]]\nid = "run"\nname = "${name}"\naction = "run"\n`;
+    const shortcut = name => `${MANIFEST}\n[[shortcuts]]\nid = "run"\nname = "${name}"\naction = "run"\nexport_to_launcher = false\n`;
     assert.match(denial(write(repo, 'plugins/demo/plugin.toml', shortcut('Lock Screen'))), /\[\[shortcuts\]\] run is named "Lock Screen" instead of "Lock screen"/);
     allowed(write(repo, 'plugins/demo/plugin.toml', shortcut('Lock screen')));
 });
@@ -1070,9 +1084,9 @@ test('existing debt whose wording changes is not re-reported as added', () => {
 });
 
 test('a second copy of an existing finding is still reported as added', () => {
-    const once = '[[shortcuts]]\nid = "go"\nname = "Go"\naction = "run"\n\n[[shortcuts]]\nid = "go"\nname = "Again"\naction = "run"\n';
+    const once = '[[shortcuts]]\nid = "go"\nname = "Go"\naction = "run"\nexport_to_launcher = false\n\n[[shortcuts]]\nid = "go"\nname = "Again"\naction = "run"\nexport_to_launcher = false\n';
     const repo = fixture({ 'plugins/demo/plugin.toml': `${MANIFEST}\n${once}` }, { commit: true });
-    const reason = denial(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n${once}\n[[shortcuts]]\nid = "go"\nname = "Third"\naction = "run"\n`));
+    const reason = denial(write(repo, 'plugins/demo/plugin.toml', `${MANIFEST}\n${once}\n[[shortcuts]]\nid = "go"\nname = "Third"\naction = "run"\nexport_to_launcher = false\n`));
     assert.match(reason, /leaves a plugin contract declaration the code does not honour/);
     assert.match(reason, /id "go" appears more than once/);
 });
