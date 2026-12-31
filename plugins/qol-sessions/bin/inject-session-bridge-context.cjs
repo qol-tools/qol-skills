@@ -19,12 +19,12 @@ const QOL_WORKSPACE_PATTERN =
 
 const TIER_RULE = [
     TIER_RULE_MARKER,
-    'The current session is the architect and final reviewer; multi-step delegated work runs through the qol sessions surface (session_spawn + wake + session_bridge collection), never in-harness and never through a raw harness spawn.',
-    'Every implementation, research, and preliminary-review lane is spawned with session_spawn carrying an explicit tool, model, and, where the harness takes one, effort: any harness/model pair the sessions.toml tool_models mapping declares may launch (allowed_models is the spending allowlist; spawn_model is the default model; an undeclared pair is refused), and the harness, model, and effort the user names are the binding. A missing model or a foreground round that suspends the architect in an open tool call is a refusal point, never a silent choice.',
-    'session_spawn, lane sets, and session_fork share one launch-flag source: effort reaches claude as --effort and pi as --thinking, and every claude launch through them starts with --dangerously-skip-permissions (headless qols loop driver lanes instead run with acceptEdits and Bash disallowed), so never hand-roll harness flags and never reach for session_fork to get an effort level or skipped permissions on work that should be a bridged lane.',
+    'The current session is the architect and final reviewer. Implementation lanes in other terminals run through the qol sessions surface (session_spawn + wake + session_bridge collection), never through a raw harness spawn; an engine\'s own skill decides how its lanes start.',
+    'Each such lane is spawned with session_spawn carrying an explicit tool, model, and, where the harness takes one, effort: any harness/model pair the sessions.toml tool_models mapping declares may launch (allowed_models is the spending allowlist; spawn_model is the default model; an undeclared pair is refused), and the harness, model, and effort the user names are the binding. A missing model or a foreground round that suspends the architect in an open tool call is a refusal point, never a silent choice.',
+    'session_spawn, lane sets, and session_fork share one launch-flag source, so never hand-roll harness flags and never use session_fork to get an effort level or skipped permissions on work that should be a bridged lane.',
     'Spawned lanes implement and report; the architect personally reviews, synthesizes verdicts, and accepts in-session.',
-    'Lanes edit only the code the architect named: building, testing, linting, formatting, and committing belong to the architect, who reviews the diff and runs the gate once for the whole round, so a lane never runs cargo build, cargo test, cargo clippy, cargo fmt, or any other build or verification command and never commits.',
-    'Domain protocols live in their owning skills (qol-code-review, qol-adversarial-test, qol-debug); sessions supplies lanes, tiers, and gating only.',
+    'Lanes edit only the code the architect named and never build, test, lint, format or commit (no cargo build, test, clippy or fmt, and no other verification command). The architect reviews the diff, commits, and runs one gate for the whole round: the gate the repository\'s own rules name, in qol-monorepo CI.',
+    'Domain protocols live in their owning skills (qol-code-review, qol-adversarial-test, qol-debug).',
 ].join(' ');
 
 const ARCHITECT_RECEIVER_CONTEXT = [
@@ -38,7 +38,7 @@ const ARCHITECT_RECEIVER_CONTEXT = [
 const BRIDGE_CONTEXT = [
     BRIDGE_MARKER,
     'Load qol-workflow:git-trees before choosing the implementation terminal and qol-workflow:commit before committing; delegated code changes always use their worktree route and canonical squash-to-one-commit integration and cleanup path.',
-    'As a lane you edit only the paths the architect names and never run build, test, lint, format, or git commands (no cargo build, cargo test, cargo clippy, cargo fmt, npm test, commit, stage, stash, or push), because the architect verifies the whole round centrally, once, after collecting every lane.',
+    'As a lane you edit only the paths the architect names and never run build, test, lint, format, or git commands (no cargo build, cargo test, cargo clippy, cargo fmt, npm test, commit, stage, stash, or push), because the architect gates the whole round once, after collecting every lane, with the gate the repository\'s own rules name, in qol-monorepo CI.',
     'Spawned lanes run the tool, model, and effort the architect passes explicitly; any tool/model pair the sessions.toml tool_models mapping declares may launch (spawn_model is the fallback when an override is absent; allowed_models is the spending allowlist; an undeclared pair is refused), and a lane that came up on the wrong tool or model is closed and respawned before any work is bridged.',
     'The architect session is the final reviewer: acceptance, verdict synthesis, and the final report happen in-session and are never delegated to a lane.',
     'session_spawn names the new tab with the lane key (or an explicit title) and carries the first bounded task, so a lane starts titled with its first round already open.',

@@ -109,6 +109,11 @@ test('the tier rule fires on any prompt inside a qol workspace', () => {
     assert.doesNotMatch(TIER_RULE, /forbidden|only permitted lane tool/);
     assert.match(TIER_RULE, /never through a raw harness spawn/);
     assert.match(TIER_RULE, /session_spawn/);
+    assert.match(TIER_RULE, /Implementation lanes in other terminals/);
+    assert.match(TIER_RULE, /an engine's own skill decides how its lanes start/);
+    assert.doesNotMatch(TIER_RULE, /never in-harness|research, and preliminary-review/);
+    assert.match(TIER_RULE, /never build, test, lint, format or commit/);
+    assert.match(TIER_RULE, /the gate the repository's own rules name, in qol-monorepo CI/);
     const result = run({
         hook_event_name: 'UserPromptSubmit',
         prompt: 'fix padding',
@@ -276,7 +281,8 @@ test('matching prompts receive the event-driven feature loop', () => {
         assert.match(context, /qol-workflow:commit/);
         assert.match(context, /worktree route and canonical squash-to-one-commit/);
         assert.match(context, /As a lane you edit only the paths the architect names and never run build, test, lint, format, or git commands/);
-        assert.match(context, /the architect verifies the whole round centrally/);
+        assert.match(context, /the gate the repository's own rules name, in qol-monorepo CI/);
+        assert.doesNotMatch(context, /verifies the whole round centrally/);
         assert.match(context, /session token as opaque and instance-bound/);
         assert.match(context, /never scan terminal sockets, override backend environment variables/);
         assert.match(context, /one bounded implementation round at a time/);
@@ -299,6 +305,13 @@ test('matching prompts receive the event-driven feature loop', () => {
         assert.match(context, /may summarize the canonical report from the receipt/);
         assert.match(context, /outcome paused and record the unfinished scope under remaining/);
     }
+});
+
+test('the skill leaves the gate to the repository and lane starts to each engine', () => {
+    const skill = fs.readFileSync(SKILL, 'utf8');
+    assert.match(skill, /an engine's own skill decides how its lanes start/);
+    assert.match(skill, /the one the repository's own rules name/);
+    assert.doesNotMatch(skill, /runs the gate once for the whole round|happens once, centrally, after the fan-in/);
 });
 
 test('the skill requires an event-driven review loop through feature acceptance', () => {

@@ -16,6 +16,7 @@ That split is absolute; the architect plans and judges, while lanes produce evid
 The architect writes only plan and spec documents and never makes a semantic edit to implementation files.
 The one mechanical exception is the deterministic formatter and check invocation defined by the `qol-sessions:qol-sessions` verification policy, which rewrites only explicitly owned paths and is mechanical, not a semantic implementation edit.
 It never launches in-harness subagents for lane-shaped work, because lane-shaped work belongs to spawned lanes: terminal lanes, and the headless `claude -p` lanes that `qols loop run` starts, which count as spawned lanes too.
+The exception is an engine this skill loads, such as `qol-code-review`: its own skill decides how its lanes start.
 It never polls anything, and it never accepts on a lane's own claim.
 Acceptance rests on personal inspection of the real diff against the spec, run centrally after every lane has landed.
 
@@ -65,7 +66,7 @@ it remains authorized, preserving any later user redirect.
 5. Run `qols loop run <key>` in Bash with `run_in_background: true` and end the turn.
    The driver starts the lane, gates the attempt with `qac gate`, and on a red gate respawns the same lane once with the gate findings.
    The exit notice of that command is the wake, and the exit code says what to do next.
-   Review, adversarial and debug lanes still go through `session_spawn` with lanes.
+   Adversarial and debug lanes still go through `session_spawn` with lanes, and `qol-code-review` starts its own review lanes.
 6. Act on the exit code:
    - 0: the gate is green for the tree the worktree holds now: `run` and `close --outcome accepted` compare `gate.json`'s loop, attempt, base and tree with the worktree and gate again on a mismatch. Read every changed file in the attempt's `diff.patch` against the spec personally, because a green gate is not acceptance.
      Run repository-owned deterministic formatters in-session per the verification policy instead of spending a lane turn to reproduce their output.
