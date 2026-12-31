@@ -214,11 +214,18 @@ or rename changes the rule without touching the hook. It checks:
 - **Switches**: whatever is on or off gets one action with `verb = "toggle"`, its
   thing and `switch = { on = "<action>", off = "<action>" }`, and both sides stay
   actions a key can run, named from that one thing. The hotkey list folds the three into one card with a
-  Switch row: Toggle, On or Off. A plugin with a toggle of its own lists only the
-  two sides. Without one, `query` and `value` name where the state is read, the
-  same as `active_query` and `active_value_from` of the settings switch: the
-  tray reads it and runs the other side, so the plugin never sees the toggle's
-  id. A settings switch needs such an action too. The keyremap plugin is exempt.
+  Switch row: Toggle, On or Off. `query` and `value` in the switch are required
+  and name where the state is read, the same as `active_query` and
+  `active_value_from` of the settings switch: the tray reads it and runs the
+  other side, so the toggle has no `args` and the plugin never sees its id.
+  A settings switch needs such an action too. The keyremap plugin is exempt.
+- **Switch state**: after a press of a toggle, its on side or its off side the
+  tray shows the new state ("Night mode on", "Microphone mute off"), built by
+  `PluginManifest::switched_state` from the switch's thing. A plugin that types
+  the same words in its source is denied, since the user would read them twice.
+  A plugin only tells a change no press made, and says what made it: "Night mode
+  started", "On schedule". Residual: a message put together at run time is not
+  seen.
 - **Binaries**: the plugin's `Cargo.toml` builds `runtime.command`,
   `daemon.command` and every `dependencies.binaries` name.
 - **Icon**: `plugin.icon` is a `qol_theme` mark name.

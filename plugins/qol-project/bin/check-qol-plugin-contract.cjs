@@ -91,7 +91,9 @@ const RULES = {
     nameCase: ['Name is not in sentence case', 'capitalise the first word and proper names only: "Turn main light on", "Pair Bluetooth device"'],
     nameParts: ['Action name is not built from its parts', 'give the action verb and thing, and qol builds its name from them the same way everywhere: verb = "clear", thing = "clipboard history" reads "Clear clipboard history". The two sides of a switch and settings actions give neither, because their names come from the switch and from qol'],
     loneAction: ['Hotkey list offers an action a key cannot run', 'add hotkey = false to the action: a key press carries no input, so only a page or a program that sends the input can run it'],
-    switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action with verb = "toggle", its thing and switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch when the plugin has no toggle of its own: the tray then reads the state and runs the other side'],
+    switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action with verb = "toggle", its thing and switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch: the tray then reads the state and runs the other side'],
+    switchState: ['Switch does not say whether it is on or off', 'add query and value to the switch, naming a [query.*] of qol-runtime.toml and the boolean in its answer, and drop args: qol then runs the other side itself and shows the new state'],
+    switchEcho: ['Plugin shows a switch state that qol shows', 'delete the message: qol shows the new state after every press. A change no key made says what made it, such as "Night mode started on schedule"'],
     ownPicture: ['Choice has no picture of its own', 'give it a picture that nothing else on the same card has, never letters: pick a name from libs/config/src/contract/pictures.rs, or draw a new one in libs/gpui/src/pictures/actions.rs'],
     lookupPicture: ['Looked-up choices have no picture', 'add lookup_picture = "<picture>" to the field, the picture for every found choice that brings none of its own; the panel numbers choices that would look the same'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
@@ -914,6 +916,36 @@ function switchGap(actions, action) {
     return null;
 }
 
+function stateGap(queries, { query, value }) {
+    if (!filled(query) && !filled(value)) return 'names no query and value';
+    if (filled(query) && !queries.has(query)) return `reads "${query}", which qol-runtime.toml does not declare as a query`;
+    return null;
+}
+
+function saysState(text, thing) {
+    const words = text.trim().toLowerCase();
+    return filled(thing) && words.startsWith(`${thing.trim().toLowerCase()} `) && /^( \w+)? (on|off)$/.test(words.slice(thing.trim().length));
+}
+
+function switchStateFindings(repo, dir, docs) {
+    const doc = docs['plugin.toml'];
+    const actions = isTable(doc.value.action) ? doc.value.action : {};
+    const switches = tables(actions).filter(([, action]) => isTable(action.switch));
+    if (!switches.length) return [];
+    const declared = docs['qol-runtime.toml']?.value?.query;
+    const queries = new Set(isTable(declared) ? Object.keys(declared) : []);
+    const said = [...pluginFacts(repo, dir).ownStrings];
+    const report = (id, rule, message) => finding(doc.file, toml.keyLine(doc.lines, actions, id), rule, id, `[action.${id}] ${message}`);
+    return switches.flatMap(([id, action]) => {
+        const gap = stateGap(queries, action.switch);
+        const echo = said.find(text => saysState(text, action.thing));
+        return [
+            ...(gap ? [report(id, 'switchState', gap)] : []),
+            ...(echo ? [report(id, 'switchEcho', `is announced by the plugin itself as "${echo}"`)] : []),
+        ];
+    });
+}
+
 function settingSwitchGap(switches, field) {
     const { action: on, active_action: off, active_query: query, active_value_from: value } = field;
     if (on === off) return `runs "${on}" both ways, so no action turns it on or off for sure`;
@@ -1075,7 +1107,7 @@ function computeFindings(repo, dir) {
     for (const [name, doc] of Object.entries(docs)) findings.push(...schemaFindings(repo, doc, CONTRACT_TYPES[name]));
     if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) {
         findings.push(...manifestFindings(repo, dir, docs), ...loneActionFindings(docs));
-        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...actionPictureFindings(docs['plugin.toml']));
+        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...switchStateFindings(repo, dir, docs), ...actionPictureFindings(docs['plugin.toml']));
     }
     if (docs['qol-config.toml']) findings.push(...configFindings(repo, dir, docs));
     if (docs['qol-config.toml'] && dir !== KEYMAP) findings.push(...optionPictureFindings(docs['qol-config.toml'], docs['qol-config.toml'].value.field));

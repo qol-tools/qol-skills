@@ -868,10 +868,23 @@ test('a switch names two key actions, and both parts of its state', () => {
     for (const [parts, expected] of cases) assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp(parts))), expected);
 });
 
-test('a switch without a query still has to reach the plugin', () => {
+test('a switch is denied until it says where its state is read', () => {
     const repo = fixture(LAMP_SOURCE);
-    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp({ flip: FLIP }))), /Action is never dispatched/);
-    allowed(write(repo, 'plugins/demo/plugin.toml', lamp({ flip: FLIP, extra: 'args = ["run"]\n' })));
+    const own = { flip: FLIP, extra: 'args = ["run"]\n' };
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp(own))), /\[action\.toggle_lamp\] names no query and value/);
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', lamp({ flip: `${FLIP}, query = "lamp_state", value = "lit"` }))), /reads "lamp_state", which qol-runtime\.toml does not declare as a query/);
+    allowed(write(repo, 'plugins/demo/plugin.toml', lamp()));
+});
+
+test('a plugin does not announce a switch state that qol shows', () => {
+    const says = text => fixture({ 'plugins/demo/src/lamp.rs': `${LAMP_SOURCE['plugins/demo/src/lamp.rs']}\nfn told() { banner("${text}"); }\n` });
+    const denied = [
+        ['Lamp on', NAMED],
+        ['lamp off', NAMED],
+        ['Lamp mute on', NAMED.replace('"toggle"', '"toggle-mute"')],
+    ];
+    for (const [text, named] of denied) assert.match(denial(write(says(text), 'plugins/demo/plugin.toml', lamp({ named }))), new RegExp(`is announced by the plugin itself as "${text}"`));
+    for (const text of ['Lamp', 'Lamp switched on by its schedule']) allowed(write(says(text), 'plugins/demo/plugin.toml', lamp()));
 });
 
 test('a settings switch is denied until a key can flip the same state', () => {
@@ -881,8 +894,6 @@ test('a settings switch is denied until a key can flip the same state', () => {
     allowed(write(repo, 'plugins/demo/qol-config.toml', lampSwitch()));
     assert.match(denial(write(repo, 'plugins/demo/qol-config.toml', lampSwitch({ active_value_from: 'lamp.power' }))), /reads status\.lamp\.power, but \[action\.toggle_lamp\] reads status\.lamp\.lit/);
     assert.match(denial(write(repo, 'plugins/demo/qol-config.toml', lampSwitch({ active_action: 'lamp_on' }))), /runs "lamp_on" both ways/);
-    const own = fixture({ ...LAMP_SOURCE, 'plugins/demo/plugin.toml': lamp({ flip: FLIP, extra: 'args = ["run"]\n' }) });
-    allowed(write(own, 'plugins/demo/qol-config.toml', lampSwitch()));
 });
 
 test('key remapping keeps its own switches', () => {
