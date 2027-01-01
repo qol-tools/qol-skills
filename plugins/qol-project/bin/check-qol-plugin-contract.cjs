@@ -55,6 +55,7 @@ const APPLY_STEP = [
 ];
 const KEYMAP = 'plugins/keyremap';
 const NAME_PARTS = ['verb', 'thing'];
+const VERB_LISTS = 'libs/plugin-api/src/manifest/action_name.rs';
 const MAX_LISTED = 12;
 const CACHE_SLACK = 4;
 
@@ -91,6 +92,7 @@ const RULES = {
     platformScope: ['Setting is read on one OS only', 'add platforms = [...] naming the OSes whose code reads it, or read it on the others'],
     nameCase: ['Name is not in sentence case', 'capitalise the first word and proper names only: "Turn main light on", "Pair Bluetooth device"'],
     nameParts: ['Action name is not built from its parts', 'give the action verb and thing, and qol builds its name from them the same way everywhere: verb = "clear", thing = "clipboard history" reads "Clear clipboard history". The two sides of a switch and settings actions give neither, because their names come from the switch and from qol'],
+    heldKey: ['Action and its verb disagree on what a held key does', 'match the keys to the verb: a step up or down, listed in STEPS of libs/plugin-api/src/manifest/action_name.rs, takes continuous = true, so a held key keeps stepping; a verb in GLIDES takes while_held = true as well; every other verb takes neither'],
     loneAction: ['Hotkey list offers an action a key cannot run', 'add hotkey = false to the action: a key press carries no input, so only a page or a program that sends the input can run it'],
     switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action with verb = "toggle", its thing and switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch: the tray then reads the state and runs the other side'],
     switchState: ['Switch does not say whether it is on or off', 'add query and value to the switch, naming a [query.*] of qol-runtime.toml and the boolean in its answer, and drop args: qol then runs the other side itself and shows the new state'],
@@ -262,6 +264,7 @@ function invalidates(file, key) {
     if (key === 'marks') return file.startsWith(`${MARK_DIR}/`);
     if (key === 'pluginNames') return /^plugins\/[^/]+\/plugin\.toml$/.test(file);
     if (key === 'workspace') return file === 'Cargo.toml';
+    if (key.startsWith('verbs:')) return file === VERB_LISTS;
     if (key.startsWith('plugin:')) return file.startsWith(`${key.slice(7)}/`) || file.startsWith('libs/') || file === 'Cargo.toml';
     return true;
 }
@@ -873,6 +876,32 @@ function namePartFindings(repo, doc) {
         .map(([id, gap]) => finding(doc.file, toml.keyLine(doc.lines, actions, id), 'nameParts', id, `[action.${id}] ${gap}`));
 }
 
+function listedVerbs(repo, list) {
+    return repo.memo(`verbs:${list}`, () => {
+        const source = repo.read(VERB_LISTS) ?? '';
+        const body = source.match(new RegExp(`const ${list}: \\[Verb; \\d+\\] = \\[([^\\]]*)\\]`));
+        if (!body) return null;
+        return new Set([...body[1].matchAll(/Verb::(\w+)/g)].map(([, name]) => name.replace(/\B[A-Z]/g, letter => `-${letter}`).toLowerCase()));
+    });
+}
+
+function heldGap(action, steps, glides) {
+    if (glides.has(action.verb)) return action.while_held === true ? null : `is named with "${action.verb}", which only makes sense while its key is down, but has no while_held = true`;
+    if (action.while_held === true) return `has while_held = true, but "${action.verb}" makes sense without a held key`;
+    if (steps.has(action.verb) === (action.continuous === true)) return null;
+    return steps.has(action.verb)
+        ? `is named with "${action.verb}", one step up or down, but a held key runs it only once`
+        : `has continuous = true, but "${action.verb}" is no step up or down`;
+}
+
+function heldKeyFindings(repo, doc) {
+    const [steps, glides] = ['STEPS', 'GLIDES'].map(list => listedVerbs(repo, list));
+    if (!steps || !glides) return [];
+    const actions = isTable(doc.value.action) ? doc.value.action : {};
+    return tables(actions).filter(([, action]) => filled(action.verb)).map(([id, action]) => [id, heldGap(action, steps, glides)]).filter(([, gap]) => gap)
+        .map(([id, gap]) => finding(doc.file, toml.keyLine(doc.lines, actions, id), 'heldKey', id, `[action.${id}] ${gap}`));
+}
+
 function inputSenders(value) {
     if (Array.isArray(value)) return value.flatMap(inputSenders);
     if (!isTable(value)) return [];
@@ -1108,7 +1137,7 @@ function computeFindings(repo, dir) {
     for (const [name, doc] of Object.entries(docs)) findings.push(...schemaFindings(repo, doc, CONTRACT_TYPES[name]));
     if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) {
         findings.push(...manifestFindings(repo, dir, docs), ...loneActionFindings(docs));
-        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...switchStateFindings(repo, dir, docs), ...actionPictureFindings(docs['plugin.toml']));
+        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...heldKeyFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...switchStateFindings(repo, dir, docs), ...actionPictureFindings(docs['plugin.toml']));
     }
     if (docs['qol-config.toml']) findings.push(...configFindings(repo, dir, docs));
     if (docs['qol-config.toml'] && dir !== KEYMAP) findings.push(...optionPictureFindings(docs['qol-config.toml'], docs['qol-config.toml'].value.field));

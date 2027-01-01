@@ -74,6 +74,10 @@ pub struct ActionDecl {
     #[serde(default)]
     pub hotkey: Option<bool>,
     #[serde(default)]
+    pub continuous: bool,
+    #[serde(default)]
+    pub while_held: bool,
+    #[serde(default)]
     pub switch: Option<SwitchDeclaration>,
     #[serde(default)]
     pub picture: Option<String>,
@@ -903,6 +907,42 @@ test('key remapping keeps its own switches', () => {
 function pictured(extra) {
     return `${MANIFEST}\n[action.again]\nlabel = "Run again"\nargs = ["run"]\n${extra}`;
 }
+
+const VERB_LISTS = 'libs/plugin-api/src/manifest/action_name.rs';
+const VERBS = `pub(super) const STEPS: [Verb; 2] = [Verb::Brighten, Verb::TurnUp];
+
+pub(super) const GLIDES: [Verb; 1] = [Verb::GlideLeft];
+
+fn held(action: &ActionDecl) -> bool {
+    action.continuous || action.while_held
+}
+`;
+
+function heldBy(verb, keys) {
+    return MANIFEST.replace('verb = "run"\n', `verb = "${verb}"\n${keys}`);
+}
+
+test('the verb of an action says what a held key does', () => {
+    const repo = fixture({ [VERB_LISTS]: VERBS });
+    const both = 'continuous = true\nwhile_held = true\n';
+    const cases = [
+        ['turn-up', '', /\[action\.run\] is named with "turn-up", one step up or down, but a held key runs it only once/],
+        ['brighten', 'continuous = false\n', /a held key runs it only once/],
+        ['run', 'continuous = true\n', /has continuous = true, but "run" is no step up or down/],
+        ['glide-left', 'continuous = true\n', /only makes sense while its key is down, but has no while_held = true/],
+        ['turn-up', both, /has while_held = true, but "turn-up" makes sense without a held key/],
+    ];
+    for (const [verb, keys, expected] of cases) assert.match(denial(write(repo, 'plugins/demo/plugin.toml', heldBy(verb, keys))), expected);
+    for (const [verb, keys] of [['turn-up', 'continuous = true\n'], ['glide-left', both], ['run', '']]) {
+        allowed(write(repo, 'plugins/demo/plugin.toml', heldBy(verb, keys)));
+    }
+});
+
+test('a held key is judged only where the verb lists exist, and never for Key Remap', () => {
+    const held = /Action and its verb disagree/;
+    assert.doesNotMatch(write(fixture(), 'plugins/demo/plugin.toml', heldBy('turn-up', '')), held);
+    assert.doesNotMatch(write(fixture({ [VERB_LISTS]: VERBS }), 'plugins/keyremap/plugin.toml', heldBy('turn-up', '')), held);
+});
 
 test('an action a key can run needs a picture of its own', () => {
     const repo = fixture();
