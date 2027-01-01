@@ -42,6 +42,7 @@ Keep platform differences inside feature-owned `platform/` modules. Keep ranking
 ## Search and launch invariants
 
 - Discovery produces typed entries; ranking is a pure function over entries, query, config, and stable history inputs.
+- `qol_frecency::ranking` alone places rows. Every kind of row (app, flow, action, file) gives a `Ranked` key and is placed by `Ranking` from its text match, its use and the user's raise, so no kind leads the list and every kind can be raised and lowered. A `Placed` row cannot be built outside it, a worse match takes `FuzzyMatch::behind`, and the `list ranking` owner entry refuses usage and raise code anywhere else. Incident (2026-12): actions and flows had their own fixed head start and no raise, so new actions pushed the apps the user had ranked down the list.
 - File caches are versioned/validated and fail closed to a rescan when corrupt or incompatible.
 - Time arithmetic saturates under clock skew; frecency cannot underflow or become negative.
 - Property-test generators must actually distinguish query and padding alphabets.
