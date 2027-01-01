@@ -14,6 +14,7 @@ const rust = require('./rust-serde.cjs');
 const { namesWhatIsMissing } = require('./empty-list.cjs');
 const settingUse = require('./setting-use.cjs');
 const { sentenceCase } = require('./name-case.cjs');
+const worksHere = require('./works-here.cjs');
 
 const INSPECTED_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 const CONTRACT_TYPES = {
@@ -100,6 +101,8 @@ const RULES = {
     ownPicture: ['Choice has no picture of its own', 'give it a picture that nothing else on the same card has, never letters: pick a name from libs/config/src/contract/pictures.rs, or draw a new one in libs/gpui/src/pictures/actions.rs'],
     lookupPicture: ['Looked-up choices have no picture', 'add lookup_picture = "<picture>" to the field, the picture for every found choice that brings none of its own; the panel numbers choices that would look the same'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
+    elsewhere: ['Action is offered on a system that cannot do it', 'give the action, and whatever leads to it, platforms = [...] with only the systems that can do it: qol then lists it nowhere else'],
+    rawRefusal: ['System refuses without saying which actions it takes away', 'say it through qol_runtime::NotHere, a const that names the actions of plugin.toml that lead here, and narrow their platforms. A capability that only some systems have is a default of the trait instead'],
     unhandled: ['Runtime entry is never handled', "handle the id in the plugin's dispatch before declaring it, or delete it from qol-runtime.toml"],
 };
 
@@ -850,9 +853,9 @@ function nameFindings(repo, doc) {
     ];
 }
 
-function namesByParts(repo) {
-    return repo.memo('namesByParts', () => {
-        const probe = { action: { probe: { label: 'probe', verb: 'open', thing: 'probe' } } };
+function actionTakes(repo, keys) {
+    return repo.memo(`actionTakes:${Object.keys(keys)}`, () => {
+        const probe = { action: { probe: { label: 'probe', ...keys } } };
         const result = rust.checkDocument(contractSchema(repo), CONTRACT_TYPES['plugin.toml'], probe);
         return Boolean(result) && !result.problems.some(problem => problem.kind === 'unknown');
     });
@@ -869,7 +872,7 @@ function partsGap(action, namedBySwitch) {
 }
 
 function namePartFindings(repo, doc) {
-    if (!namesByParts(repo)) return [];
+    if (!actionTakes(repo, { verb: 'open', thing: 'probe' })) return [];
     const actions = isTable(doc.value.action) ? doc.value.action : {};
     const sides = switchSides(actions);
     return tables(actions).map(([id, action]) => [id, partsGap(action, sides.has(id))]).filter(([, gap]) => gap)
@@ -955,6 +958,52 @@ function stateGap(queries, { query, value }) {
 function saysState(text, thing) {
     const words = text.trim().toLowerCase();
     return filled(thing) && words.startsWith(`${thing.trim().toLowerCase()} `) && /^( \w+)? (on|off)$/.test(words.slice(thing.trim().length));
+}
+
+function systemNames(systems) {
+    return systems.map(system => worksHere.LABELS[system]).join(' and ');
+}
+
+function actionUses(table, path, found = []) {
+    if (Array.isArray(table)) table.forEach((entry, index) => actionUses(entry, `${path}[${index}]`, found));
+    if (!isTable(table)) return found;
+    for (const key of ['action', 'active_action']) if (filled(table[key])) found.push({ table, key, path, action: table[key] });
+    for (const [key, entry] of Object.entries(table)) actionUses(entry, `${path}.${key}`, found);
+    return found;
+}
+
+function elsewhereFindings(repo, dir, docs) {
+    if (!actionTakes(repo, { platforms: ['linux'] })) return [];
+    const doc = docs['plugin.toml'];
+    const actions = isTable(doc.value.action) ? doc.value.action : {};
+    const listed = worksHere.SYSTEMS.filter(system => (doc.value.plugin?.platforms ?? worksHere.SYSTEMS).includes(system));
+    const offered = narrowed => listed.filter(system => (narrowed ?? listed).includes(system));
+    const { raw, made } = worksHere.refusals({ files: rustFiles(repo, `${dir}/src`), read: repo.read, listed });
+    const out = raw.map(entry => finding(entry.file, entry.line, 'rawRefusal', entry.what, `${entry.what} on ${systemNames(entry.systems)}`));
+    for (const claim of made) {
+        for (const id of claim.actions.filter(id => !isTable(actions[id]))) out.push(finding(claim.file, claim.line, 'rawRefusal', id, `NotHere names "${id}", which plugin.toml does not declare`));
+    }
+    for (const [id, action] of tables(actions)) {
+        const line = toml.keyLine(doc.lines, actions, id);
+        for (const system of listed) {
+            const claim = made.find(entry => entry.systems.includes(system) && entry.actions.includes(id));
+            const offers = offered(action.platforms).includes(system);
+            if (claim && offers) out.push(finding(doc.file, line, 'elsewhere', `${id}:${system}`, `[action.${id}] is offered on ${systemNames([system])}, where ${claim.file}:${claim.line} says it cannot run`));
+            if (!claim && !offers) out.push(finding(doc.file, line, 'elsewhere', `${id}:${system}`, `[action.${id}] is not offered on ${systemNames([system])}, but no NotHere there says why`));
+        }
+    }
+    const lost = (action, platforms) => offered(platforms).filter(system => isTable(actions[action]) && !offered(actions[action].platforms).includes(system));
+    const judge = (file, lines, use, platforms) => {
+        const gone = lost(use.action, platforms);
+        if (gone.length) out.push(finding(file, toml.keyLine(lines, use.table, use.key), 'elsewhere', `${use.path}:${use.action}`, `${use.path} leads to "${use.action}" on ${systemNames(gone)}, where it cannot run`));
+    };
+    for (const key of ['shortcuts', 'default_for', 'launcher']) for (const use of actionUses(doc.value[key], key)) judge(doc.file, doc.lines, use, undefined);
+    const config = docs['qol-config.toml'];
+    for (const [id, field] of tables(config?.value?.field)) {
+        const platforms = declaredPlatforms(field, config.value.section?.[field.section]) ?? undefined;
+        for (const use of actionUses(field, `field.${id}`)) if (!filled(use.table.when)) judge(config.file, config.lines, use, platforms);
+    }
+    return out;
 }
 
 function switchStateFindings(repo, dir, docs) {
@@ -1137,7 +1186,7 @@ function computeFindings(repo, dir) {
     for (const [name, doc] of Object.entries(docs)) findings.push(...schemaFindings(repo, doc, CONTRACT_TYPES[name]));
     if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) {
         findings.push(...manifestFindings(repo, dir, docs), ...loneActionFindings(docs));
-        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...heldKeyFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...switchStateFindings(repo, dir, docs), ...actionPictureFindings(docs['plugin.toml']));
+        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...heldKeyFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...switchStateFindings(repo, dir, docs), ...elsewhereFindings(repo, dir, docs), ...actionPictureFindings(docs['plugin.toml']));
     }
     if (docs['qol-config.toml']) findings.push(...configFindings(repo, dir, docs));
     if (docs['qol-config.toml'] && dir !== KEYMAP) findings.push(...optionPictureFindings(docs['qol-config.toml'], docs['qol-config.toml'].value.field));
@@ -1361,6 +1410,10 @@ function judge(root, target, absolute, existing, after) {
     if (lintMode.active() && existing === null && target.kind === 'contract') {
         const now = findingsFor(root, target, new Map([[absolute, after]])).filter(item => item.file === target.rel);
         for (const entry of [...now, ...standing]) lintMode.report(process.stderr, message(entry));
+        return;
+    }
+    if (lintMode.active() && existing === null && target.kind === 'source') {
+        for (const entry of findingsFor(root, target, new Map()).filter(item => item.file === target.rel)) lintMode.report(process.stderr, message(entry));
         return;
     }
     let added = [];

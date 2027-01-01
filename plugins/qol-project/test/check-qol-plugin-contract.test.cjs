@@ -41,6 +41,8 @@ pub struct PluginInfo {
     #[serde(default)]
     pub icon: Option<String>,
     #[serde(default)]
+    pub platforms: Option<Vec<String>>,
+    #[serde(default)]
     pub legacy_note: Option<String>,
 }
 
@@ -77,6 +79,8 @@ pub struct ActionDecl {
     pub continuous: bool,
     #[serde(default)]
     pub while_held: bool,
+    #[serde(default)]
+    pub platforms: Option<Vec<String>>,
     #[serde(default)]
     pub switch: Option<SwitchDeclaration>,
     #[serde(default)]
@@ -328,11 +332,11 @@ impl Mark {
 
 const TRAY = `fn honour(manifest: &PluginManifest, config: &ConfigSpecV1, runtime: &RuntimeSpec) {
     let plugin = &manifest.plugin;
-    let _ = (&plugin.id, &plugin.name, &plugin.icon, &manifest.runtime, &manifest.daemon, &manifest.shortcuts);
+    let _ = (&plugin.id, &plugin.name, &plugin.icon, &plugin.platforms, &manifest.runtime, &manifest.daemon, &manifest.shortcuts);
     let _ = (&manifest.capabilities.gpui, &manifest.capabilities.doctor, manifest.capabilities.extras.get("peer_trust"));
     let _ = (&manifest.menu.label, &manifest.menu.items, &manifest.config.scope, &manifest.dependencies.binaries);
     for action in manifest.actions.values() {
-        let _ = (&action.label, &action.verb, &action.thing, &action.kind, &action.args, &action.config_key, &action.hotkey, &action.picture);
+        let _ = (&action.label, &action.verb, &action.thing, &action.kind, &action.args, &action.config_key, &action.hotkey, &action.picture, &action.platforms);
         if let Some(switch) = &action.switch {
             let _ = (&switch.on, &switch.off, &switch.query, &switch.value);
         }
@@ -1198,6 +1202,55 @@ process.stdout.write(JSON.stringify(lint.lintFile(file, require('fs').readFileSy
     const added = lintAgainst(MANIFEST);
     assert.equal(added.length, 1);
     assert.match(added[0], /^Icon names no mark in plugin\.toml: \[plugin\] icon = "cog"/);
+});
+
+const MAC_CODE = 'plugins/demo/src/platform/macos.rs';
+const NO_RUN = 'const NO_RUN: NotHere = NotHere::new(&["run"], "macOS has no demo");\n\nfn start() -> Result<()> {\n    Err(NO_RUN.into())\n}\n';
+const BARE = 'fn start() -> Result<()> {\n    anyhow::bail!("macOS has no demo")\n}\n';
+const ELSEWHERE = 'args = ["run"]\nplatforms = ["linux", "windows"]\n';
+
+function narrowed(text = MANIFEST) {
+    return text.replace('args = ["run"]\n', ELSEWHERE);
+}
+
+test('an action is offered only where its code can run it', () => {
+    const repo = fixture({ [MAC_CODE]: NO_RUN, 'plugins/demo/plugin.toml': null });
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', MANIFEST)), /\[action\.run\] is offered on macOS, where plugins\/demo\/src\/platform\/macos\.rs:1 says it cannot run/);
+    allowed(write(repo, 'plugins/demo/plugin.toml', narrowed()));
+    allowed(write(repo, 'plugins/demo/plugin.toml', MANIFEST.replace('icon = "gear"', 'icon = "gear"\nplatforms = ["linux"]')));
+    const everywhere = fixture({ 'plugins/demo/plugin.toml': null });
+    assert.match(denial(write(everywhere, 'plugins/demo/plugin.toml', narrowed())), /\[action\.run\] is not offered on macOS, but no NotHere there says why/);
+});
+
+test('what leads to an action is offered only where the action is', () => {
+    const repo = fixture({ [MAC_CODE]: NO_RUN, 'plugins/demo/plugin.toml': narrowed() });
+    const shortcut = '\n[[shortcuts]]\nid = "go"\nname = "Run demo"\naction = "run"\nexport_to_launcher = true\n';
+    assert.match(denial(write(repo, 'plugins/demo/plugin.toml', narrowed() + shortcut)), /shortcuts\[0\] leads to "run" on macOS, where it cannot run/);
+    const row = extra => `${CONFIG}\n[field.start]\ntype = "action"\nlabel = "Start"\naction = "run"\n${extra}`;
+    assert.match(denial(write(repo, 'plugins/demo/qol-config.toml', row(''))), /field\.start leads to "run" on macOS, where it cannot run/);
+    assert.doesNotMatch(write(repo, 'plugins/demo/qol-config.toml', row('platforms = ["linux", "windows"]\n')), /cannot run/);
+});
+
+test('a system that only refuses names the actions it takes away', () => {
+    const bare = /macos\.rs:1 System refuses without saying which actions it takes away: fn start only refuses on macOS/;
+    assert.match(denial(write(fixture(), MAC_CODE, BARE)), bare);
+    assert.match(denial(write(fixture(), MAC_CODE, NO_RUN.replace('"run"', '"fly"'))), /NotHere names "fly", which plugin\.toml does not declare/);
+    allowed(write(fixture({ 'plugins/demo/plugin.toml': narrowed() }), MAC_CODE, NO_RUN));
+    allowed(write(fixture(), 'plugins/demo/src/platform/linux.rs', 'fn start() -> Result<()> {\n    let demo = find()?;\n    demo.ok_or_else(|| anyhow!("no demo is open"))\n}\n'));
+});
+
+test('lint mode shows a refusal on the source file that holds it', () => {
+    const repo = fixture({ [MAC_CODE]: BARE });
+    const [found, ...more] = lintFrom(repo, MAC_CODE, BARE);
+    assert.match(found, /fn start only refuses on macOS/);
+    assert.deepEqual(more, []);
+    assert.deepEqual(lintFrom(repo, MAC_CODE, BARE, BARE), []);
+});
+
+test('a tree whose actions name no systems is not asked where they run', () => {
+    const older = SCHEMA.replace('while_held: bool,\n    #[serde(default)]\n    pub platforms: Option<Vec<String>>,', 'while_held: bool,');
+    assert.notEqual(older, SCHEMA);
+    allowed(write(fixture({ 'libs/plugin-api/src/lib.rs': older }), MAC_CODE, BARE));
 });
 
 test('mentions accepts a literal or two literals joined directly or by a separator', () => {
