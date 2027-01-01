@@ -23,6 +23,7 @@ const failures = require('./could-not.cjs');
 const presses = require('./press-fails.cjs');
 const empties = require('./empty-list.cjs');
 const letters = require('./tile-letters.cjs');
+const switches = require('./switch-first.cjs');
 
 const SURFACE_ROOT = /^(libs[/]gpui[/]src|apps[/]tray[/]src|plugins[/][^/]+[/]src)[/]/;
 const SETTINGS_SCOPE = [
@@ -94,7 +95,7 @@ const SLIDER_DRAG = /(?<!\bfn\s+)\b(compact_track|slider_track|slider_drag_track
 const SLIDER_LEFT_EDGE = /\.left\(\)|\borigin\.x\b/;
 const SLIDER_DIVIDES = /[\w)\]]\s*\/\s*[\w(]/;
 const SLIDER_SECOND_AXIS = /\.top\(\)|\borigin\.y\b|size\.height|height\(\)/;
-const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...hover.TREE_RULES, ...types.TREE_RULES, ...carets.TREE_RULES, ...selects.TREE_RULES, ...keys.TREE_RULES, ...lists.TREE_RULES, ...escapes.TREE_RULES, ...units.TREE_RULES, ...nothing.TREE_RULES, ...failures.TREE_RULES, ...presses.TREE_RULES, ...empties.TREE_RULES, ...letters.TREE_RULES]);
+const TREE_RULES = new Set(['slider', ...look.TREE_RULES, ...hints.TREE_RULES, ...live.TREE_RULES, ...lifts.TREE_RULES, ...hands.TREE_RULES, ...hover.TREE_RULES, ...types.TREE_RULES, ...carets.TREE_RULES, ...selects.TREE_RULES, ...keys.TREE_RULES, ...lists.TREE_RULES, ...escapes.TREE_RULES, ...units.TREE_RULES, ...nothing.TREE_RULES, ...failures.TREE_RULES, ...presses.TREE_RULES, ...empties.TREE_RULES, ...letters.TREE_RULES, ...switches.TREE_RULES]);
 const LINE_COMMENT = '/'.repeat(2);
 
 const WEB_ROOT = /^(apps[/]tray[/]ui|plugins[/][^/]+[/]ui)[/]/;
@@ -724,6 +725,7 @@ function rustViolations(relative, content, root) {
     for (const press of presses.pressFailViolations(relative, content)) add(press.rule, press.line, press.what, press.use);
     for (const list of empties.emptyListViolations(relative, content)) add(list.rule, list.line, list.what, list.use);
     for (const tile of letters.tileLetterViolations(relative, content)) add(tile.rule, tile.line, tile.what, tile.use);
+    for (const text of switches.switchFirstViolations(relative, content)) add(text.rule, text.line, text.what, text.use);
     for (const step of wheel.wheelStepViolations(relative, content, root)) add(step.rule, step.line, step.what, step.use);
     return found;
 }

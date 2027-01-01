@@ -131,6 +131,19 @@ No settings page has an Apply or Save row, and no description asks for a restart
 - The words for this (the hints, the verbs and the save question) come from `commit::words`.
   The owner entry `apply step` in `.qac/owners.json` refuses those words typed anywhere else, and the `applyStep` rule refuses a restart or apply sentence in `qol-config.toml`.
 
+## A switch opens its options
+
+Every option that depends on a switch sits on that switch's page: one row that is both the switch and the way in, as Bluetooth does.
+Put the options in a section with `page = "<the switch's field>"`.
+The switch is a stored `boolean`, or a `page` field with `action`, `active_action`, `active_query` and `active_value_from` when a runtime query answers it.
+The options can be set while the switch is off, and none of them waits greyed out for it.
+
+Enforced twice, for core and every plugin. The contract test `a_switch_opens_its_options_as_a_page` (`libs/config/tests/contract_cards.rs`) refuses a field whose `show_when` names a switch.
+Rule `switch-first` (`bin/switch-first.cjs`, `qac lint`) refuses a text that sends the user to another switch first.
+
+Incident (2027-01-01, qol-tools/qol#747): Input had its cursor switch, a greyed-out option and a separate page in three rows, and the user asked for one row with every option inside.
+Residual: two switches in the contract that depend on each other only in Rust, without such a text, and core pages drawn by hand in Rust (Linked devices, Profiles, Update Manager) are not seen; a look at the page catches those.
+
 ## Settings take the mouse
 
 Settings are keyboard first, and every keyboard step has a mouse step.

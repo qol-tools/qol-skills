@@ -78,4 +78,4 @@ function couldNotViolations(relative, content) {
     return [...found.values()].sort((a, b) => a.line - b.line);
 }
 
-module.exports = { TREE_RULES, OWNER, couldNotViolations };
+module.exports = { TREE_RULES, OWNER, callers, told, couldNotViolations };
