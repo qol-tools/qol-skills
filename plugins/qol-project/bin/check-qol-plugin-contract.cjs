@@ -87,6 +87,7 @@ const RULES = {
     emptyList: ['Empty list does not name what is missing', 'write "No" plus what is missing, such as "No presets saved", with no "yet" and no full stop; how to fill the list is a second sentence: "No lights paired. Find lights to pair one."'],
     numberSlider: ['Bounded number is not a slider', 'add variant = "slider", so the number drags, types and steps like every other bounded number in settings'],
     retiredSlider: ['Slider variant is retired', 'use variant = "slider", the one slider; a live level is a flavor of it, given by level_query and level_value_from on the same field'],
+    pageList: ['Settings page mixes a list with other fields', 'give the inline list a page of its own, opened by one type = "page" field (qol-project:qol-gpui-theme, "One list per page")'],
     platformScope: ['Setting is read on one OS only', 'add platforms = [...] naming the OSes whose code reads it, or read it on the others'],
     nameCase: ['Name is not in sentence case', 'capitalise the first word and proper names only: "Turn main light on", "Pair Bluetooth device"'],
     nameParts: ['Action name is not built from its parts', 'give the action verb and thing, and qol builds its name from them the same way everywhere: verb = "clear", thing = "clipboard history" reads "Clear clipboard history". The two sides of a switch and settings actions give neither, because their names come from the switch and from qol'],
@@ -1259,6 +1260,41 @@ function prospectiveContent(tool, input, existing) {
     return content;
 }
 
+function isStandingCommand(field) {
+    if (field.type === 'action') return field.variant === undefined && field.query === undefined;
+    if (field.type === 'page') return field.query === undefined && field.action === undefined;
+    return field.type === 'list' && isTable(field.lead) && Array.isArray(field.lead.actions);
+}
+
+function isPassingNotice(field) {
+    return field.hide_when_empty === true || (field.type === 'status' && Array.isArray(field.hide_values));
+}
+
+function pageListFindings(rel, text) {
+    if (!rel.endsWith('-config.toml') || typeof text !== 'string') return [];
+    let doc;
+    try {
+        doc = toml.parse(text);
+    } catch {
+        return [];
+    }
+    const fields = isTable(doc.value.field) ? doc.value.field : {};
+    const sections = isTable(doc.value.section) ? doc.value.section : {};
+    const pages = new Map();
+    for (const [id, field] of Object.entries(fields)) {
+        if (!isTable(field) || field.hidden === true || field.detached === true) continue;
+        const page = sections[field.section]?.page ?? '';
+        if (!pages.has(page)) pages.set(page, { lists: [], beside: [] });
+        if (field.type === 'list' && field.inline === true) pages.get(page).lists.push(id);
+        else if (!isStandingCommand(field) && !isPassingNotice(field)) pages.get(page).beside.push(id);
+    }
+    return [...pages.values()].filter(({ lists, beside }) => lists.length > 1 || (lists.length === 1 && beside.length > 0)).map(({ lists, beside }) => {
+        const [list] = lists;
+        const others = [...lists.slice(1), ...beside].map(id => `[field.${id}]`).join(', ');
+        return finding(rel, toml.keyLine(doc.lines, fields, list), 'pageList', list, `[field.${list}] is an inline list on the same page as ${others}`);
+    });
+}
+
 function applyStepFindings(rel, text) {
     if (!rel.endsWith('/qol-config.toml') || typeof text !== 'string') return [];
     let doc;
@@ -1290,6 +1326,7 @@ function applyStepFindings(rel, text) {
 
 function judge(root, target, absolute, existing, after) {
     const standing = target.kind === 'contract' ? applyStepFindings(target.rel, after) : [];
+    if (target.kind === 'contract' && lintMode.active()) standing.push(...pageListFindings(target.rel, after));
     const onlyTray = target.kind === 'shared' && target.dirs?.length === 0;
     if (onlyTray && !lintMode.active() && !settingUse.isPageCode(target.rel) && settingUse.keepsEveryUse(existing, after)) return;
     if (lintMode.active() && existing === null && target.kind === 'contract') {

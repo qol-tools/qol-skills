@@ -815,7 +815,7 @@ must:
 - route the keys that move through `ListStep` (rule `list-keys`), the rest through `intent(..)` and `escape_step(..)`, never raw key names;
 - open every deeper level as a page card: once `settings_breadcrumbs` can name a crumb, the same file draws that level with `deck::render(kit, card, DeckFrame { .. })` over its page, as Shortcuts and Hotkeys do, and never swaps the page's own rows for the level's rows.
 
-The rules above judge added code, except `slider`, `hint-word`, `live-hint`, `click-lift`, `hover`, `click-hand`, `type-pointer`, `type-caret`, `type-select`, `type-keys`, `list-keys`, `escape-back`, `plain-units`, `no-match`, `could-not`, `press-fails`, `empty-list`, `tile-letters`, `switch-first`, `hidden-colour`, `text-field`, `kit-part` and `space-name`, which judge the whole file: an edit that leaves one in the file is denied, and `qac lint` reports every one with or without `--base`. A settings rule about the code as it stands, the row pointer, is a tree rule in "Enforcement: settings row pointer".
+The rules above judge added code, except `slider`, `hint-word`, `live-hint`, `click-lift`, `hover`, `click-hand`, `type-pointer`, `type-caret`, `type-select`, `type-keys`, `list-keys`, `escape-back`, `plain-units`, `no-match`, `could-not`, `press-fails`, `empty-list`, `tile-letters`, `switch-first`, `hidden-colour`, `text-field`, `kit-part` and `space-name`, which judge the whole file: an edit that leaves one in the file is denied, and `qac lint` reports every one with or without `--base`. The settings rules about the code as it stands are tree rules in "Enforcement: settings row pointer" and "Enforcement: settings page list".
 Only violations the edit introduces are reported, counted per rule, so an unrelated
 edit to a file with existing debt passes and a second copy of that debt does not.
 Test files (the shared test filter in "Enforcement: PreToolUse hook"), `*.test.js`,
@@ -856,6 +856,27 @@ Residual: the rule follows one variable through its block, not across functions.
 A row built in one function, returned as `SettingsRow` and clicked by the caller passes there and is not checked in the caller.
 A row passed on as an argument, stored in a struct, or given its click through a helper that takes the row passes.
 `.readout()` is trusted, so the rule does not check that the keyboard really cannot select the row.
+
+### Enforcement: settings page list
+
+"One list per page" in `qol-project:qol-gpui-theme` owns the rule: a settings page walks at most one collection known only at run time, and beside it stand only commands and passing notices.
+It is a fact about the code as it stands, so `qac lint` reports every page with or without `--base`.
+It runs in lint only, never at edit time: a page is put together across functions and files, and one edit holds one of them.
+
+`bin/settings-lists.cjs` (rule `page-list`, run by `bin/check-qol-arch-code.cjs`) judges the pages built in Rust.
+It reads each crate that draws settings pages once, test code left out and the panel kit in `libs/gpui/src/` skipped.
+It follows every function that builds rows through its branches, loops, iterator chains and the helpers it calls, and keeps per page the collections walked and the rows that show state.
+`bin/rust-origins.cjs` names a collection by where its data comes from: it traces the walked expression back through `let`, `for`, closures, parameters and helper returns to a field or an argument.
+Arrays, constants and ranges written in the code have no such origin and are not lists.
+No page, plugin or field is named in the rule.
+The finding stands on the line of the row or list that does not belong, in the function that puts the page together.
+
+`pageList` in `bin/check-qol-plugin-contract.cjs` judges every page of a `qol-config.toml` and of the tray's own `*-config.toml` files.
+
+Residual: a command that has nothing to do with the list passes beside it, and so does a fact written as the detail text of a command.
+A row behind an `if` with no `else` counts as a passing notice unless it shows a value or a switch.
+A collection reached through a trait method, a function pointer or a type from another crate has no known origin, so it is not counted.
+A function that stacks whole pages with `deck::render(` is not judged itself; the pages it stacks are.
 
 ### Enforcement: output guard
 
@@ -1291,7 +1312,7 @@ A manifest value read through `std::env::var` at run time passes.
 The edit-time hooks only see new violations, so existing debt stays invisible until someone touches the file. `qac lint [path ...]` runs the qol-arch-code, cross-platform, cicd, logging, plugin data and plugin-contract hooks over whole tracked and untracked files (the whole repo when no path is given), counting every violation already there. It never consumes a bypass marker, and it skips `vendor/` and `third_party/`. Each hook exposes `lintFile(path, content, baseline)` through `bin/hook-lint-mode.cjs`, so a new filter in any of them is linted too.
 
 The rules come in two kinds, and lint treats them differently.
-Rules about the code as it stands (a target_os cfg on a `use`, facade coverage, source layout, module layers, settings row pointer, setting text, adapter-exclusive helpers, allow attributes, plugin data, plugin identity, file system results thrown away, a process entry point's logger, crate dependency direction, runtime event names) hold or fail on a file alone, so lint checks them on every file.
+Rules about the code as it stands (a target_os cfg on a `use`, facade coverage, source layout, module layers, settings row pointer, settings page list, setting text, adapter-exclusive helpers, allow attributes, plugin data, plugin identity, file system results thrown away, a process entry point's logger, crate dependency direction, runtime event names) hold or fail on a file alone, so lint checks them on every file.
 Rules about added code (target_os placement, platform decision signals, settings, active monitor, design, test deadlines, logging, runtime event payload shape, test-only callers, stale snapshots, duplicate regexes, duplicate time formats) compare a file with its earlier content, which a static file does not have.
 Without a base, lint counts every line as added, which turns "do not add X" into "X must never exist".
 `qac lint --base=<rev>` compares those rules with each file at `<rev>` instead: an unchanged file finds nothing, a changed file finds only what it added, a file git sees as moved since `<rev>` compares with its content at the old path, and a file new since `<rev>` counts in full.

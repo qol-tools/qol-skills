@@ -51,6 +51,7 @@ const design = require('./qol-design-guard.cjs');
 const lintMode = require('./hook-lint-mode.cjs');
 const layers = require('./module-layers.cjs');
 const settingsRows = require('./settings-rows.cjs');
+const settingsLists = require('./settings-lists.cjs');
 const owners = require('./qol-owner-guard.cjs');
 const events = require('./qol-event-guard.cjs');
 const enumMatches = require('./qol-enum-match-guard.cjs');
@@ -1879,6 +1880,8 @@ function evaluate(payload) {
         blockSourceLayout(filePath, layoutViolation);
         return 2;
     }
+
+    if (lintMode.active()) blockTreeFindings(settingsLists.findings(filePath));
 
     const rowFindings = filePath.endsWith('.rs') ? findRowPointers(tool, input, filePath) : [];
     if (rowFindings.length > 0 && !consumeBypass(cwd, filePath, basename)) {

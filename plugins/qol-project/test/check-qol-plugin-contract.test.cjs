@@ -1349,3 +1349,54 @@ test('setting-use: an edit that drops the last use of a tray setting is denied, 
     assert.match(denial(edit(repo, 'libs/toast/src/lib.rs', 'names::STAY_KEY', '"stay"')), /\[field\.stay\]/);
     allowed(edit(repo, 'apps/tray/src/app.rs', 'apply();', 'apply(); more();'));
 });
+
+const PAGE_LIST = /^Settings page mixes a list with other fields/;
+const INLINE_LIST = '[field.saved]\ntype = "list"\ninline = true\n';
+
+function pageLists(text, file = 'plugins/demo/qol-config.toml', baseline = null) {
+    const repo = fixture();
+    return lintFrom(repo, file, text, baseline).filter(message => PAGE_LIST.test(message));
+}
+
+test('page-list: a field with a value or a second inline list beside an inline list is reported', () => {
+    const beside = [
+        '[field.on]\ntype = "boolean"\n',
+        '[field.more]\ntype = "list"\ninline = true\n',
+        '[field.radio]\ntype = "page"\nquery = "radio"\n',
+        '[field.radio]\ntype = "page"\naction = "radio_on"\n',
+        '[field.scan]\ntype = "action"\nvariant = "toggle"\n',
+        '[field.scan]\ntype = "action"\nquery = "scanning"\n',
+        '[field.health]\ntype = "status"\n',
+        '[field.cards]\ntype = "list"\n',
+    ];
+    for (const extra of beside) assert.equal(pageLists(INLINE_LIST + extra).length, 1, extra);
+    const [message] = pageLists(`${INLINE_LIST}${beside[0]}`);
+    assert.match(message, /\[field\.saved\] is an inline list on the same page as \[field\.on\] \(line 1\)/);
+});
+
+test('page-list: commands, page rows, passing notices and hidden fields may stand beside an inline list', () => {
+    const beside = [
+        '',
+        '[field.scan]\ntype = "action"\n',
+        '[field.radio]\ntype = "page"\n',
+        '[field.find]\ntype = "list"\n\n[[field.find.lead.actions]]\naction = "scan"\n',
+        '[field.health]\ntype = "list"\nhide_when_empty = true\n',
+        '[field.health]\ntype = "status"\nhide_values = ["ok"]\n',
+        '[field.on]\ntype = "boolean"\nhidden = true\n',
+        '[field.more]\ntype = "list"\ndetached = true\n',
+    ];
+    for (const extra of beside) assert.deepEqual(pageLists(INLINE_LIST + extra), [], extra);
+    assert.deepEqual(pageLists('[field.on]\ntype = "boolean"\n\n[field.cards]\ntype = "list"\n'), []);
+});
+
+test('page-list: sections share the first page until one names its own', () => {
+    const sections = page => `[section.a]\n\n[section.b]\n${page}\n[field.on]\ntype = "boolean"\nsection = "a"\n\n[field.saved]\ntype = "list"\ninline = true\nsection = "b"\n`;
+    assert.equal(pageLists(sections('')).length, 1);
+    assert.deepEqual(pageLists(sections('page = "saved_page"\n')), []);
+});
+
+test('page-list: a tray config and an unchanged file are judged too', () => {
+    const mixed = `${INLINE_LIST}[field.on]\ntype = "boolean"\n`;
+    assert.equal(pageLists(mixed, 'apps/tray/src/demo-config.toml').length, 1);
+    assert.equal(pageLists(mixed, 'plugins/demo/qol-config.toml', mixed).length, 1);
+});

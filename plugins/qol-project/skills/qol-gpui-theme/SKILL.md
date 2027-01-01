@@ -1075,6 +1075,38 @@ list or entry array drawn as a card) gets it from
 Incident (2026-11-02): three pages hinted ↵ open with no arrow, because the
 arrow belonged to the value and each page drew it by hand or not at all.
 
+### One list per page
+
+A list that data fills gets a page of its own, opened by one row that names it
+and says how many it holds ("Installed plugins", "24 plugins", the arrow), as
+the Updates page does. A page that mixes such a list with settings moves its
+settings every time the list grows, and the user cannot tell which rows are
+theirs to set.
+
+A list is a collection the code only knows at run time: saved devices, found
+plugins, backups. A fixed set, such as the four corners of the screen, is not
+a list, and its rows are ordinary settings.
+
+- A page walks at most one collection. Two collections on one page fail even
+  under one heading. One collection split into groups, or with a heading per
+  item, is still one list.
+- Beside the list stand only rows that do something and show no value, switch,
+  slider or other state ("Find devices", "Remove all", an add row), and notices
+  that come and go: an empty or error line, a health warning.
+- A page with no list holds any settings rows.
+- In `qol-config.toml` the list is a field with `inline = true`. Beside it pass
+  a plain `type = "action"`, a `type = "page"` without `query` or `action`, a
+  list whose `lead` has actions, a list with `hide_when_empty`, a status with
+  `hide_values`, and `hidden` or `detached` fields. Move the list to its own
+  page with a `[section.*]` that has `page = "<field>"`.
+- Enforced by `qac lint`, which fails on every page as the code stands: rule
+  `page-list` for pages built in Rust and the contract lint rule `pageList` for
+  config files (`qol-project:qol-arch-code`, "Enforcement: settings page list").
+
+Incident (2027-01-01): the Updates page had moved its plugin list to a page of
+its own, while the Plugins page still showed its plugins and its sources on
+one page, and nothing looked for the second case.
+
 ### Row endings
 
 Picked in round 17, "Row endings, one meaning", variation 3 "A chevron means
