@@ -6,7 +6,7 @@ const REPLY = 'ReadResult';
 const QUEUED = { type: REPLY, name: 'Command' };
 const ASKED = /\b[A-Z]\w*::ask\b|\bAnswer\b|\banswer\b/;
 const CARD = /\b(send_banner|send_notification|send_notification_with_layout)\s*\(/;
-const CATCH_ALL = /^\s*[a-z]\w*\s*$/;
+const CATCH_ALL = /^\s*(?:[a-z]\w*|Some\s*\(\s*[a-z]\w*\s*\))\s*$/;
 const DEPTH = 5;
 
 function bodyEnd(text, from) {
@@ -100,8 +100,9 @@ function steps(plugin, node) {
 
 function startOf(plugin, id) {
     const named = plugin.arms.filter(arm => arm.literals.includes(id));
-    if (named.length) return named;
-    return plugin.arms.filter(arm => CATCH_ALL.test(arm.pattern) && answeringBody(plugin, arm) && /\b[A-Z]\w*::/.test(arm.body));
+    if (named.some(arm => answeringBody(plugin, arm))) return named;
+    const caught = plugin.arms.filter(arm => CATCH_ALL.test(arm.pattern) && answeringBody(plugin, arm) && /\b[A-Z]\w*::/.test(arm.body));
+    return [...named, ...caught];
 }
 
 function trail(plugin, id) {
@@ -142,4 +143,4 @@ function shownVerbs(source) {
     return new Set([...shown.matchAll(/Self::(\w+)/g)].map(([, name]) => name.replace(/\B[A-Z]/g, letter => `-${letter}`).toLowerCase()));
 }
 
-module.exports = { cardAt, queuedAt, readPlugin, shownVerbs, trail };
+module.exports = { cardAt, queuedAt, readPlugin, shownVerbs };

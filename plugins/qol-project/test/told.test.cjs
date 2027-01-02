@@ -57,7 +57,13 @@ test('a command that is only queued is found, however it gets there', () => {
         'through a reply type of its own': { 'src/main.rs': TRANSLATED('Reply::Run(Command::Clear)') },
         'through a catch-all': { 'src/main.rs': 'fn parse(action: &str) -> ReadResult<Command> { match action { "ping" => ReadResult::Handled, other => ReadResult::Command(Command::Named(other.into())), } }\n' },
     };
+    const parsed = body => ({
+        'src/cli.rs': 'fn parse_action(id: &str) -> Option<Action> { match id { "clear" => Some(Action::Clear), _ => None, } }\n',
+        'src/main.rs': `fn parse(id: &str) -> ReadResult<Command> { match parse_action(id) { None => ReadResult::Fallback, Some(action) => ${body}, } }\n`,
+    });
+    cases['after the id was parsed elsewhere'] = parsed('ReadResult::Command(Command::Run(action))');
     for (const [name, files] of Object.entries(cases)) assert.ok(queued(files), name);
+    assert.equal(queued(parsed('ReadResult::ask(|answer| Command::Run(action, answer))')), null);
 });
 
 test('a command that says what came of it passes', () => {

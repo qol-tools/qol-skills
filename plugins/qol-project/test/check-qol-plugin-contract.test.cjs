@@ -946,6 +946,7 @@ const SEEN = `impl Verb {
     pub(super) fn seen(self) -> Seen {
         match self {
             Self::Open => Seen::OnScreen,
+            Self::Restore => Seen::IfFound,
             Self::Clear => Seen::Hidden,
         }
     }
@@ -962,6 +963,8 @@ test('an action whose result nobody sees must say what came of it', () => {
     allowed(write(named('open'), 'plugins/demo/src/main.rs', QUEUES));
     allowed(write(named('clear', 'result = { seen = "on-screen", why = "the list empties" }\n'), 'plugins/demo/src/main.rs', QUEUES));
     assert.match(denial(write(named('open', 'result = { seen = "hidden", why = "no window opens" }\n'), 'plugins/demo/src/main.rs', QUEUES)), /Action ends without saying/);
+    assert.match(denial(write(named('restore'), 'plugins/demo/src/main.rs', QUEUES)), /Action ends without saying[\s\S]*Told::nothing/);
+    assert.match(denial(write(named('open', 'result = { seen = "if-found", why = "the next one may be missing" }\n'), 'plugins/demo/src/main.rs', QUEUES)), /Action ends without saying/);
 });
 
 test('a held key is judged only where the verb lists exist, and never for Key Remap', () => {

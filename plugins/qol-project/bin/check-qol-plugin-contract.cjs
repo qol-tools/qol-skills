@@ -99,7 +99,7 @@ const RULES = {
     switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action with verb = "toggle", its thing and switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch: the tray then reads the state and runs the other side'],
     switchState: ['Switch does not say whether it is on or off', 'add query and value to the switch, naming a [query.*] of qol-runtime.toml and the boolean in its answer, and drop args: qol then runs the other side itself and shows the new state'],
     switchEcho: ['Plugin shows a switch state that qol shows', 'delete the message: qol shows the new state after every press. A change no key made says what made it, such as "Night mode started on schedule"'],
-    unanswered: ['Action ends without saying what came of it', 'nobody sees the result of this action, so qol shows a card, and it may only say what is true: queue the command with ReadResult::ask(|answer| Command::...(answer)) and end it with answer.end(..) once the work is done or has failed. Only if the result shows by itself, say so with result = { seen = "on-screen", why = "..." } on the action'],
+    unanswered: ['Action ends without saying what came of it', 'nobody sees the result of this action, so qol shows a card, and it may only say what is true: queue the command with ReadResult::ask(|answer| Command::...(answer)) and end it with answer.end(..) once the work is done or has failed, with Told::nothing(no("...")) when there was nothing to act on. Only if the result shows by itself, say so with result = { seen = "on-screen", why = "..." } on the action'],
     toldTwice: ['Plugin shows a card that qol shows too', 'return the text instead, with ReadResult::Told(Told::says(..)) or answer.tell(..): qol then shows it once, and only when a key or the launcher ran the action'],
     ownPicture: ['Choice has no picture of its own', 'give it a picture that nothing else on the same card has, never letters: pick a name from libs/config/src/contract/pictures.rs, or draw a new one in libs/gpui/src/pictures/actions.rs'],
     lookupPicture: ['Looked-up choices have no picture', 'add lookup_picture = "<picture>" to the field, the picture for every found choice that brings none of its own'],
@@ -913,7 +913,7 @@ function hiddenActions(repo, actions) {
     if (!shown) return [];
     const sides = new Map(tables(actions).filter(([, action]) => isTable(action.switch)).flatMap(([, action]) => [action.switch.on, action.switch.off].map(side => [side, action.result])));
     return tables(actions).filter(([id, action]) => onKeys(action) && (filled(action.verb) || sides.has(id)))
-        .filter(([id, action]) => ((action.result ?? sides.get(id))?.seen ?? (shown.has(action.verb) ? 'on-screen' : 'hidden')) === 'hidden').map(([id]) => id);
+        .filter(([id, action]) => ((action.result ?? sides.get(id))?.seen ?? (shown.has(action.verb) ? 'on-screen' : 'hidden')) !== 'on-screen').map(([id]) => id);
 }
 
 function toldFindings(repo, dir, doc) {
