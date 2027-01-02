@@ -942,6 +942,28 @@ test('the verb of an action says what a held key does', () => {
     }
 });
 
+const SEEN = `impl Verb {
+    pub(super) fn seen(self) -> Seen {
+        match self {
+            Self::Open => Seen::OnScreen,
+            Self::Clear => Seen::Hidden,
+        }
+    }
+}
+`;
+const QUEUES = SOURCE.replace('Some("run") |', 'Some("run") => ReadResult::Command(Command::Run),\n        ').replace('fn main()', 'fn parse() -> ReadResult<Command>');
+
+function named(verb, extra = '') {
+    return fixture({ [VERB_LISTS]: SEEN, 'plugins/demo/plugin.toml': MANIFEST.replace('verb = "run"\n', `verb = "${verb}"\n${extra}`) });
+}
+
+test('an action whose result nobody sees must say what came of it', () => {
+    assert.match(denial(write(named('clear'), 'plugins/demo/src/main.rs', QUEUES)), /Action ends without saying what came of it: \[action\.run\] is only queued here/);
+    allowed(write(named('open'), 'plugins/demo/src/main.rs', QUEUES));
+    allowed(write(named('clear', 'result = { seen = "on-screen", why = "the list empties" }\n'), 'plugins/demo/src/main.rs', QUEUES));
+    assert.match(denial(write(named('open', 'result = { seen = "hidden", why = "no window opens" }\n'), 'plugins/demo/src/main.rs', QUEUES)), /Action ends without saying/);
+});
+
 test('a held key is judged only where the verb lists exist, and never for Key Remap', () => {
     const held = /Action and its verb disagree/;
     assert.doesNotMatch(write(fixture(), 'plugins/demo/plugin.toml', heldBy('turn-up', '')), held);

@@ -15,6 +15,7 @@ const { namesWhatIsMissing } = require('./empty-list.cjs');
 const settingUse = require('./setting-use.cjs');
 const { sentenceCase } = require('./name-case.cjs');
 const worksHere = require('./works-here.cjs');
+const told = require('./told.cjs');
 
 const INSPECTED_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 const CONTRACT_TYPES = {
@@ -98,6 +99,8 @@ const RULES = {
     switchKey: ['Switch cannot be put on a key as Toggle, On and Off', 'declare one action with verb = "toggle", its thing and switch = { on = "<action>", off = "<action>" }, and add query and value from the settings switch: the tray then reads the state and runs the other side'],
     switchState: ['Switch does not say whether it is on or off', 'add query and value to the switch, naming a [query.*] of qol-runtime.toml and the boolean in its answer, and drop args: qol then runs the other side itself and shows the new state'],
     switchEcho: ['Plugin shows a switch state that qol shows', 'delete the message: qol shows the new state after every press. A change no key made says what made it, such as "Night mode started on schedule"'],
+    unanswered: ['Action ends without saying what came of it', 'nobody sees the result of this action, so qol shows a card, and it may only say what is true: queue the command with ReadResult::ask(|answer| Command::...(answer)) and end it with answer.end(..) once the work is done or has failed. Only if the result shows by itself, say so with result = { seen = "on-screen", why = "..." } on the action'],
+    toldTwice: ['Plugin shows a card that qol shows too', 'return the text instead, with ReadResult::Told(Told::says(..)) or answer.tell(..): qol then shows it once, and only when a key or the launcher ran the action'],
     ownPicture: ['Choice has no picture of its own', 'give it a picture that nothing else on the same card has, never letters: pick a name from libs/config/src/contract/pictures.rs, or draw a new one in libs/gpui/src/pictures/actions.rs'],
     lookupPicture: ['Looked-up choices have no picture', 'add lookup_picture = "<picture>" to the field, the picture for every found choice that brings none of its own; the panel numbers choices that would look the same'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
@@ -155,7 +158,7 @@ function listing(root) {
 
 function lintVersion() {
     const hash = crypto.createHash('sha1');
-    for (const file of [__filename, require.resolve('./rust-serde.cjs'), require.resolve('./setting-use.cjs')]) hash.update(fs.readFileSync(file));
+    for (const file of [__filename, require.resolve('./rust-serde.cjs'), require.resolve('./setting-use.cjs'), require.resolve('./told.cjs')]) hash.update(fs.readFileSync(file));
     return hash.digest('hex');
 }
 
@@ -268,7 +271,7 @@ function invalidates(file, key) {
     if (key === 'pluginNames') return /^plugins\/[^/]+\/plugin\.toml$/.test(file);
     if (key === 'workspace') return file === 'Cargo.toml';
     if (key.startsWith('verbs:')) return file === VERB_LISTS;
-    if (key.startsWith('plugin:')) return file.startsWith(`${key.slice(7)}/`) || file.startsWith('libs/') || file === 'Cargo.toml';
+    if (key.startsWith('plugin:')) return file.startsWith(`${key.slice(7).split('\0')[0]}/`) || file.startsWith('libs/') || file === 'Cargo.toml';
     return true;
 }
 
@@ -905,6 +908,29 @@ function heldKeyFindings(repo, doc) {
         .map(([id, gap]) => finding(doc.file, toml.keyLine(doc.lines, actions, id), 'heldKey', id, `[action.${id}] ${gap}`));
 }
 
+function hiddenActions(repo, actions) {
+    const shown = repo.memo('verbs:seen', () => told.shownVerbs(repo.read(VERB_LISTS) ?? ''));
+    if (!shown) return [];
+    const sides = new Map(tables(actions).filter(([, action]) => isTable(action.switch)).flatMap(([, action]) => [action.switch.on, action.switch.off].map(side => [side, action.result])));
+    return tables(actions).filter(([id, action]) => onKeys(action) && (filled(action.verb) || sides.has(id)))
+        .filter(([id, action]) => ((action.result ?? sides.get(id))?.seen ?? (shown.has(action.verb) ? 'on-screen' : 'hidden')) === 'hidden').map(([id]) => id);
+}
+
+function toldFindings(repo, dir, doc) {
+    const actions = isTable(doc.value.action) ? doc.value.action : {};
+    const hidden = hiddenActions(repo, actions);
+    if (!hidden.length) return [];
+    const plugin = repo.memo(`plugin:${dir}\0told`, () => told.readPlugin(rustFiles(repo, `${dir}/src`), repo.read));
+    return hidden.flatMap(id => {
+        const queued = told.queuedAt(plugin, id);
+        const card = told.cardAt(plugin, id);
+        return [
+            ...(queued ? [finding(queued.file, queued.line, 'unanswered', id, `[action.${id}] is only queued here, so qol cannot say whether it worked`)] : []),
+            ...(card ? [finding(card.file, card.line, 'toldTwice', id, `[action.${id}] shows its own card here`)] : []),
+        ];
+    });
+}
+
 function inputSenders(value) {
     if (Array.isArray(value)) return value.flatMap(inputSenders);
     if (!isTable(value)) return [];
@@ -1186,7 +1212,7 @@ function computeFindings(repo, dir) {
     for (const [name, doc] of Object.entries(docs)) findings.push(...schemaFindings(repo, doc, CONTRACT_TYPES[name]));
     if (docs['plugin.toml'] && isTable(docs['plugin.toml'].value)) {
         findings.push(...manifestFindings(repo, dir, docs), ...loneActionFindings(docs));
-        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...heldKeyFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...switchStateFindings(repo, dir, docs), ...elsewhereFindings(repo, dir, docs), ...actionPictureFindings(docs['plugin.toml']));
+        if (dir !== KEYMAP) findings.push(...nameFindings(repo, docs['plugin.toml']), ...namePartFindings(repo, docs['plugin.toml']), ...heldKeyFindings(repo, docs['plugin.toml']), ...switchFindings(docs), ...switchStateFindings(repo, dir, docs), ...elsewhereFindings(repo, dir, docs), ...toldFindings(repo, dir, docs['plugin.toml']), ...actionPictureFindings(docs['plugin.toml']));
     }
     if (docs['qol-config.toml']) findings.push(...configFindings(repo, dir, docs));
     if (docs['qol-config.toml'] && dir !== KEYMAP) findings.push(...optionPictureFindings(docs['qol-config.toml'], docs['qol-config.toml'].value.field));
