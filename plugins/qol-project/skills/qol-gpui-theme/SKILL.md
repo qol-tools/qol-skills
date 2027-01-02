@@ -706,7 +706,7 @@ same `tile_arts`, `choose_step` and `choose_hints`.
 | Buttons | `Kit::button_ghost` | px `SPACE_CELL`, py `SPACE_SNUG` |
 | Device list | `SettingsDeviceEntry` with `DeviceLight`, `settings_device_kind`, `DEVICE_LIST_WIDTH` | a column `DEVICE_LIST_WIDTH` wide on the rail ground beside the page body, py `SPACE_INSET`, inner corners `RADIUS_CARD - LINE` while the plugin rail is open; a kind is the Label style in rail `faint`, h `DEVICE_KIND_HEIGHT`, pb `SPACE_TIGHT`; an entry is h `HEIGHT_RULE_ROW`, px `SPACE_PAD`, gap `SPACE_CELL`: a `pictures::fitted_image`, ListName over a Detail status in `soft` led by a status dot (`success` when live, `faint` when away, none when fixed); every entry is a `settings_rail_item`, and the chosen one is the band while the list has focus and `band_rest_fill` once the body has it; an away entry rests at `OPACITY_REST` |
 | Row ground | `components::RowGround` | pane at rest, band when the row is selected with the body focused, never changed by the pointer |
-| Settings tile | `components::SettingsTile` with `TileArt`, `tile_layout`, `settings_tile_rows` and `TILE_HEIGHT` | `TILE_HEIGHT`, px `SPACE_SNUG`, gap `layout.gap`, rounded `RADIUS_CARD`; art size, gap and name style per row count from `tile_layout`, grid gap from `tile_grid_gap`; tick at top `SPACE_CELL`, right `SPACE_INSET`; `settings_tile_rows` pads the first row by `SPACE_INSET`; `tile_arts` gives each option its own picture and numbers a repeated one (see "Everything you pick has its own picture"); `choose_step` moves the highlight and stops at every edge; `choose_hints` is `↵ choose` with `←→ move`, or `←→↑↓ move` once the tiles wrap |
+| Settings tile | `components::SettingsTile` with `TileArt`, `tile_layout`, `settings_tile_rows` and `TILE_HEIGHT` | `TILE_HEIGHT`, px `SPACE_SNUG`, gap `layout.gap`, rounded `RADIUS_CARD`; art size, gap and name style per row count from `tile_layout`, grid gap from `tile_grid_gap`; tick at top `SPACE_CELL`, right `SPACE_INSET`; `settings_tile_rows` pads the first row by `SPACE_INSET`; `tile_arts` gives each option its own picture (see "Everything you pick has its own picture"); `choose_step` moves the highlight and stops at every edge; `choose_hints` is `↵ choose` with `←→ move`, or `←→↑↓ move` once the tiles wrap |
 | Hint bar | `components::SettingsHintBar` with `SettingsHint` and `HintTone` | `kit().hint_bar()` with the left hints, a spacer and the right hints, and nothing else: it never carries a question; `hint_tone_color` gives `success` for `Save` and `danger` for `Discard`, each key chip edged in its hue at `Alpha::Veil`; `SettingsHint::busy(label)` draws `settings_action_spinner` at 12 px where the keycap would be, then its label; each key chip is a button that sends its key through `Kit::hint_press` |
 | Question card | `components::SettingsQuestion` with `SettingsAnswer` and `QuestionKey` | a card one level deeper: `SettingsGroupHeader` with the question's title and colophon, then one `SettingsRow::setting` per answer, a label group over its detail and its verb as a tag at the row end; a `Save` answer's label is `success`, a `Discard` answer's `danger` and its row `destroys`; the running answer swaps its detail for its busy detail and its tag for `settings_action_spinner` at 12 px, and no other row takes a click; `hints()` gives `↵ <verb>`, `↑↓ move` and `esc back`, or the busy hint alone |
 | Tile spinner | `components::settings_tile_spinner` | 44 px (`TILE_SPINNER_SIZE`) in `grounds.pane.faint` |
@@ -999,7 +999,7 @@ hotkey action once its plugin changed. Every option has its own picture (see
 the next section). Pictures are
 drawn in ink by `qol_gpui::pictures` from the spec grammar in
 `docs/plugin-contract.md`. A picture never shows a key the user binds, and a
-system default is the device drawn on a screen. The Bone desktop picture draws
+system default is the picture of that kind of device. The Bone desktop picture draws
 with the shipped light palette, whose edge and soft differ from the canvas
 literal.
 
@@ -1013,14 +1013,13 @@ goldens in `libs/gpui/tests/fixtures/pictures` hold it in the repo.
 
 ### Everything you pick has its own picture
 
-A tile, a found thing and a plugin each show a picture of what they are, never letters, and
-no two tiles on one card look the same. This holds for the hotkey picker, every choice in a
+A tile, a found thing and a plugin each show a picture of what they are, never letters. Two
+things of one kind show the same picture, and their names tell them apart. This holds for the hotkey picker, every choice in a
 plugin's settings and every list a search fills.
 
 - One owner: `tile_arts(names, pictures)` in `settings_panel/components/tile.rs`. It takes
-  each option's picture and numbers one that comes up again (`numbered:2:light:one` draws a
-  2 beside the bulb). Only a choice from a plugin outside qol that brings no picture gets
-  letters.
+  each option's picture as it is. Only a choice from a plugin outside qol that brings no
+  picture gets letters.
 - An action a key can run names its `picture` in `plugin.toml`, and a fixed choice its picture
   in `option_pictures`.
 - A choice found by a query brings its own picture when the plugin knows what the thing is (a
@@ -1029,6 +1028,10 @@ plugin's settings and every list a search fills.
 - Pictures are drawn in `libs/gpui/src/pictures/`: a thing first and what happens to it
   second, from the shared parts in `parts.rs`. `PICTURE_NAMES` and `PICTURE_FAMILIES` in
   `libs/config/src/contract/pictures.rs` list them. A test holds that no two draw the same.
+- A device is drawn as what it is, read from what the system says about it, never guessed
+  from its name.
+- Every picture is drawn on one shared sheet: the same thing has the same size and place in
+  each, and a part that is added (a headset's microphone) never moves the rest.
 - A row that only names a thing, such as a profile, shows no picture.
 
 Enforced by the design guard rule `tile-letters` and the contract lint rules `ownPicture` and
@@ -1225,9 +1228,10 @@ because a boxed value with an arrow reads as a dropdown.
   never change size.
 - The art is the option's tile art from its card; letters are never drawn on a
   row.
-- `pictures::fitted_image` draws a picture whole. Its stroke bounds are scaled
-  to fit the box and centred, nothing is cropped or clipped, and lines at the
-  default width render 1 px.
+- `pictures::fitted_image` draws a picture whole. The shared sheet is scaled
+  to fit the box and centred, never the strokes of one picture, so pictures in a
+  column line up. Nothing is cropped or clipped, and lines at the default width
+  render 1 px.
 - At rest on the pane the art rests: strokes take the line colour (`soft`),
   fills fade, and the art sits dimmed and desaturated. Mask contents keep their
   colours. A colour choice is exempt: a `swatch` keeps its own colour at full

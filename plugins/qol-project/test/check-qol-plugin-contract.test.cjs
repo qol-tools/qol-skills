@@ -976,7 +976,6 @@ test('an action a key can run needs a picture of its own', () => {
         ['', /\[action\.again\] has no picture, so its tile shows letters/],
         ['picture = ""\n', /has no picture/],
         ['picture = "letters:RA"\n', /shows letters \("letters:RA"\)/],
-        ['picture = "numbered:2:letters:RA"\n', /shows letters/],
         ['picture = "run"\n', /has the same picture as \[action\.run\] \("run"\)/],
     ];
     for (const [extra, expected] of denied) assert.match(denial(write(repo, 'plugins/demo/plugin.toml', pictured(extra))), expected);

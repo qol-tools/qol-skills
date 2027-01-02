@@ -102,7 +102,7 @@ const RULES = {
     unanswered: ['Action ends without saying what came of it', 'nobody sees the result of this action, so qol shows a card, and it may only say what is true: queue the command with ReadResult::ask(|answer| Command::...(answer)) and end it with answer.end(..) once the work is done or has failed. Only if the result shows by itself, say so with result = { seen = "on-screen", why = "..." } on the action'],
     toldTwice: ['Plugin shows a card that qol shows too', 'return the text instead, with ReadResult::Told(Told::says(..)) or answer.tell(..): qol then shows it once, and only when a key or the launcher ran the action'],
     ownPicture: ['Choice has no picture of its own', 'give it a picture that nothing else on the same card has, never letters: pick a name from libs/config/src/contract/pictures.rs, or draw a new one in libs/gpui/src/pictures/actions.rs'],
-    lookupPicture: ['Looked-up choices have no picture', 'add lookup_picture = "<picture>" to the field, the picture for every found choice that brings none of its own; the panel numbers choices that would look the same'],
+    lookupPicture: ['Looked-up choices have no picture', 'add lookup_picture = "<picture>" to the field, the picture for every found choice that brings none of its own'],
     applyStep: ['Setting text asks for a restart or an apply', 'delete the sentence and make the setting take effect when it is chosen: every qol setting does, so no text may tell the user to restart something or press apply'],
     elsewhere: ['Action is offered on a system that cannot do it', 'give the action, and whatever leads to it, platforms = [...] with only the systems that can do it: qol then lists it nowhere else'],
     rawRefusal: ['System refuses without saying which actions it takes away', 'say it through qol_runtime::NotHere, a const that names the actions of plugin.toml that lead here, and narrow their platforms. A capability that only some systems have is a default of the trait instead'],
@@ -1080,7 +1080,7 @@ function switchFindings(docs) {
 
 function pictureGap(taken, name, picture) {
     if (!filled(picture)) return 'has no picture, so its tile shows letters';
-    if (/^(?:numbered:\d+:)?letters(?::|$)/.test(picture)) return `shows letters ("${picture}")`;
+    if (/^letters(?::|$)/.test(picture)) return `shows letters ("${picture}")`;
     if (taken.has(picture)) return `has the same picture as ${taken.get(picture)} ("${picture}")`;
     taken.set(picture, name);
     return null;

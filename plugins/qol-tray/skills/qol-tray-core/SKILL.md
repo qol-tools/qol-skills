@@ -209,8 +209,15 @@ or rename changes the rule without touching the hook. It checks:
   entry for it. Only `open` keeps an exported `[[shortcuts]]`, because it is the
   app itself; an exported shortcut for any other action is denied. An action that
   only makes sense while its key is down, such as a window glide, sets
-  `while_held = true`. Residual: a missing `while_held` is not seen, so test each
-  new `continuous` action once from the launcher.
+  `while_held = true`.
+- **Held keys**: `continuous = true` is one step up or down. The tray repeats it while the
+  key is down and waits for each step to answer, so the plugin takes one step per request
+  and never times a key. Only a `while_held` action gets the key's `phase`. The verb decides
+  both: `STEPS` and `GLIDES` beside `Verb` list them, and a mismatch is refused.
+- **Systems**: an action some system cannot do lists its `platforms` and is offered nowhere
+  else, and a saved key for it stays saved without being grabbed. Code that cannot do it
+  returns a `qol_runtime::NotHere` constant that names the actions and the reason, and the
+  lint refuses a manifest that still offers them there.
 - **Switches**: whatever is on or off gets one action with `verb = "toggle"`, its
   thing and `switch = { on = "<action>", off = "<action>" }`, and both sides stay
   actions a key can run, named from that one thing. The hotkey list folds the three into one card with a
